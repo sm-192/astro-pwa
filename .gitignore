@@ -1,0 +1,74 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.env
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+/tmp/astro-pwa-install-*.log
+
+# Backups
+astro-pwa/backups/
+
+# Certificados/Chaves (nunca commitar)
+*.crt
+*.key
+*.pem
+*.p12
+*.pfx
+ca-*.crt
+
+# FITS/Imagens (pesados, gerados em runtime)
+*.fits
+*.fit
+*.fits.fz
+*.jpg
+*.jpeg
+*.png
+*.tiff
+*.tif
+*.cr2
+*.cr3
+*.raw
+*.nef
+*.arw
+
+# Banco INDI local
+.indi/profiles.db
+.indi/*.db
+
+# Build/Dist
+dist/
+build/
+*.egg-info/
+
+# Node (se houver frontend com build)
+node_modules/
+dist/
+build/
+.env.local
+.env.*.local
+
+# IDE/Editor configs locais
+.claude/
+*.log
+status-output.txt
