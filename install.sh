@@ -68,7 +68,7 @@ log "Instalando pacotes base..."
 sudo apt-get update
 sudo apt-get install -y \
     qt6-tools-dev-tools git jq xvfb \
-    python3-venv python3-pip python3-dev \
+    python3-venv python3-pip python3-dev python3-indi-client \
     curl wget ca-certificates \
     2>&1 | tee -a "$LOG_FILE"
 
@@ -85,9 +85,23 @@ log "Criando venv Python..."
 python3 -m venv "$PROJECT_DIR/.venv"
 "$PROJECT_DIR/.venv/bin/pip" install --upgrade pip
 "$PROJECT_DIR/.venv/bin/pip" install \
-    fastapi uvicorn[standard] python-indi-client \
+    fastapi uvicorn[standard] \
     astropy numpy pillow watchdog \
     2>&1 | tee -a "$LOG_FILE"
+
+# python-indi-client vem do apt (python3-indi-client) — disponível system-wide
+# O venv precisa acessar pacotes do sistema → criar com --system-site-packages
+# Recriar venv se já existir sem a flag
+if [[ ! -f "$PROJECT_DIR/.venv/pyvenv.cfg" ]] || ! grep -q "include-system-site-packages = true" "$PROJECT_DIR/.venv/pyvenv.cfg"; then
+    log "Recriando venv com --system-site-packages para acessar python3-indi-client..."
+    rm -rf "$PROJECT_DIR/.venv"
+    python3 -m venv "$PROJECT_DIR/.venv" --system-site-packages
+    "$PROJECT_DIR/.venv/bin/pip" install --upgrade pip
+    "$PROJECT_DIR/.venv/bin/pip" install \
+        fastapi uvicorn[standard] \
+        astropy numpy pillow watchdog \
+        2>&1 | tee -a "$LOG_FILE"
+fi
 
 # ──────────────────────────────────────────────────────────────
 # Caddy: drop-in para rota /pwa/*

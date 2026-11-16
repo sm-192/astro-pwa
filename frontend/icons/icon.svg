@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Background circle -->
+  <circle cx="256" cy="256" r="240" fill="#0c0c0c" stroke="#009933" stroke-width="8"/>
+
+  <!-- Telescope silhouette -->
+  <g fill="#009933">
+    <!-- Main tube -->
+    <path d="M236 100 L236 200 L276 200 L276 100 Z"/>
+    <!-- Mount base -->
+    <path d="M216 200 L216 240 L296 240 L296 200 Z"/>
+    <!-- Tripod legs -->
+    <path d="M180 240 L140 340 L170 340 L200 260 Z"/>
+    <path d="M256 240 L256 360 L286 360 L286 260 Z"/>
+    <path d="M332 240 L372 340 L342 340 L312 260 Z"/>
+  </g>
+
+  <!-- Stars around -->
+  <g fill="#ffffff" opacity="0.9">
+    <circle cx="120" cy="120" r="6"/>
+    <circle cx="420" cy="100" r="4"/>
+    <circle cx="80" cy="400" r="5"/>
+    <circle cx="450" cy="380" r="3"/>
+    <circle cx="150" cy="350" r="4"/>
+    <circle cx="380" cy="180" r="3"/>
+  </g>
+
+  <!-- Small planet -->
+  <circle cx="400" cy="300" r="20" fill="#ff9900" opacity="0.8"/>
+  <circle cx="395" cy="295" r="8" fill="#ffcc00" opacity="0.6"/>
+</svg>

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c0c0c">
+<title>Astroberry · Captura v2</title>
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css?v=20261116-planetarium">
+<style id="orientation-critical">html,body{overflow:hidden}.landscape-gate{position:fixed;inset:0;z-index:2147483647;overflow:hidden}</style>
+<script src="framing.js?v=20261116-planetarium" defer></script><script src="profiles.js" defer></script><script src="capture-sequence.js?v=20261116-planetarium" defer></script><script src="data/atlas-catalog.js?v=20261116-planetarium" defer></script><script src="data/planetarium-sky.js?v=20261116-planetarium" defer></script><script src="vendor/d3.v3.min.js" defer></script><script src="planetarium.js?v=20261116-planetarium" defer></script><script src="atlas.js?v=20261116-planetarium" defer></script><script src="app.js?v=20261116-planetarium" defer></script><script src="profiles-ui.js?v=20261116-planetarium" defer></script><script src="capture-ui.js?v=20261116-planetarium" defer></script><script src="atlas-ui.js?v=20261116-planetarium" defer></script><script src="planetarium-ui.js?v=20261116-planetarium" defer></script><script src="landscape.js" defer></script>
+</head>
+<body>
+<svg class="symbol-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="20" r="1"/></symbol>
+<symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 6h5l2-3h5l2 3h4v15H3Z"/><circle cx="12" cy="13" r="5"/></symbol>
+<symbol id="i-mount" viewBox="0 0 24 24"><path d="m5 7 12-4 3 7-12 4ZM11 13l2 4M12 17l-5 6m6-6 5 6M5 8 3 9l2 5 3-1"/></symbol>
+<symbol id="i-focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/></symbol>
+<symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 8a9 9 0 1 0 1 8M20 2v6h-6"/><path d="m8 9 7-2 2 7-7 2Z"/></symbol>
+<symbol id="i-planet" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><ellipse cx="12" cy="12" rx="12" ry="3" transform="rotate(-30 12 12)"/></symbol>
+<symbol id="i-histogram" viewBox="0 0 24 24"><path d="M2 3v18h21M5 18l3-11 3 8 3-5 3 8 3-2"/></symbol>
+<symbol id="i-solve" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="m12 7 5 5-5 5-5-5Z"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="m2 8 10-6 10 6-10 6ZM3 13l9 5 9-5M3 18l9 5 9-5"/></symbol>
+<symbol id="i-frame" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M7 7h10v10H7Z"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><path d="m9 2-1 4-4-1-2 4 3 3-3 3 2 4 4-1 1 4h6l1-4 4 1 2-4-3-3 3-3-2-4-4 1-1-4Z"/><circle cx="12" cy="12" r="4"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 7 7"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 2v13m-5-5 5 5 5-5M3 15v7h18v-7"/></symbol>
+<symbol id="i-expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+</defs></svg>
+<section class="landscape-gate" id="landscape-gate" tabindex="-1" aria-labelledby="landscape-title">
+  <div class="landscape-card">
+    <span class="simulation">SIMULAÇÃO</span>
+    <svg class="rotate-phone" viewBox="0 0 80 80" aria-hidden="true"><rect x="24" y="10" width="32" height="60" rx="6" transform="rotate(90 40 40)"/><path d="M14 26a29 29 0 0 1 48-8m0-9v9h-9M66 54a29 29 0 0 1-48 8m0 9v-9h9"/></svg>
+    <h1 id="landscape-title">Use o Astroberry na horizontal</h1>
+    <p>Gire o celular para continuar. A interface funciona exclusivamente em paisagem.</p>
+    <noscript>Ative o JavaScript e gire o celular para usar a interface.</noscript>
+  </div>
+</section>
+<div class="app" id="app">
+<header class="topbar">
+  <div class="identity"><svg class="berry" viewBox="0 0 32 32" aria-hidden="true"><path d="M27 20c4-14-13-23-22-12-8 11 6 23 15 15 9-8-3-20-10-13-6 6 3 13 7 8 3-4-3-8-5-4" fill="none" stroke="currentColor" stroke-width="2"/><path d="m18 24 7 5-1-10" fill="none" stroke="currentColor" stroke-width="2"/></svg><strong>Astroberry</strong></div>
+  <span class="simulation">SIMULAÇÃO</span>
+  <nav class="equipment-nav" aria-label="Equipamentos e opções">
+    <button id="connection-button" class="connection" aria-label="Conexão simulada"><svg><use href="#i-wifi"/></svg><span>Local · demo</span></button>
+    <button id="camera-button"><svg><use href="#i-camera"/></svg><span>Câmera</span></button>
+    <button id="mount-button" class="selected" aria-expanded="true"><svg><use href="#i-mount"/></svg><span>OnStepX</span></button>
+    <button id="focus-button"><svg><use href="#i-focus"/></svg><span>Foco</span></button>
+    <button id="rotator-button" aria-expanded="false"><svg><use href="#i-rotate"/></svg><span>Rotador</span></button>
+    <button id="atlas-button"><svg><use href="#i-planet"/></svg><span>Planetário</span></button>
+    <button id="options-button" class="ellipsis" aria-label="Opções" aria-expanded="false">•••</button>
+  </nav>
+</header>
+<main class="stage" id="stage" aria-label="Imagem astronômica e ferramentas simuladas">
+  <canvas id="planetarium-canvas" hidden tabindex="0" aria-label="Planetário de catálogo: arraste para navegar, pinça para zoom"></canvas>
+  <img class="sky" id="sky" src="images/demo-milkyway.jpg" alt="Imagem local de demonstração do centro da Via Láctea">
+  <div class="image-plane" id="image-plane">
+    <div class="reticle" id="reticle" hidden aria-hidden="true"></div>
+    <div class="fov-frame" id="fov-frame" hidden tabindex="0" role="slider" aria-label="Ângulo desejado do campo. Gire com dois dedos ou use as setas do teclado." aria-valuemin="0" aria-valuemax="359.9" aria-valuenow="0">
+      <span class="fov-caption" id="fov-caption">CANON 500D · 3:2</span><span class="fov-angle" id="fov-angle">0,0°</span>
+    </div>
+    <div id="sequence-badge" class="sequence-badge glass" role="status" aria-live="polite" hidden></div>
+  </div>
+  <nav class="tool-rail" aria-label="Ferramentas de imagem">
+    <button id="histogram-button" class="selected" aria-expanded="true"><svg><use href="#i-histogram"/></svg><span>Histograma</span></button>
+    <button id="solve-button"><svg><use href="#i-solve"/></svg><span>Plate Solve</span></button>
+    <button id="reticle-button" aria-pressed="false"><svg><use href="#i-focus"/></svg><span>Retículo</span></button>
+    <button id="coordinates-button" aria-expanded="false"><svg><use href="#i-layers"/></svg><span>Coordenadas</span></button>
+    <button id="framing-button" aria-expanded="false"><svg><use href="#i-frame"/></svg><span>Enquadrar</span></button>
+    <button id="settings-button"><svg><use href="#i-settings"/></svg><span>Ajustes</span></button>
+    <button class="fullscreen-button" id="fullscreen-button" aria-label="Alternar tela cheia"><svg><use href="#i-expand"/></svg><span>Tela cheia</span></button>
+  </nav>
+  <aside class="mount-panel glass" id="mount-panel" aria-label="Montagem simulada">
+    <div class="panel-head"><span><span id="mount-profile-name">OnStepX</span> <small>SIMULADO</small></span><button id="mount-close" aria-label="Recolher montagem">×</button></div>
+    <div class="mount-scroll">
+      <form id="target-form" class="search-row"><label class="search-field"><svg><use href="#i-search"/></svg><input id="target" value="" placeholder="Buscar alvo no Atlas" aria-label="Alvo do catálogo para GoTo simulado" maxlength="80"></label><button class="green" type="submit">GoTo</button></form>
+      <label class="coordinate-field">RA<input id="mount-ra" value="—" aria-label="AR de catálogo do GoTo simulado" readonly></label>
+      <label class="coordinate-field">DEC<input id="mount-dec" value="—" aria-label="DEC de catálogo do GoTo simulado" readonly></label>
+      <div class="direction-pad" aria-label="Direções simuladas">
+        <button data-direction="Norte" class="north" aria-label="Simular norte">▲</button><button data-direction="Oeste" class="west" aria-label="Simular oeste">◀</button><button data-direction="Leste" class="east" aria-label="Simular leste">▶</button><button data-direction="Sul" class="south" aria-label="Simular sul">▼</button>
+      </div>
+      <label class="speed-row">Velocidade<input type="range" id="mount-speed" min="1" max="9" value="1"><output id="speed-value">1×</output></label>
+    </div>
+  </aside>
+  <button class="mount-peek glass" id="mount-peek" aria-label="Mostrar montagem" hidden>«</button>
+  <aside class="framing-panel glass" id="framing-panel" hidden aria-label="Enquadramento e rotacionador simulado">
+    <div class="panel-head"><span>Enquadramento <small id="frame-ratio">3:2</small></span><button id="framing-close" aria-label="Recolher painel de enquadramento">×</button></div>
+    <div class="framing-scroll">
+      <p class="hint">Gire com dois dedos sobre a imagem. O campo permanece centralizado.</p>
+      <div class="angle-summary"><span>Desejado<strong id="desired-readout">0,0°</strong></span><span>Informado · sim.<strong id="reported-readout">0,0°</strong></span></div>
+      <label class="fine-angle">Ângulo desejado · °<div class="stepper"><button id="angle-minus" aria-label="Diminuir 0,1 grau">−</button><input id="angle-input" type="number" min="0" max="359.9" step="0.1" value="0" inputmode="decimal"><button id="angle-plus" aria-label="Aumentar 0,1 grau">+</button></div></label>
+      <label class="focal-row">Distância focal · mm<input id="focal-length" type="number" min="8" max="4000" step="1" value="50" inputmode="decimal"></label>
+      <div class="field-readout">Campo calculado <output id="field-readout">—</output></div>
+      <p class="hint calibration" id="sensor-note">Retângulo ilustrativo: imagem sem calibração astrométrica. Sensor nominal 22,3 × 14,9 mm.</p>
+      <div class="rotation-actions"><button id="rotation-confirm" class="green">Confirmar rotação</button><button id="rotation-cancel">Cancelar</button></div>
+      <div class="rotation-status" id="rotation-status" role="status">Nenhum equipamento conectado.</div>
+    </div>
+  </aside>
+  <aside class="utility-panel glass" id="utility-panel" hidden aria-label="Ferramenta contextual">
+    <div class="panel-head"><span id="utility-title">Ajustes</span><button id="utility-close" aria-label="Fechar ferramenta">×</button></div>
+    <div id="utility-body"></div>
+  </aside>
+  <div class="coordinates glass" id="coordinates" hidden><small>ALVO · COORDENADAS DO CATÁLOGO</small><span id="target-coordinate-info">Nenhum alvo selecionado.</span></div>
+  <div class="capture-rail">
+    <button class="capture-mode" id="capture-mode" aria-label="Alternar modo simulado">Preview</button>
+    <button class="iso-button" id="iso-button" aria-label="Alterar ISO fictício">ISO <span id="iso-value">800</span></button>
+    <button class="shutter" id="shutter" aria-label="Simular disparo da câmera"><svg class="shutter-ring" viewBox="0 0 60 60" aria-hidden="true"><circle class="shutter-track" cx="30" cy="30" r="27" pathLength="100"/><circle class="shutter-progress" cx="30" cy="30" r="27" pathLength="100" transform="rotate(-90 30 30)"/></svg><span></span></button>
+    <output id="exposure-clock" class="exposure-clock" aria-label="Tempo da exposição simulada" aria-live="off" hidden></output>
+    <button id="camera-config-button" class="camera-config-button" aria-label="Configuração da câmera" title="Configuração da câmera"><svg><use href="#i-settings"/></svg></button>
+    <button class="exposure-button" id="exposure-button" aria-label="Ajustar exposição fictícia"><span>EXP</span><strong id="exposure-value">2 s</strong></button>
+    <button class="download-button" id="download-button" aria-label="Informações sobre salvar imagem"><svg><use href="#i-download"/></svg></button>
+  </div>
+  <section class="histogram glass" id="histogram" aria-label="Histograma ilustrativo">
+    <div class="hist-controls"><button id="hist-auto" class="green" aria-pressed="true">Auto</button><button id="hist-reset">Reset</button></div>
+    <div class="hist-plot"><svg viewBox="0 0 600 80" preserveAspectRatio="none" role="img" aria-label="Curva ilustrativa do histograma, não calculada da imagem"><path class="hist-grid" d="M0 20H600M0 45H600M0 70H600M100 0V75M300 0V75M500 0V75"/><path class="hist-fill" d="M0 75 8 75 13 66 20 30 24 5 29 17 32 9 36 36 42 49 50 55 70 60 100 64 150 68 200 69 300 71 400 72 500 73 600 74V78H0Z"/><path class="hist-line" d="m0 75 8 0 5-9 7-36 4-25 5 12 3-8 4 27 6 13 8 6 20 5 30 4 50 4 50 1 100 2 100 1 100 1 100 1"/></svg><div class="hist-axis"><span>0</span><span>32768</span><span>65535</span></div></div>
+    <div class="hist-meta"><span>HISTOGRAMA</span><strong>Ilustrativo</strong><small>Sem análise de pixels</small></div>
+    <button id="hist-close" aria-label="Recolher histograma">×</button>
+  </section>
+  <div class="image-info"><span id="image-source">Via Láctea · JPEG local</span><span id="session-target" hidden></span><span id="capture-count">Nenhuma captura real</span></div>
+  <span class="demo-label" id="demo-label">IMAGEM DE DEMONSTRAÇÃO</span>
+
+  <nav id="sky-toolbar" class="sky-toolbar glass" hidden aria-label="Navegação do planetário">
+    <button id="sky-image">Imagem</button><div class="sky-search-wrap"><input id="sky-search" placeholder="Buscar M42, Sirius…" aria-label="Buscar objeto no céu" autocomplete="off"><div id="sky-search-results" class="glass" hidden></div></div>
+    <button id="sky-catalog" title="Catálogo completo">Catálogo</button><button id="sky-zoom-out" aria-label="Diminuir zoom">−</button><button id="sky-zoom-in" aria-label="Aumentar zoom">+</button><button id="sky-center">Campo</button><button id="sky-layers">Camadas</button><button id="sky-navigate">Navegar</button>
+  </nav>
+  <aside id="sky-object" class="sky-object glass" hidden aria-label="Objeto do catálogo">
+    <div class="panel-head"><strong id="sky-object-name"></strong><button id="sky-object-close" aria-label="Fechar objeto">×</button></div>
+    <p id="sky-object-info"></p><p id="sky-object-coordinates"></p>
+    <div class="sky-actions"><button id="sky-object-center">Centrar</button><button id="sky-use">Selecionar</button><button id="sky-goto" class="green">GoTo sim.</button><button id="sky-frame">Enquadrar</button></div>
+    <p id="sky-operation" role="status"></p>
+  </aside><div id="sky-readout" class="sky-readout glass" hidden></div>
+  <div class="toast glass" id="toast" role="status" hidden></div>
+</main>
+</div>
+
+</body></html>

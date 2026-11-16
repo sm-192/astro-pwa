@@ -1,3 +1,249 @@
+# Marco de versionamento — 16/11/2026
+
+- Usuário autorizou versionar e enviar ao GitHub. Repositório existente sm-192/astro-pwa verificado privado, branch master, histórico anterior preservado.
+- Marco: Protótipo v2 — planetário local e captura simulada. Sem publicação da PWA e sem alteração de serviços/hardware.
+- Versionar frontend completo, asset demonstrativo local, especificação, contexto, README atualizado, diff preexistente do instalador (sem executá-lo) e testes locais puros. README anterior preservado em docs/README-historico.md.
+- Backend legado, testes de equipamento, resultados e backups permanecem intactos e fora deste marco. Backend precisa de revisão específica de dados locais/identificadores antes de versionamento; não foi alterado.
+- .gitignore corrigido para /backups/ e para permitir somente a imagem de demonstração explicitamente selecionada. Exclusões não apagam arquivos.
+- Previa Windows verificada HTTP 200 em 192.168.18.8:8766/pwa/?v=planetarium. Regra de firewall encontrada pelo nome de exibicao, limitada ao Redmi 192.168.18.16, porta 8766 e Python correto. Nenhuma regra modificada; acesso no celular ainda pendente.
+- Próximo passo: validar acesso e gestos no Redmi; integrações reais permanecem fora do escopo.
+
+---
+
+# Estado atual — 16/11/2026: planetário navegável local
+
+- Planetário ocupa a área da imagem, com estrelas coloridas por índice B-V, constelações, Via Láctea e objetos do catálogo. Busca local, seleção por toque, arraste de um dedo e pinça para zoom; também botões e teclado.
+- Dados locais do Astroberry: 15.544 estrelas até magnitude 7, 304 estrelas nomeadas selecionáveis e os 3.309 objetos de céu profundo já existentes. Fontes, hashes e licenças em frontend/data e frontend/vendor. Nenhum catálogo consultado pela internet em execução.
+- Renderização própria Canvas e projeção esférica com D3 3.5.17 local, reaproveitado do Astroberry original. O usuário autorizou instalar Stellarium/catálogos se necessário; não foi necessário instalar nesta etapa. Avaliado Stellarium Web Engine: https://github.com/Stellarium/stellarium-web-engine . Não confundir esta implementação com o Stellarium completo.
+- Céu equatorial de catálogo, sem horizonte/localização/horário, precessão, planetas ou efemérides. Via Láctea é geometria ilustrativa do catálogo. Não usar para avaliar visibilidade ou segurança de apontamento real.
+- Toque/busca apenas inspeciona. Selecionar associa o alvo à sessão. GoTo chama exclusivamente MockBridge e centra a vista, sem motores. Enquadrar ajusta o zoom ao campo da câmera e ativa o gesto já existente de dois dedos para rotação. Navegar retorna ao arraste/pinça. Campo permanece no centro; ajuste numérico e confirmação simulada preservados.
+- Campo calculado a partir do sensor e distância focal do perfil ativo, com proporção de pixels do sensor. Mudar zoom altera seu tamanho angular aparente. A foto demo continua sem WCS e inalterada. Imagem retorna à tela de captura aprovada; iniciar captura fictícia também retorna à imagem.
+- Live View real permanece planejado, sujeito às capacidades do driver/câmera e autorização específica para integração. Não foi implementada comunicação real nem um falso Live View. Preservar o planejamento e a sugestão de arquivos tipo-alvo-data.
+- Testes estáticos, regressões de captura/perfis/rotação/paisagem, projeção inversa, polos/AR, alinhamento entre D3/estrelas/campo e catálogo passaram. Edge headless confirmou renderização, zoom, busca Sirius, seleção, GoTo mock, enquadramento centralizado e retorno à foto; screenshot screenshots/planetarium-qa.png. Gestos físicos/performance ainda precisam de teste no Redmi.
+- Backup remoto verificado antes da edição: backups/planetario-navegavel-20261116-052356. Backup Windows de v2-review: astroberry-before-planetarium-20261116-022357-667 no TEMP; prévia preservada em astroberry-preview-before-sky-20261116-024053.
+- Prévia continua no servidor Windows existente, /pwa/?v=planetarium. Sem novos servidores, firewall, serviços, configuração do sistema, backend, publicação, instalação PWA, registro de SW ou commits.
+- Próximo passo: validar toque e fluidez no Redmi; depois refinar apresentação/efemérides conforme necessidade. Hardware continua isolado.
+
+
+---
+
+# Estado atual — 16/11/2026: Atlas offline simulado
+
+- Novo Atlas na barra superior: busca por M/NGC/IC e nomes comuns, filtros por tipo, resultados, informações/AR/DEC e mapa equatorial esquemático local.
+- Catálogo com 3309 objetos únicos derivados do d3-celestial já instalado, incluindo M42, Andrômeda, Carina e IC 4604/Rho Ophiuchi. Sem internet/API externa. Origem, hash e licença BSD-3-Clause preservados em frontend/data/.
+- Não usamos dsos.bright.json por divergência encontrada em M4; base dsos.6.json e complemento IC 4604 de dsos.14.json foram usados sem modificar originais.
+- Fluxo: Selecionar alvo > GoTo simulado > Enquadrar. Seleção independente de GoTo. MockBridge não comunica com montagem real, KStars/Ekos/INDI.
+- Coordenadas são do catálogo, não leituras do equipamento; sem transformação para data atual. Mapa sem horizonte/visibilidade calculada. Foto local de demonstração permanece igual e não representa o alvo escolhido.
+- Nome, ID, designação e coordenadas do alvo são associados à sessão e copiados aos metadados fictícios da captura. Captura ativa/pausada bloqueia troca de alvo/GoTo; GoTo pendente bloqueia seleção concorrente/início de captura/troca de perfil.
+- Sugestão de arquivos tipo-alvo-data preservada na especificação: NÃO gerar nomes/arquivos reais nesta etapa. A implementação de nomenclatura fica para backend autorizado futuramente.
+- Novos atlas.js, atlas-ui.js, data/atlas-catalog.js e documentação/licença do catálogo. Ajustados app/capture/index/CSS/SW preparado e atualizador local.
+- Testes de catálogo/aliases/filtros, formatos AR/DEC, MockBridge, concorrência/falhas e alvo imutável na captura passaram, além das regressões anteriores. Novo verify-atlas.cjs.
+- Backup remoto anterior verificado: backups/atlas-offline-20261116-050354. Cópia Windows preservada e atualizada na prévia existente, sem servidor novo ou firewall.
+- Mantidos aro externo do play/pausa, contador do campo, gesto de dois dedos e orientação horizontal com aviso sobreposto sem rolagem.
+- Tudo simulado; sem novos serviços, instalações, publicação, registro de SW ou commits. Teste manual do Atlas no Redmi ainda pendente.
+- Retomar por AGENTS.md, ESPECIFICACAO.md e CONTEXTO.md. Não executar helpers históricos cegamente; novo backup antes de escrever.
+
+
+---
+
+## Sugestao futura: nomes automaticos dos arquivos de captura
+- Implementar somente na etapa apropriada de backend e salvamento real; nenhuma alteracao de codigo nesta solicitacao.
+- Gerar nomes conforme o tipo de quadro/sequencia (light, dark, flat, bias), nome do alvo/regiao e data da captura.
+- Exemplo sugerido pelo usuario: light-rhoophiuchi-16112026.
+- O alvo pode vir da regiao selecionada ou do nome usado no GoTo; permitir confirmar/corrigir o texto.
+- Definir na implementacao normalizacao de nomes, data local da captura, extensao real e sufixo unico por quadro (numero/hora) para nao sobrescrever imagens de uma mesma sessao.
+- Para calibracao sem alvo (dark/bias/flat), definir um nome coerente sem inventar uma regiao fotografada.
+- Esta e uma ideia registrada, nao autorizacao para integrar hardware, iniciar capturas ou escrever arquivos de imagem.
+
+
+---
+
+# Estado atual — 16/11/2026: aro externo, contador do campo e dock
+
+- Exposição colore o próprio aro cinza externo do botão play/pausa: dois círculos SVG no MESMO traçado (trilho cinza e trecho colorido), sem anel separado. Pausa congela e indica cor de alerta.
+- Contador somente leitura SIM xx/yy acompanha o canto superior direito do RETÂNGULO do campo de visão, mantendo texto na horizontal durante o giro. Quantidade restante nos detalhes acessíveis e painel Câmera.
+- Campo aparece centralizado ao iniciar a simulação, sem abrir painel. Imagem e gesto de dois dedos preservados.
+- Botão Tela cheia integra o fluxo do dock esquerdo após Ajustes; não fica fixo sobre configurações. Dock usa rolagem interna em alturas insuficientes.
+- Quadro compacto de configurações e toda sequência continuam simulados, sem KStars/INDI/Ekos ou captura real.
+- Testes de lógica e geometria passaram: progresso por exposição, pausa, contagem/restantes, canto rotacionado, dock sem posicionamento absoluto, sequência, dois dedos, orientação e assets.
+- Backup remoto anterior: backups/anel-campo-tela-cheia-20261116-045010. Cópias Windows e documentação preservadas.
+- Nenhum backend, serviço, firewall, rede ou arquivo do Astroberry original alterado. Sem instalação, publicação, SW ou commits. Testar o uso desta revisão no Redmi.
+
+
+---
+
+# Estado atual — 16/11/2026: câmera compacta, anel e contador
+
+O usuário preferiu a apresentação anterior compacta e pediu um quadro de configuração da câmera, progresso ao redor do disparador e contador xx/yy na imagem.
+- Preview (captura única) volta a ser o modo inicial. Alternar Preview/Sequência não abre configurações automaticamente.
+- Botão quadrado com engrenagem na lateral direita e ícone Câmera abrem quadro flutuante: modo, quantidade, exposição, ISO, formato FITS/RAW/JPEG e tipo Light/Dark/Flat/Bias, todos simulados.
+- Não são todas as propriedades reais do driver KStars: nenhuma capacidade foi consultada nem opção enviada ao equipamento. Perfis, sensor, óptica e montagem continuam em Equipamentos.
+- Ao iniciar, recolher popups para preservar a imagem. Histórico inicialmente fechado.
+- Anel ao redor do disparador indica a exposição atual, reinicia em cada quadro, congela na pausa e zera parcial no cancelamento. Relógio numérico acompanha a exposição.
+- Contador no canto superior direito: SIM · concluídas/total · faltam N. Mantido após concluir/cancelar até o próximo lote.
+- Pausar/retomar/cancelar e preservação do histórico continuam no motor simulado local. Não gerar arquivos ou imagens, não comunicar com KStars/Ekos/INDI/câmera/montagem.
+- Novos testes verify-camera-progress.cjs passaram, junto com sequência, perfis JSON, dois dedos, orientação e assets. Teste de uso no Redmi ainda pendente.
+- Backup remoto verificado anterior à alteração: ~/astro-pwa/backups/camera-compacta-20261116-044057.
+- Fonte Pi e cópia Windows atualizadas. Servidor temporário existente e firewall não alterados; sem instalações, publicação, registro de SW ou commits.
+- Toda a sequência permanece em memória nesta aba; fechar/recarregar encerra a simulação.
+
+
+---
+
+# Estado atual — 16/11/2026: sequência de captura simulada
+
+Implementado o fluxo aprovado: configurar exposição/quantidade, iniciar, pausar, retomar, cancelar, acompanhar progresso e histórico.
+- Motor MockCaptureSequence dentro do MockBridge, separado do painel. Fechar painéis mantém o estado da rodada e seu progresso.
+- Câmera abre o painel de captura. Botão circular inicia/pausa/retoma; indicador flutuante reabre o painel enquanto há sequência ativa/pausada.
+- Única usa 1 imagem fictícia; Sequência usa quantidade configurada (1–999). Exposição 0,001–3600 s. Perfil e parâmetros não mudam durante rodada ativa/pausada.
+- Histórico em memória limitado a 200 metadados, últimos 30 exibidos. Cancelar não apaga quadros simulados concluídos; nenhum arquivo ou imagem é produzido.
+- Simulação só nesta aba; recarregar ou fechar encerra. Não há motor no Pi nem promessa de execução persistente em segundo plano.
+- Novos frontend/capture-sequence.js e frontend/capture-ui.js. Alterados index.html, style.css, app.js, profiles-ui.js, sw.js e ESPECIFICACAO.md. Backend e sistema originais não alterados.
+- Testes de lógica e regressão passaram: pausa parcial, retomada, cancelamento, conclusão, validação atômica, timers atrasados, histórico e isolamento. Novo verify-sequence.cjs.
+- Permanecem aprovados: campo central fixo, giro com dois dedos e aviso de retrato em camada preta transparente fixa, sem rolagem. Perfis JSON e demais ferramentas preservados.
+- Backup remoto anterior verificado: ~/astro-pwa/backups/sequencia-simulada-20261116-040926.
+- Prévia Windows atualizada no servidor já existente em http://192.168.18.8:8766/pwa/. Nenhum novo servidor, regra de firewall, instalação ou publicação nesta etapa.
+- Teste manual das novas sequências no Redmi ainda pendente. Não acionar INDI, Ekos, KStars, OnStepX, câmera real ou scripts de captura. Sem commits.
+- Retomar por AGENTS.md e especificação/contexto vigentes. Não executar helpers de migração antigos cegamente; fazer novo backup antes de qualquer escrita.
+
+
+---
+
+# Ajuste atual — 16/11/2026: aviso na frente, sem rolagem
+
+Camada preta semitransparente fixa no viewport, acima de toda a interface, sem blur. Mensagem centralizada na tela visível; documento e camada sem rolagem. CSS crítico no HTML e stylesheet versionado evitam o aviso abaixo da página com estilos antigos em cache. Sem botão de ativação. Controles continuam bloqueados em retrato.
+
+
+---
+
+# Ajuste atual — 16/11/2026: camada preta semitransparente
+
+Em retrato, camada preta a 75% cobrindo a tela inteira, com a interface visível por trás sem desfoque. Mensagem centralizada orienta girar o celular. Sem botão ou trava de orientação. Bloqueio de comandos preservado; camada removida em paisagem.
+
+
+---
+
+# Estado atual — 16/11/2026: aviso de paisagem simplificado
+
+O usuário pediu somente mensagem sobreposta à interface ofuscada exigindo girar o celular. Botão Ativar modo horizontal removido, sem chamadas para travar orientação ou solicitar tela cheia pelo aviso. Em paisagem, mensagem e ofuscamento somem automaticamente. Controles permanecem bloqueados em retrato. Botão habitual de tela cheia independente preservado.
+
+Backup remoto verificado: backups/aviso-paisagem-20261116-035528. Testes de orientação, dois dedos, JSON e assets passaram. Prévia existente atualizada, sem mudanças no servidor, firewall ou hardware.
+
+
+---
+
+## Registro anterior preservado
+
+# Estado atual — 16/11/2026: paisagem obrigatória
+
+- A aplicação só fica operacional na horizontal; em retrato, uma tela dedicada pede para girar o celular.
+- Bloqueio antes do JavaScript por CSS, complementado por inert/aria-hidden e interceptação de eventos na área da aplicação.
+- Ativar modo horizontal solicita tela cheia e tenta travar landscape após toque explícito. Se o navegador recusar, orientar rotação automática do Android e giro manual; não liberar retrato.
+- Não rotacionar toda a página artificialmente, não deformar imagem nem deslocar o campo central.
+- Manifesto já mantinha landscape/fullscreen. Não instalar/publicar PWA nem registrar service worker.
+- Arquivo novo: frontend/landscape.js. Alterados index.html, style.css, app.js, sw.js e ESPECIFICACAO.md. Atualizador local inclui o novo asset.
+- Testes de lógica/DOM simulado passaram: retrato/paisagem, inert e eventos, orientação por toque, falhas do navegador, retorno a retrato e teclado. Regressões de dois dedos, perfis JSON, geometria e assets passaram.
+- Novo teste local: v2-review/verify-landscape.cjs. Teste efetivo da orientação no Chrome do Redmi ainda pendente.
+- Exportação/importação de perfis foi testada pelo usuário, que informou que aparentemente funcionou.
+- Cópia temporária Windows atualizada no servidor existente; nenhum servidor novo nem regra de firewall criados nesta etapa.
+- Último endereço usado: http://192.168.18.8:8766/pwa/. Redmi informado agora como 192.168.18.16. Usuário ajustou regra existente em terminal administrativo; acesso voltou a funcionar. Rede Martins nos dois dispositivos.
+- Backup remoto verificado anterior à alteração: ~/astro-pwa/backups/paisagem-obrigatoria-20261116-034423.
+- Tudo continua simulado, sem hardware, backend, Caddy, serviços, rede, install.sh ou commits.
+- Retomar com AGENTS.md, ESPECIFICACAO.md e CONTEXTO.md; sempre fazer novo backup antes de editar e não executar helpers históricos cegamente.
+
+
+---
+
+## Registro anterior preservado
+
+# Atualização do estado — 16/11/2026
+
+## Última etapa aprovada e concluída
+Exportação e importação de perfis simulados em JSON, em Ajustes > Equipamentos.
+- Exportar JSON gera download dos perfis salvos/em memória, sem incluir edição não salva.
+- Importar valida o arquivo inteiro (formato/versão, limite de 256 KiB, até 50 perfis no total e campos válidos).
+- Importação adiciona cópias, com IDs novos e nomes diferenciados; preserva originais, perfil ativo e edição aberta. Confirmação no navegador antes de adicionar.
+- Nenhum upload, conexão, ativação de equipamento, backend ou INDI/Ekos/KStars.
+- Dados incompatíveis e falta de espaço no armazenamento são tratados sem apagar os anteriores; exportação continua disponível para os dados em memória.
+
+## Arquivos
+Alterados frontend/profiles.js, frontend/profiles-ui.js e ESPECIFICACAO.md. O layout, campo central e gesto com dois dedos permanecem como aprovados em 15/11.
+Teste novo local: v2-review/verify-profile-json.cjs.
+Backups remotos verificados em ~/astro-pwa/backups/perfis-json-20261116-031356, incluindo frontend, especificação e contexto anteriores.
+Fonte principal no Pi: ~/astro-pwa/frontend/. Revisão Windows: astroberry-pwa/v2-review/pwa.
+Prévia estática Windows preparada sem iniciar servidor ou alterar firewall; não publicar/instalar a PWA.
+
+## Verificação
+Passaram sintaxe JS, assets/UTF-8/IDs, exportar/importar e recarregar, nomes/IDs duplicados, lote inválido sem alterações parciais, limites, campos desconhecidos descartados, armazenamento corrompido e quota. Regressões de perfis, enquadramento e dois dedos também passaram.
+Ainda não testado no Redmi: download JSON e seletor de arquivos. A aprovação visual e gestual de 15/11 permanece registrada, mas não substitui este teste novo.
+
+## Retomada
+Não iniciar servidor automaticamente: precisa de autorização. Conferir IP atual antes de reabrir a prévia no Windows. A regra de firewall temporária anterior pode continuar existente; nenhuma regra foi alterada nesta etapa.
+Continuam valendo: simulação local, sem CDN, /api ou /ws globais, sem registro de service worker e sem mudanças no Pi original. Não executar helpers antigos cegamente; fazer novos backups antes de escrever. Não foi feito commit.
+Próxima etapa sugerida: autorizar a prévia temporária e validar exportação/importação pelo Chrome do Redmi.
+
+
+---
+
+## Registro anterior preservado
+
+# Astroberry PWA — estado salvo em 15/11/2026
+
+## Ponto de parada aprovado
+O usuário aprovou o visual e o gesto no Redmi Note 12S em paisagem ("tá perfeito agora").
+- Interface v2 inspirada na organização ASIAIR e identidade Astroberry: preto/grafite, destaques verdes, SEM tema vermelho.
+- Imagem local proporcional e sem recorte; ferramentas flutuantes recolhíveis, captura à direita e histograma ilustrativo.
+- Campo de visão com borda uniforme, sem botão/alça de giro, sempre no centro exato da imagem (50%/50%), independentemente dos painéis.
+- Rotação com DOIS dedos; um dedo não gira. Pinça não redimensiona, arrasto não desloca o centro. Ajuste numérico fino permanece.
+- Ângulo desejado separado do informado SIMULADO; Confirmar altera apenas o MockBridge; Cancelar restaura o último confirmado.
+- Câmera: somente dados e controles da câmera. Configuração geral em Ajustes > Equipamentos.
+- Perfis DSLR/mirrorless ou câmera dedicada, sensor, resolução, focal, montagem, foco e rotador. Canon EOS 500D é apenas exemplo inicial.
+- Perfis salvos somente no localStorage do navegador/origem, chave astroberry.pwa.simulated-profiles.v1; NÃO são perfis INDI/Ekos. Guia anônima pode descartá-los ao fechar.
+- Campo angular calculado a partir do sensor/focal configurados. Retângulo ilustrativo; foto sem calibração WCS.
+- Nenhuma integração com equipamento real. Sem refrigeração, binning configurável ou câmera guia.
+
+## Arquivos e cópias
+- Fonte principal no Pi: ~/astro-pwa/frontend/.
+- Documentação vigente: ~/astro-pwa/ESPECIFICACAO.md e este CONTEXTO.md.
+- Scripts frontend: framing.js (geometria e dois dedos), profiles.js (dados locais), app.js (UI/MockBridge), profiles-ui.js (Câmera e Equipamentos).
+- Revisão Windows preservada fora da pasta temporária: C:\Users\Samu\Desktop\Meus-Projetos\astroberry-pwa\v2-review\pwa.
+- Cópia temporária usada no teste: C:\Users\Samu\AppData\Local\Temp\astroberry-preview-20261115-023429\pwa.
+- Atualizador local: astroberry-pwa/v2-review/Atualizar-Preview.ps1. Política Windows bloqueia execução direta de .ps1; não mudar a política para contornar. Preferir cópia explícita Python com backup verificado.
+- Helpers de preparação/sincronização em v2-review são registros da sessão, NÃO devem ser executados cegamente: alguns são migrações de uso único ou referenciam backups antigos. Sempre inspecionar e fazer novo backup antes de escrever.
+- Backups preservados em ~/astro-pwa/backups/. Último anterior à edição de gesto: gesto-dois-dedos-20261115-064800.
+- Cópias anteriores Windows e snapshots de revisão preservados no TEMP, sem remoção.
+- O backend existente NÃO foi alterado nem iniciado nesta sessão; install.sh já tinha alterações anteriores e foi preservado.
+
+## Verificação concluída
+- Sintaxe JavaScript, assets locais, IDs, ícones, ordem dos scripts e isolamento de rede.
+- Testes locais verify-v2.cjs, verify-profiles.cjs, verify-two-fingers.cjs e verify-assets.py passaram.
+- Cobertura: geometria/FOV; confirmar/cancelar/falhas; dados de perfis inválidos e armazenamento bloqueado/corrompido; dois dedos, dedo único, terceiro contato, retomada, pinça, translação e passagem por 180 graus.
+- Prévia retornou HTTP 200 antes do encerramento e foi aprovada pelo usuário no aparelho.
+
+## Encerramento e retomada
+- Servidor HTTP temporário Windows ENCERRADO ao fim da sessão; porta 8766 confirmada sem listener.
+- Endereço usado: http://192.168.18.8:8766/pwa/; Redmi informado como 192.168.18.7.
+- A regra de firewall temporária Astroberry-Preview-8766-Redmi pode continuar existente: o usuário a criou em terminal administrativo. Não foi removida nem alterada nesta etapa; consultas/mutações de regras exigiram privilégios indisponíveis ao agente.
+- Não iniciar a prévia automaticamente na próxima sessão. Conferir IPs atuais e pedir autorização para iniciar servidor ou alterar firewall.
+- Não foi feito commit; os arquivos existentes não rastreados e todas as alterações anteriores continuam preservados.
+- Nenhuma próxima implementação foi aprovada. Retomar lendo AGENTS.md local, ESPECIFICACAO.md e este registro; resumir o estado e combinar a próxima etapa.
+
+## Restrições que permanecem
+- Exclusivamente simulação local. Não comunicar com INDI, Ekos, KStars, Canon, montagem ou OnStepX.
+- Não executar install.sh, scripts de captura ou testes de hardware.
+- Não alterar Caddy, serviços, rede, hotspot, sistema Astroberry original ou backend sem nova autorização.
+- Não publicar nem instalar PWA. Service worker preparado SOMENTE para /pwa/, sem registro automático nem limpeza de caches de terceiros.
+- Sem CDN; nenhum recurso externo; sem /api e /ws globais.
+- Preservar todos os backups, testes, resultados e não rastreados. Fazer backup datado verificado antes de editar.
+- O perfil INDI chamado Simulators contém equipamento REAL: não usá-lo como backend de simulação.
+- status.sh consulta /health, mas o backend define /healthz: seu diagnóstico não basta para concluir que backend está parado.
+- As instruções e receitas antigas abaixo são HISTÓRICAS. Não executar seus comandos de instalação, início de INDI/KStars ou commits como parte da retomada. O escopo atual é frontend simulado e sem tema vermelho.
+
+
+---
+
+## Hist?rico anterior a esta sess?o (refer?ncia, n?o executar automaticamente)
+
 # CONTEXTO.md — Memória do Projeto Astroberry PWA
 
 > **Como usar:** a cada nova sessão, leia este arquivo primeiro, rode `./status.sh`, resuma em poucas linhas onde paramos e proponha o próximo passo antes de agir. Atualize este arquivo ao fim de cada etapa e faça commit.

@@ -1,0 +1,188 @@
+# Especificação — Astroberry PWA v2
+Atualizada em 16/11/2026. Layout v2, controle gestual e exportação/importação de perfis aprovados pelo usuário.
+Esta especificação substitui a organização visual v1; mantém o isolamento e a preservação de arquivos.
+## Objetivo e referência
+Interface próxima da organização da captura ASIAIR anexada na conversa, com identidade Astroberry.
+Prioridade: Xiaomi Redmi Note 12S em paisagem. Interface inteiramente simulada.
+A referência é organizacional: não incluir gráfico de guiagem, câmera guia, refrigeração ou binning configurável.
+## Organização visual aprovada
+- Imagem astronômica local ocupando praticamente toda a área útil, com object-fit: contain; sem recorte ou deformação.
+- Barra superior compacta com conexão local simulada, Câmera, OnStepX, foco, rotador, planetário e opções.
+- SIMULAÇÃO sempre visível na barra superior. Equipamentos são perfis fictícios, não dispositivos detectados.
+- Ferramentas sobrepostas à esquerda: Histograma, Plate Solve, Retículo, Coordenadas, Enquadramento e Ajustes.
+- Painel de montagem flutuante e recolhível: busca, RA/DEC fictícios, GoTo, direções e velocidade.
+- Captura à direita: modo fictício, ISO fictício, disparo circular grande, exposição e informação de salvamento.
+- Histograma inferior sobreposto e recolhível, explicitamente ilustrativo e não calculado da imagem.
+- Metadados discretos sobre a imagem, sem faixa inferior de navegação, abas ou cartões empilhados.
+- Preto #0c0c0c; grafite translúcido #1c1c1cdd; bordas discretas; textos claros; verde #009933 nas ações; laranja nos alertas.
+- Roboto e ícones SVG locais. Apenas tema escuro, sem tema vermelho.
+## Enquadramento e rotacionador: obrigatório
+- Retângulo de campo proporcional à resolução da câmera do perfil; padrão inicial Canon EOS 500D, 4752:3168 (3:2).
+- Sem alça ou botão de giro. Borda uniforme; girar com dois dedos sobre a imagem usando Pointer Events e captura independente dos dois contatos.
+- Ângulo desejado atualizado continuamente, com precisão de 0,1 grau; ajuste numérico e botões de incremento.
+- Separar ângulo desejado de ângulo informado simulado, com identificação explícita.
+- Girar, digitar e ajustar distância focal não invocam adaptador nem simulam movimento.
+- Confirmar rotação chama exclusivamente MockBridge local e atualiza o ângulo informado fictício após conclusão.
+- Cancelar restaura o ângulo desejado para o último informado simulado, sem movimento.
+- Interrupção de gesto restaura o início do gesto; durante confirmação, travar controles concorrentes.
+- Distância focal configurável de 8 a 4000 mm; sensor nominal 22,3 × 14,9 mm para cálculo angular aproximado: 2 atan(sensor / 2f).
+- A foto demo não possui WCS: tamanho, posição e orientação do retângulo são ilustrativos e não correspondem a um alvo real.
+- Geometria e estado ficam em framing.js, separados do DOM. Modelo aceita somente adaptador marcado como simulado.
+- Futuro adaptador OnStepX exige nova autorização, revisão de segurança e telemetria; não implementá-lo nesta fase.
+## Responsividade e toque
+- Usar 100dvw/100dvh com fallback e safe-area-inset; sem viewport fixo de 900 × 410.
+- Painéis com rolagem interna, ferramentas recolhíveis e controles de toque confortáveis.
+- Gesto sem rolagem nativa dentro do campo. Setas do teclado equivalem a 0,1 grau; Shift + seta, 1 grau.
+- Manifesto já preparado: landscape, preferência fullscreen e alternativas standalone/minimal-ui.
+- Tela cheia por toque explícito, com fallback de navegador em paisagem; nenhuma instalação automática.
+## Simulação e isolamento
+- Exclusivamente MockBridge local, sem fetch, WebSocket ou envio de comandos. Perfis simulados podem persistir apenas no navegador.
+- Não comunicar com INDI, Ekos, KStars, Canon ou OnStepX; não executar scripts de captura ou testes de hardware.
+- Não alterar backend, Caddy, serviços, rede, hotspot, firewall ou arquivos originais do Astroberry.
+- Não executar install.sh; não instalar dependências, publicar ou instalar a PWA.
+- Sem CDN ou recursos externos. Preparar arquivos relativos para /pwa/, sem /api ou /ws globais.
+- Service worker não registrado automaticamente. Se autorizado futuramente, escopo exclusivo /pwa/, cache próprio, sem remover/modificar caches de outros aplicativos.
+## Preservação e validação
+- Backup datado e verificado do frontend e desta especificação antes de modificar.
+- Preservar todos os backups, testes, resultados, arquivos não rastreados e alterações existentes.
+- Imagem demo e fonte da v1 reaproveitadas localmente; não alterar suas origens no sistema.
+- Verificar sintaxe JS, IDs e assets HTML, geometria de campo, rotação por gesto, cancelamento, confirmação e falhas no modelo, sem hardware.
+- Validação visual e de gesto no Redmi é uma etapa manual; não declarar concluída sem teste no aparelho.
+- Atualização da cópia Windows deve preservar a versão temporária anterior e incluir framing.js; não iniciar novos serviços ou mudar firewall.
+## Fora do escopo
+Planetário real, captura real, HFR/autofoco real, montagem real, mosaicos, guiagem, plate solving real e integração INDI/OnStepX.
+Sem commit, publicação, instalação ou inicialização de servidor nesta etapa.
+
+## Perfis de equipamentos — etapa local
+- Nome genérico Câmera na navegação; Canon EOS 500D é apenas o exemplo inicial.
+- Criar, editar, salvar e selecionar perfis na própria PWA, sem KStars via VNC.
+- Configuração geral de perfis somente em Ajustes > Equipamentos. Câmera mostra apenas informações e controles de câmera; conexão mostra o estado simulado.
+- Perfil: nome, tipo/modelo da câmera (DSLR/mirrorless ou dedicada), resolução, dimensões do sensor, focal e nomes da montagem, foco e rotador.
+- Dados digitados, não detectados. Focal 8–4000 mm, sensor 0,1–100 mm, resolução 1–50000 px.
+- Salvar e usar altera somente a simulação, a proporção do retângulo e o campo angular calculado.
+- Persistência localStorage exclusiva: astroberry.pwa.simulated-profiles.v1. Nenhuma gravação no INDI, Ekos ou Raspberry.
+- Dados vinculados ao navegador e origem; modo anônimo pode descartá-los ao fechar. Outro dispositivo não os recebe.
+- Armazenamento bloqueado, sem espaço ou incompatível: preservar dados anteriores e operar em memória, informando a limitação.
+- Cancelar edição preserva perfil ativo; impedir troca de perfil durante gesto ou rotação simulada.
+- Ângulos informados fictícios ficam em memória, separados por perfil; não movimentar motores.
+- Imagem continua ilustrativa, sem WCS. A geometria passa a usar o sensor e a resolução do perfil.
+- Focal no enquadramento vale para a sessão; salvar no editor define a focal inicial do perfil.
+- Gerenciamento real de INDI/Ekos e sincronização no Pi dependem de nova etapa autorizada.
+
+## Ajuste de interação aprovado
+- O retângulo e o retículo permanecem exatamente no centro da imagem em qualquer tamanho, ângulo ou estado dos painéis; não deslocar para acomodar controles.
+- Dois dedos alteram somente a rotação desejada; um dedo sozinho não gira, arrasta ou redimensiona o campo.
+- Usar o ângulo relativo entre os dois contatos. Deslocamento conjunto e gesto de pinça não alteram posição ou tamanho do retângulo.
+- Ao soltar um dedo, finalizar a rotação desejada sem salto; o dedo restante não continua girando. Terceiro contato ignorado.
+- Interrupção do gesto restaura o ângulo de início; Confirmar/Cancelar e ajuste numérico permanecem disponíveis.
+- Nenhum motor acionado no gesto; somente confirmação fictícia via MockBridge.
+- Não misturar montagem/foco/rotador com o painel Câmera. Perfis completos ficam na área Equipamentos.
+
+## Exportar e importar perfis JSON
+- Disponível somente em Ajustes > Equipamentos, sem backend ou equipamento real.
+- Exportar JSON baixa todos os perfis salvos/em memória; a edição ainda não salva no formulário não é incluída.
+- Formato identificado como astroberry-pwa-simulated-profiles, versão 1, data de exportação, perfil ativo e lista normalizada de perfis. Exportar somente os campos próprios dos perfis, sem credenciais ou estado de equipamentos.
+- Importar arquivo local com limite de 256 KiB (262144 bytes), validando JSON, formato, versão, perfis, IDs, sensor, resolução e distância focal antes de aplicar qualquer alteração.
+- Importação sempre adiciona cópias com IDs novos; nomes repetidos recebem sufixo importado. Não substituir nem remover perfis existentes.
+- Preservar o perfil ativo e a edição aberta. Nenhum perfil importado é conectado ou ativado automaticamente.
+- Manter limite total de 50 perfis; rejeitar integralmente se o lote ultrapassar o limite ou contiver qualquer perfil inválido.
+- Mostrar quantidade e pedir confirmação na interface antes de adicionar as cópias. Cancelar não modifica nada.
+- Armazenamento bloqueado/corrompido ou sem espaço: preservar dados anteriores, informar operação em memória e permitir exportar para não perder os novos perfis.
+- Arquivos são processados inteiramente no navegador, sem upload ou rede. Gesto e rotação fictícia permanecem isolados.
+- Verificações de lógica e sintaxe concluídas; download e seletor de arquivos no Redmi ainda exigem teste manual.
+
+## Paisagem obrigatória — aprovado em 16/11/2026
+- A aplicação só fica operacional na horizontal. Na vertical, ofuscar a interface e bloquear seus controles com mensagem sobreposta para girar o celular.
+- Bloqueio inicial em CSS, antes do JavaScript; complementar com inert, aria-hidden e bloqueio de eventos na área da aplicação.
+- Sem botão de ativação e sem tentativa de travar a orientação. Apenas mensagem sobreposta à interface ofuscada, exigindo girar para paisagem.
+- A liberação ocorre ao girar para paisagem; não liberar a aplicação em retrato. O usuário pode precisar habilitar a rotação automática do Android.
+- Não girar artificialmente a página via CSS, não deformar imagem e não alterar o gesto do enquadramento.
+- Considerar também a orientação física em dispositivos de toque, evitando desbloqueio indevido se o teclado reduzir a altura da janela em retrato.
+- Manifesto mantém landscape/fullscreen; sem instalação/publicação ou registro automático do service worker.
+- Sair de tela cheia ou retornar ao app reavalia a orientação e bloqueia a interface se estiver em retrato.
+- Layout e rotação com dois dedos permanecem aprovados; testar o bloqueio efetivo no Redmi após recarregar a prévia.
+
+## Refinamento do aviso de orientação
+- Remover Ativar modo horizontal e chamadas a screen.orientation.lock. Sem solicitar tela cheia pelo aviso.
+- Em retrato, mostrar somente mensagem exigindo girar o celular, com a interface ofuscada por trás e controles bloqueados.
+- Em paisagem, retirar aviso e ofuscamento automaticamente. O botão habitual de tela cheia continua independente.
+
+## Aparência exata do aviso em retrato
+- Cobrir a tela inteira com uma camada preta semitransparente (75% de opacidade), mantendo toda a interface visível por trás.
+- Sem blur/desfoque ou redução da opacidade da própria interface. Mensagem centralizada diretamente na camada preta, sem botão de ativação.
+- Manter bloqueio de comandos em retrato e remover a camada ao girar para paisagem.
+
+## Posicionamento do aviso
+- A camada fica fixa diretamente sobre o viewport, acima de toda a aplicação; texto centralizado na área visível, sem rolagem.
+- Impedir rolagem do documento e da camada, preservando a rolagem interna dos painéis da aplicação.
+- Usar CSS crítico no HTML e versão no caminho do stylesheet para evitar que cache antigo mostre a mensagem abaixo da interface.
+
+## Fluxo de captura simulada — autorizado em 16/11/2026
+- Configurar exposição entre 0,001 e 3600 s, quantidade entre 1 e 999 e ISO fictício no painel Câmera. Captura única usa uma imagem; sequência usa a quantidade configurada.
+- Iniciar, pausar, retomar e cancelar sem qualquer contato com equipamentos. Botão circular inicia quando livre, pausa quando executando e retoma quando pausado.
+- Motor MockCaptureSequence pertencente ao MockBridge, separado do DOM. Configuração fixa durante a rodada; não permitir alteração de exposição/ISO/modo ou troca do perfil ativo durante execução/pausa.
+- Progresso geral, progresso da exposição atual, contagem concluída e tempo restante são fictícios e identificados como simulação.
+- Mostrar indicador flutuante de andamento para reabrir o painel. Fechar/trocar painéis não interrompe nem reinicia a sequência.
+- Pausa preserva a exposição parcial; retomar não conta tempo pausado. Cancelar descarta a exposição parcial e conserva metadados dos quadros fictícios concluídos.
+- Sequência em memória nesta aba. Recarregar/fechar a aba encerra a simulação. Não prometer execução no Pi, persistência de sequência, sobrevivência a queda de Wi-Fi ou execução garantida em segundo plano.
+- Medir progresso pelo relógio monotônico e recuperar tempo simulado se timers atrasarem; não duplicar quadros.
+- Histórico somente de metadados simulados: lote, índice, exposição, ISO e perfil; sem nomes/caminhos de arquivos fictícios apresentados como reais. Manter os últimos 200 registros em memória, exibindo os últimos 30.
+- Não gerar FITS, JPEG ou qualquer imagem; não modificar a imagem de demonstração. Nenhum download de captura real disponível.
+- Novos arquivos capture-sequence.js e capture-ui.js; sem dependências externas, backend, instalação, novos serviços ou registro de service worker.
+- Testes de relógio controlado verificam pausa/retomada, conclusão/cancelamento, histórico, validação e atraso de timers; validar o uso no Redmi na prévia existente.
+
+## Apresentação compacta da câmera e progresso de exposição
+- Retornar à interface compacta; quadro flutuante de configuração da câmera aberto pelo ícone Câmera ou botão quadrado com engrenagem ao lado do disparador. Não abrir automaticamente ao alternar Preview/Sequência.
+- Quadro inclui modo de captura única/sequência, exposição, ISO fictício, quantidade, formato FITS/RAW/JPEG e tipo Light/Dark/Flat/Bias. São opções simuladas, não capacidades consultadas do driver KStars/INDI.
+- Sensor/óptica/perfis continuam em Equipamentos; não incluir montagem, refrigeração, binning configurável ou câmera guia neste quadro.
+- Ao iniciar, recolher quadros flutuantes para priorizar a imagem. Histórico fica recolhido inicialmente.
+- Anel ao redor do botão circular mostra progresso da exposição ATUAL, não da sessão inteira. Reiniciar o anel em cada imagem; pausa congela o progresso; ao concluir, exibir 100%; cancelar zera o parcial.
+- Contador no canto superior direito da área da imagem: concluídas/total e quantas faltam, sempre marcado SIM. Manter após conclusão/cancelamento até a próxima sessão.
+- Formato/tipo de quadro entram apenas nos metadados fictícios. Não gerar imagens, converter formatos, salvar arquivos ou enviar opções ao KStars.
+- Parâmetros da rodada ficam fixos enquanto executa/pausa; configuração e histórico mantêm o modelo separado do painel.
+
+## Refinamento do aro, contador do campo e tela cheia
+- A exposição muda a cor do próprio aro externo do botão play/pausa: trilho cinza e traçado colorido coincidentes, sem segundo anel/barra separado. Usar círculo SVG com comprimento normalizado e preenchimento por stroke-dasharray.
+- Contador SIM xx/yy ancorado ao canto superior direito do RETÂNGULO de campo de visão, acompanhando sua rotação e redimensionamento e permanecendo legível. Quantidade restante continua nos detalhes acessíveis e no quadro de câmera.
+- Ao iniciar, exibir o campo central sem abrir o painel de enquadramento. Contador é somente leitura; não bloquear o gesto de dois dedos.
+- Tela cheia passa a integrar o fluxo normal do dock esquerdo, depois de Ajustes. Sem posição absoluta sobre outros botões; dock com rolagem interna se a altura for insuficiente.
+- Não alterar a posição central do campo nem comunicar com equipamentos. Toda captura continua simulada.
+
+
+## Sugestao futura: nomes automaticos dos arquivos de captura
+- Implementar somente na etapa apropriada de backend e salvamento real; nenhuma alteracao de codigo nesta solicitacao.
+- Gerar nomes conforme o tipo de quadro/sequencia (light, dark, flat, bias), nome do alvo/regiao e data da captura.
+- Exemplo sugerido pelo usuario: light-rhoophiuchi-16112026.
+- O alvo pode vir da regiao selecionada ou do nome usado no GoTo; permitir confirmar/corrigir o texto.
+- Definir na implementacao normalizacao de nomes, data local da captura, extensao real e sufixo unico por quadro (numero/hora) para nao sobrescrever imagens de uma mesma sessao.
+- Para calibracao sem alvo (dark/bias/flat), definir um nome coerente sem inventar uma regiao fotografada.
+- Esta e uma ideia registrada, nao autorizacao para integrar hardware, iniciar capturas ou escrever arquivos de imagem.
+
+## Atlas offline simulado — autorizado em 16/11/2026
+- Abrir pelo ícone Atlas na barra superior. Painel temporário com busca por M/NGC/IC, nomes comuns, filtros por galáxias/nebulosas/aglomerados, lista e mapa equatorial esquemático local.
+- Base derivada dos catálogos já instalados d3-celestial: dsos.6.json, IC 4604 de dsos.14.json quando necessário e dsonames.json. Normalização/remoção de IDs duplicados resultou em 3309 objetos.
+- Não usar dsos.bright.json: foi identificada divergência na coordenada de M4, ausente na base escolhida. Arquivos originais preservados; origem/hash e licença BSD-3-Clause acompanham a cópia própria em frontend/data/.
+- AR normalizada para horas [0,24), DEC em graus [-90,90]. São coordenadas do catálogo, sem transformação para a data atual ou telemetria real. Não prometer horizonte, altitude, visibilidade ou astrometria da imagem.
+- Fluxo explícito Selecionar > GoTo simulado > Enquadrar. Selecionar alvo não move montagem nem inicia captura.
+- GoTo chama somente MockBridge, atualiza AR/DEC fictícias de apontamento na interface e permite abrir o enquadramento central já existente. Foto de demonstração permanece a mesma, sem WCS; não representa o alvo escolhido.
+- Alvo da sessão identificado por ID/designação/nome/AR/DEC, preservado ao fechar painéis e copiado para os metadados fictícios da sequência. Não gerar nomes de arquivos ainda: sugestão tipo-alvo-data permanece reservada ao backend.
+- Impedir troca de alvo e GoTo durante captura ativa/pausada; impedir seleção concorrente e início de captura/troca de perfil durante GoTo pendente.
+- Sem requisições a APIs ou catálogo remoto: arquivo JS local estático com dados. Sem INDI, Ekos, KStars, montagem real, novos serviços, instalação, publicação ou registro de service worker.
+- Mapa equatorial é uma referência de coordenadas/catalogação, não substitui um planetário completo. Lista limitada a 30 resultados por busca; refinar a pesquisa para os demais.
+- Validar busca, aliases, formatos de coordenadas, mock/concorrência, metadados do alvo e regressões anteriores; teste manual no Redmi ainda necessário.
+
+
+## Planetário navegável e Live View — atualização autorizada
+# Estado atual — 16/11/2026: planetário navegável local
+
+- Planetário ocupa a área da imagem, com estrelas coloridas por índice B-V, constelações, Via Láctea e objetos do catálogo. Busca local, seleção por toque, arraste de um dedo e pinça para zoom; também botões e teclado.
+- Dados locais do Astroberry: 15.544 estrelas até magnitude 7, 304 estrelas nomeadas selecionáveis e os 3.309 objetos de céu profundo já existentes. Fontes, hashes e licenças em frontend/data e frontend/vendor. Nenhum catálogo consultado pela internet em execução.
+- Renderização própria Canvas e projeção esférica com D3 3.5.17 local, reaproveitado do Astroberry original. O usuário autorizou instalar Stellarium/catálogos se necessário; não foi necessário instalar nesta etapa. Avaliado Stellarium Web Engine: https://github.com/Stellarium/stellarium-web-engine . Não confundir esta implementação com o Stellarium completo.
+- Céu equatorial de catálogo, sem horizonte/localização/horário, precessão, planetas ou efemérides. Via Láctea é geometria ilustrativa do catálogo. Não usar para avaliar visibilidade ou segurança de apontamento real.
+- Toque/busca apenas inspeciona. Selecionar associa o alvo à sessão. GoTo chama exclusivamente MockBridge e centra a vista, sem motores. Enquadrar ajusta o zoom ao campo da câmera e ativa o gesto já existente de dois dedos para rotação. Navegar retorna ao arraste/pinça. Campo permanece no centro; ajuste numérico e confirmação simulada preservados.
+- Campo calculado a partir do sensor e distância focal do perfil ativo, com proporção de pixels do sensor. Mudar zoom altera seu tamanho angular aparente. A foto demo continua sem WCS e inalterada. Imagem retorna à tela de captura aprovada; iniciar captura fictícia também retorna à imagem.
+- Live View real permanece planejado, sujeito às capacidades do driver/câmera e autorização específica para integração. Não foi implementada comunicação real nem um falso Live View. Preservar o planejamento e a sugestão de arquivos tipo-alvo-data.
+- Testes estáticos, regressões de captura/perfis/rotação/paisagem, projeção inversa, polos/AR, alinhamento entre D3/estrelas/campo e catálogo passaram. Edge headless confirmou renderização, zoom, busca Sirius, seleção, GoTo mock, enquadramento centralizado e retorno à foto; screenshot screenshots/planetarium-qa.png. Gestos físicos/performance ainda precisam de teste no Redmi.
+- Backup remoto verificado antes da edição: backups/planetario-navegavel-20261116-052356. Backup Windows de v2-review: astroberry-before-planetarium-20261116-022357-667 no TEMP; prévia preservada em astroberry-preview-before-sky-20261116-024053.
+- Prévia continua no servidor Windows existente, /pwa/?v=planetarium. Sem novos servidores, firewall, serviços, configuração do sistema, backend, publicação, instalação PWA, registro de SW ou commits.
+- Próximo passo: validar toque e fluidez no Redmi; depois refinar apresentação/efemérides conforme necessidade. Hardware continua isolado.

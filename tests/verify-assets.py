@@ -1,0 +1,31 @@
+from pathlib import Path
+from html.parser import HTMLParser
+import json, re
+p=Path(__file__).parent.parent/'frontend'
+class Parser(HTMLParser):
+    def __init__(self):
+        super().__init__(); self.ids=[]; self.refs=[]; self.uses=[]; self.scripts=[]
+    def handle_starttag(self,tag,attrs):
+        a=dict(attrs)
+        if 'id' in a:self.ids.append(a['id'])
+        for key in ['src','href']:
+            if key in a:
+                if a[key].startswith('#'):self.uses.append(a[key][1:])
+                else:self.refs.append(a[key])
+        if tag=='script':self.scripts.append(a.get('src','').split('?',1)[0])
+h=Parser();h.feed((p/'index.html').read_text(encoding='utf-8'))
+assert len(h.ids)==len(set(h.ids))
+assert set(h.uses)<=set(h.ids)
+assert h.scripts==['framing.js','profiles.js','capture-sequence.js','data/atlas-catalog.js','data/planetarium-sky.js','vendor/d3.v3.min.js','planetarium.js','atlas.js','app.js','profiles-ui.js','capture-ui.js','atlas-ui.js','planetarium-ui.js','landscape.js']
+for ref in h.refs:
+    assert not ref.startswith(('http:','https:','//'))
+    assert (p/ref.split('?',1)[0]).is_file(),ref
+for name in ['app.js','framing.js','profiles.js','profiles-ui.js','capture-sequence.js','capture-ui.js','atlas.js','atlas-ui.js']:
+    text=(p/name).read_text(encoding='utf-8')
+    assert not re.search(r'fetch\s*\(|new\s+WebSocket|serviceWorker\.register',text),name
+    assert '\ufffd' not in text
+for name in ['mount-profile-name','fov-caption','frame-ratio','sensor-note','fullscreen-button','sequence-badge','exposure-clock','camera-config-button','session-target','target-coordinate-info','atlas-button']:
+    assert name in h.ids
+m=json.loads((p/'manifest.json').read_text(encoding='utf-8'))
+assert m['scope']=='/pwa/' and m['orientation']=='landscape'
+print('PASS: assets, SVG, IDs, ordem dos scripts, manifesto, UTF-8 e isolamento sem rede')

@@ -72,3 +72,18 @@ build/
 .claude/
 *.log
 status-output.txt
+
+# Marco frontend simulado: preservar localmente, sem versionar
+/backups/
+/backend/
+/test_camera.py
+/test_capture*.py
+/test_results_*.json
+.env*
+*.sqlite
+*.sqlite3
+*.db
+*.bundle
+*.tar.gz
+# Asset de demonstracao intencional, necessario ao frontend offline
+!/frontend/images/demo-milkyway.jpg

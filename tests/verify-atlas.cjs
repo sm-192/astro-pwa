@@ -1,0 +1,44 @@
+'use strict';
+const assert=require('node:assert/strict');
+const data=require('../frontend/data/atlas-catalog.js');
+const A=require('../frontend/atlas.js');
+const {MockCaptureSequence}=require('../frontend/capture-sequence.js');
+async function main(){
+ const catalog=new A.Catalog(data);assert.equal(catalog.records.length,data.metadata.count);assert(catalog.records.length>3000);
+ assert.equal(catalog.resolve('M31').id,'NGC 224');assert.equal(catalog.resolve('m 031').id,'NGC 224');assert.equal(catalog.resolve('Andrômeda').id,'NGC 224');
+ assert.equal(catalog.resolve('Orion').id,'NGC 1976');assert.equal(catalog.resolve('Rho Ophiuchi').id,'IC 4604');
+ assert.equal(catalog.resolve('M'),null);assert.equal(catalog.resolve('alvo-inexistente-99999'),null);
+ assert.equal(catalog.search('alvo-inexistente-99999').total,0);
+ assert.equal(catalog.search('M31').records[0].id,'NGC 224');assert(catalog.search('','galaxy').records.every(r=>r.group==='galaxy'));
+ assert(catalog.search('','nebula').records.every(r=>r.group==='nebula'));assert(catalog.search('').records.length<=30);
+ const m42=catalog.resolve('M42'),m4=catalog.resolve('M4');
+ assert.equal(A.formatRA(m42.ra),'05h 35m 17s');assert.equal(A.formatDec(m42.dec),'−05° 23′ 28″');assert(m4.ra>16&&m4.ra<17,'nao reaproveitar a coordenada divergente do catalogo bright');
+ assert.equal(A.formatRA(23.9999999),'00h 00m 00s');assert.equal(A.formatDec(-90),'−90° 00′ 00″');
+ assert.throws(()=>A.formatRA(24));assert.throws(()=>A.formatDec(91));
+ let busy=false,calls=0;
+ const session=new A.TargetSession(catalog,()=>busy);
+ await assert.rejects(session.goto({simulated:true,gotoTarget(){throw Error('never');}}));
+ const chosen=session.select(m42.id);chosen.name='edited';assert.equal(session.selected.name,m42.name);assert.equal(calls,0);
+ assert.equal(session.pointed,null);
+ const mock={simulated:true,gotoTarget:async t=>{calls++;return {simulated:true,id:t.id,ra:t.ra,dec:t.dec};}};
+ await session.goto(mock);assert.equal(calls,1);assert.equal(session.pointed.id,m42.id);
+ session.select('NGC 224');assert.equal(session.pointed,null);
+ busy=true;assert.throws(()=>session.select(m42.id));await assert.rejects(session.goto(mock));assert.equal(calls,1);busy=false;
+ await assert.rejects(session.goto({simulated:false,gotoTarget:async()=>assert.fail('adaptador real chamado')}));
+ let finish;
+ const pending=session.goto({simulated:true,gotoTarget:t=>new Promise(resolve=>finish=()=>resolve({simulated:true,id:t.id,ra:t.ra,dec:t.dec}))});
+ assert(session.pending);assert.throws(()=>session.select(m42.id));finish();await pending;assert(!session.pending);
+ await assert.rejects(session.goto({simulated:true,gotoTarget:async()=>{throw Error('falha');}}));assert(!session.pending);
+ await assert.rejects(session.goto({simulated:true,gotoTarget:async t=>({simulated:false,id:t.id,ra:t.ra,dec:t.dec})}));assert(!session.pending);
+ // O alvo e suas coordenadas sao copiados para o lote, sem arquivos ou nomes de captura.
+ let now=0;const capture=new MockCaptureSequence({clock:()=>now});
+ const input={...session.selected};capture.start({exposure:1,quantity:1,iso:800,target:input});input.name='changed';
+ const snapshot=capture.snapshot();snapshot.config.target.name='also changed';now=1000;capture.tick();
+ const record=capture.history()[0];assert.equal(record.target.id,'NGC 224');assert.equal(record.target.name,session.selected.name);assert(!('filename' in record));
+ record.target.name='changed copy';assert.equal(capture.history()[0].target.name,session.selected.name);
+ assert.throws(()=>capture.start({exposure:1,quantity:1,iso:800,target:{id:'x',name:'x',ra:NaN,dec:0}}));
+ console.log('PASS: catalogo local, aliases/acentos/designacoes, filtros, AR/DEC e coordenada correta de M4');
+ console.log('PASS: selecionar sem movimento, GoTo apenas MockBridge, concorrencia/falhas e bloqueio em captura');
+ console.log('PASS: alvo imutavel nos metadados da sessao, sem arquivos ou nomenclatura real antecipada');
+}
+main().catch(error=>{console.error(error);process.exitCode=1;});

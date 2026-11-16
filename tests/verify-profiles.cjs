@@ -1,0 +1,38 @@
+'use strict';
+const assert = require('node:assert/strict');
+const P = require('../frontend/profiles.js');
+const F = require('../frontend/framing.js');
+const values = new Map();
+const storage = {getItem:key=>values.get(key)||null,setItem:(key,value)=>{assert.equal(key,P.KEY);values.set(key,value);}};
+const store = new P.ProfileStore(storage);
+assert.equal(store.active().camera.model,'Canon EOS 500D');
+const initial = store.active();
+const dedicated={...initial,id:'dedicated-square',name:'Dedicada quadrada',camera:{type:'dedicated',model:'Câmera de exemplo',width:3000,height:3000,sensorWidthMm:11,sensorHeightMm:11},focalLength:250};
+store.save(dedicated);
+assert.equal(store.list().length,2);assert.equal(store.active().id,dedicated.id);assert.equal(store.persisted,true);
+const loaded=new P.ProfileStore(storage);
+assert.deepEqual(loaded.active(),dedicated);
+const field=F.fieldOfView(250,loaded.active().camera);assert.equal(field.width,field.height);
+const rectangle=F.overlaySize(900,368,250,loaded.active().camera);assert.equal(rectangle.width,rectangle.height);
+loaded.select(initial.id);assert.equal(loaded.active().camera.width,4752);
+assert.equal(loaded.list().length,2);
+const edited=loaded.active();edited.name='Perfil editado';loaded.save(edited);
+assert.equal(loaded.list().length,2);assert.equal(new P.ProfileStore(storage).active().name,'Perfil editado');
+const clone=loaded.active();clone.camera.width=5;assert.equal(loaded.active().camera.width,4752);
+const before=values.get(P.KEY);
+for(const invalid of [{...dedicated,name:''},{...dedicated,camera:{...dedicated.camera,width:NaN}},{...dedicated,camera:{...dedicated.camera,width:1.5}},{...dedicated,focalLength:0},{...dedicated,camera:{...dedicated.camera,sensorWidthMm:0}}]) {
+ assert.throws(()=>loaded.save(invalid));assert.equal(values.get(P.KEY),before);
+}
+assert.throws(()=>loaded.select('missing'));assert.equal(values.get(P.KEY),before);
+let overwritten=false;
+const broken=new P.ProfileStore({getItem:()=>'{invalid',setItem:()=>overwritten=true});
+broken.save(dedicated);assert.equal(overwritten,false);assert.equal(broken.persisted,false);assert(broken.warning);
+const quota=new P.ProfileStore({getItem:()=>null,setItem:()=>{throw Error('quota');}});
+quota.save(dedicated);assert.equal(quota.active().id,dedicated.id);assert.equal(quota.persisted,false);assert(quota.warning);
+const denied=new P.ProfileStore({getItem:()=>{throw Error('denied');},setItem:()=>assert.fail('must not write')});
+denied.save(dedicated);assert(denied.warning);
+assert.throws(()=>F.fieldOfView(50,{...F.CAMERA,sensorWidthMm:0}));
+assert.throws(()=>F.overlaySize(900,368,50,{...F.CAMERA,width:0}));
+console.log('PASS: criar, editar, selecionar e recarregar perfis DSLR/dedicada sem perder outros perfis');
+console.log('PASS: sensor e proporcao personalizados alteram campo de visao');
+console.log('PASS: validacao, dados corrompidos preservados, armazenamento bloqueado e quota');
