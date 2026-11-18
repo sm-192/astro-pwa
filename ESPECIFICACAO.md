@@ -238,3 +238,17 @@ Sem commit, publicação, instalação ou inicialização de servidor nesta etap
 - MockBridge mantém GoTo, captura e rotador exclusivamente simulados. O Web Engine não incorpora automaticamente drivers ou protocolos de montagem do Stellarium desktop. Integração INDI/Ekos/OnStepX permanece separada e ainda não implementada.
 - Smoke test renderizou o motor real com 38 requisições locais, nenhuma externa e sem erros; alvo centrado por conversão nativa. Edge/CDP validou renderização, projeção/inversa, arraste, pinça in/out, rotação desejada sem motor, bateria, mosaico 2×3, exportação e Desktop. Capturas stellarium-mosaic-qa.png e stellarium-touch-qa.png. Teste físico no Redmi ainda pendente.
 - Cópia anterior do frontend verificada antes da alteração em TEMP/astroberry-before-stellarium-20261118-040048-290351. Preservar commits e backups anteriores. Prévia principal só é atualizada depois da validação isolada.
+
+
+## Nitidez e interacao nativa — 18/11/2026
+# Nitidez e seleção nativa — 18/11/2026
+
+- Removido o limite fixo de 1,5× dos canvases WebGL e de sobreposição. Usar devicePixelRatio real, com limites do GPU e orçamento máximo de 8 Mi pixels, sem deformar a vista. No teste de 900 px CSS a 2,75×, ambos os canvases usam 2475 px de largura.
+- Seleção agora passa pelo hit-testing nativo do Stellarium, incluindo estrelas/objetos que não existem no catálogo reduzido da PWA e os rótulos reconhecidos pelo motor. Não há mais fallback silencioso da seleção para uma lista limitada enquanto o Stellarium está ativo.
+- Ao tocar, ler designações, nome, magnitude e coordenadas do objeto nativo. Converter ICRF/ASTROM pelo motor; aproveitar nomes conhecidos sem substituir as coordenadas nativas por posições antigas. Registrar alvos adicionais somente num catálogo transitório em memória, sem alterar os catálogos locais originais.
+- Inspecionar não muda alvo da sessão, GoTo ou captura. Selecionar associa explicitamente o objeto; GoTo continua somente MockBridge. Coordenadas atualizadas de um mesmo alvo só entram no estado da sessão por nova seleção explícita, respeitando os bloqueios de captura/GoTo concorrentes.
+- Busca complementada pelo core_search nativo para designações/nomes disponíveis no motor local; não baixa catálogos ou consulta serviços da internet. Seleção e busca limitadas ao conteúdo local disponível, não prometem todos os catálogos do site completo.
+- Detalhes de objetos continuam acessíveis mesmo com a grade de mosaico visível.
+- Removido cálculo duplicado de milhares de pontos de hit-testing na camada PWA. Preservados arraste/pinça, rotação explícita de campo, mosaico e desktop. Limpar seleção ao fechar os detalhes; pesquisa destaca o objeto nativo sem mover equipamentos.
+- Testes puros de densidade/limites gráficos e catálogo transitório passaram. Edge/CDP a 2,75× confirmou seleção por toque de uma estrela nativa com identificação única fora do catálogo PWA, dados, associação e GoTo mock; demais gestos/mosaico/exportação e ausência de recursos externos continuam verificados. Uso físico no Redmi ainda pendente.
+- O aumento da resolução do canvas melhora estrelas, linhas e textos; texturas de fundo continuam limitadas aos dados locais iniciais. Nenhum catálogo adicional, novo motor binário ou pacote do sistema foi instalado nesta correção.

@@ -1,7 +1,7 @@
 /* Catálogo e estado do Atlas. Apenas dados locais e GoTo do MockBridge. */
 (function(root){
  'use strict';
- const TYPE_NAMES={star:"Estrela",gg:'Aglomerado de galáxias',g:'Galáxia',s:'Galáxia espiral',s0:'Galáxia lenticular',sd:'Galáxia anã',i:'Galáxia irregular',e:'Galáxia elíptica',oc:'Aglomerado aberto',gc:'Aglomerado globular',dn:'Nebulosa escura',bn:'Nebulosa brilhante',sfr:'Região de formação estelar',rn:'Nebulosa de reflexão',en:'Nebulosa de emissão',pn:'Nebulosa planetária',snr:'Remanescente de supernova'};
+ const TYPE_NAMES={native:'Objeto do Stellarium',planet:'Planeta',star:"Estrela",gg:'Aglomerado de galáxias',g:'Galáxia',s:'Galáxia espiral',s0:'Galáxia lenticular',sd:'Galáxia anã',i:'Galáxia irregular',e:'Galáxia elíptica',oc:'Aglomerado aberto',gc:'Aglomerado globular',dn:'Nebulosa escura',bn:'Nebulosa brilhante',sfr:'Região de formação estelar',rn:'Nebulosa de reflexão',en:'Nebulosa de emissão',pn:'Nebulosa planetária',snr:'Remanescente de supernova'};
  const popular=['NGC 1976','NGC 224','IC 4604','NGC 3372','NGC 5139','NGC 104','NGC 2070','NGC 6611','NGC 1952','NGC 6205'];
  function normalize(value){
   let text=String(value??'').trim().toLowerCase().replace(/ρ/g,'rho').replace(/ω/g,'omega').replace(/η/g,'eta').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -23,7 +23,7 @@
  function target(record){return {id:record.id,designation:record.designation,name:record.name,ra:record.ra,dec:record.dec,type:record.type,magnitude:record.magnitude,size:record.size};}
  class Catalog{
   constructor(data){
-   this.metadata={...data.metadata};this.records=[];this.byId=new Map();this.aliases=new Map();
+   this.metadata={...data.metadata};this.records=[];this.byId=new Map();this.aliases=new Map();this.transient=new Map();
    for(const row of data.objects){
     if(this.byId.has(row.id)||!Number.isFinite(row.ra)||row.ra<0||row.ra>=24||!Number.isFinite(row.dec)||Math.abs(row.dec)>90)throw Error('Catálogo inconsistente.');
     const aliases=[...new Set([row.id,row.designation,row.name,...row.aliases])];
@@ -38,11 +38,12 @@
     return (a.magnitude??999)-(b.magnitude??999)||collator.compare(a.designation,b.designation);
    });
   }
-  get(id){return this.byId.get(id)||null;}
+  get(id){return this.byId.get(id)||this.transient.get(id)||null;}
+  addTransient(row){if(this.byId.has(row.id))return this.byId.get(row.id);const checked=new Catalog({metadata:{},objects:[row]}).records[0];this.transient.set(checked.id,checked);return checked;}
   search(query='',filter='',limit=30){
    const key=normalize(query),tokens=String(query).toLowerCase().split(/\s+/).filter(t=>!['de','da','do','dos','das','a','o'].includes(t)).map(normalize).filter(Boolean);
    const matches=[];
-   for(const r of this.records){
+   for(const r of [...this.records,...this.transient.values()]){
     if(filter&&r.group!==filter)continue;
     const exact=r.keys.includes(key),prefix=r.keys.some(k=>k.startsWith(key));
     if(key&&!exact&&!prefix&&!tokens.every(t=>r.words.includes(t)))continue;
@@ -62,7 +63,7 @@
   select(id){
    if(this.busy()||this.pending)throw Error('Conclua ou cancele a captura/GoTo simulado antes de trocar de alvo.');
    const record=this.catalog.get(id);if(!record)throw Error('Alvo não encontrado no catálogo local.');
-   if(this.selected?.id!==id){this.selected=Object.freeze(target(record));this.pointed=null;}
+   if(this.selected?.id!==id||this.selected.ra!==record.ra||this.selected.dec!==record.dec){this.selected=Object.freeze(target(record));this.pointed=null;}
    return {...this.selected};
   }
   async goto(adapter){

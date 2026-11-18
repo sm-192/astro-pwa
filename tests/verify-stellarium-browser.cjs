@@ -15,7 +15,7 @@ try{
  ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const [r,j]=pending.get(m.id);pending.delete(m.id);m.error?j(Error(JSON.stringify(m.error))):r(m.result);}else if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.text+' '+(m.params.exceptionDetails.exception?.description||''));else if(m.method==='Network.requestWillBeSent')requests.push(m.params.request.url);};
  send=(method,params={})=>new Promise((r,j)=>{const n=++id;pending.set(n,[r,j]);ws.send(JSON.stringify({id:n,method,params}));});
  const value=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||expression);return r.result.value;};
- await send('Runtime.enable');await send('Network.enable');await send('Emulation.setDeviceMetricsOverride',{width:900,height:410,deviceScaleFactor:1,mobile:true,screenOrientation:{type:'landscapePrimary',angle:90}});await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
+ await send('Runtime.enable');await send('Network.enable');await send('Emulation.setDeviceMetricsOverride',{width:900,height:410,deviceScaleFactor:2.75,mobile:true,screenOrientation:{type:'landscapePrimary',angle:90}});await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
  await send('Page.navigate',{url:previewUrl});
  for(let i=0;i<100;i++){if(await value("typeof bridge!=='undefined'&&typeof planetariumState!=='undefined'&&typeof renderBattery==='function'"))break;await wait(100);}
  assert.equal(await value("document.querySelector('#battery-percent').textContent"),'—%');
@@ -27,9 +27,22 @@ try{
  for(let i=0;i<200;i++){if(await value('stellariumState.active&&stellariumState.renderer.frames>15'))break;await wait(100);}
  assert(await value('stellariumState.active'),'Stellarium real nao iniciou');
  assert.equal(await value('stellariumState.renderer.status'),'ready');
+ assert.equal(await value("document.querySelector('#stellarium-canvas').width"),2475,'Canvas nativo nao usa densidade 2.75x');
+ assert.equal(await value("document.querySelector('#planetarium-canvas').width"),2475,'Sobreposicao de baixa resolucao');
  const point=await value("(()=>{const r=document.querySelector('#stage').getBoundingClientRect();return {x:r.width/2,y:r.top+r.height*.35}})()");
  assert.equal(await value(`document.elementFromPoint(${point.x},${point.y}).id`),'planetarium-canvas','Campo interceptou navegacao');
  const initial=await value('planetariumState.view.ra'),touch=(type,points)=>send('Input.dispatchTouchEvent',{type,touchPoints:points.map(([id,x,y])=>({id,x,y,radiusX:3,radiusY:3,force:1}))});
+ // Objeto desenhado somente pelo motor: inexistente no catalogo reduzido da PWA.
+ const nativeFrame=await value('stellariumState.renderer.frames');
+ await value("(()=>{const m=stellariumState.renderer.module,p=planetariumState.view.unproject(650,140);window.__qaLayer=m.createLayer({id:'qa-native-layer',z:7,visible:true});window.__qaStar=m.createObj('star',{id:'qa-native-star',names:['NAME QA Native Star'],types:['*'],model_data:{ra:p.ra*15,de:p.dec,Vmag:0}});__qaStar.update();__qaLayer.add(__qaStar);requestSkyDraw()})()");
+ for(let i=0;i<80;i++){if(await value('stellariumState.renderer.frames')>nativeFrame+8)break;await wait(100);}
+ await touch('touchStart',[[0,650,182]]);await touch('touchEnd',[]);await wait(150);
+ if(!await value('planetariumState.preview')){console.log('PICK DIAGNOSTIC',await value("(()=>{const r=stellariumState.renderer.objectRecord(__qaStar);return {record:r,screen:r?planetariumState.view.project(r.ra,r.dec):null,native:stellariumState.renderer.module.core.selection?.id,hit:document.elementFromPoint(650,182)?.id,errors:window.labErrors}})()"));const image=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../docs/pick-debug.png'),Buffer.from(image.data,'base64'));}
+ assert(await value("planetariumState.preview?.id.startsWith('STEL:')"),'Toque nao selecionou objeto nativo fora do catalogo local');
+ assert(await value("planetariumState.preview.name.includes('QA Native Star')"),'Selecionou outro objeto em vez da estrela de teste');
+ assert.equal(await value('targetSession.selected'),null,'Inspecao nativa fez selecao de sessao automatica');
+ await value("document.querySelector('#sky-use').click();document.querySelector('#sky-goto').click()");await wait(700);assert(await value("targetSession.pointed?.simulated===true"),'Novo alvo nao integra GoTo simulado');
+ await value("document.querySelector('#sky-object-close').click()");
  await touch('touchStart',[[0,point.x,point.y]]);await touch('touchMove',[[0,point.x+60,point.y+15]]);await touch('touchEnd',[]);await wait(50);assert(Math.abs(await value('planetariumState.view.ra')-initial)>.01,'Arraste nao navegou');
  const fov=await value('planetariumState.view.fov');
  await touch('touchStart',[[0,point.x-40,point.y],[1,point.x+40,point.y]]);await touch('touchMove',[[0,point.x-80,point.y],[1,point.x+80,point.y]]);await touch('touchEnd',[]);await wait(50);const close=await value('planetariumState.view.fov');assert(close<fov*.8,'Pinca nao aproximou');
@@ -53,6 +66,7 @@ try{
  await value("window.__oldURL=URL.createObjectURL;URL.createObjectURL=b=>{window.__mosaicBlob=b;return window.__oldURL(b)};window.__oldClick=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){window.__downloadName=this.download};document.querySelector('#mosaic-export').click();HTMLAnchorElement.prototype.click=window.__oldClick");
  assert.equal(await value('(async()=>JSON.parse(await window.__mosaicBlob.text()).panels.length)()'),6);assert.equal(await value('window.__downloadName'),'astroberry-mosaico-rascunho.json');
  await value("document.querySelector('#mosaic-show').click()");await wait(100);const anchorBefore=await value('JSON.stringify(mosaicState.plan.anchor)');
+ await value("previewSkyObject(atlasCatalog.get(targetSession.selected.id))");assert.equal(await value("getComputedStyle(document.querySelector('#sky-object')).visibility"),'visible','Grade escondeu informacoes do objeto');await value("document.querySelector('#sky-object-close').click()");
  await touch('touchStart',[[0,450,170]]);await touch('touchMove',[[0,480,180]]);await touch('touchEnd',[]);assert.equal(await value('JSON.stringify(mosaicState.plan.anchor)'),anchorBefore,'Navegar alterou plano');
  await value('fitMosaic()');await wait(100);let shot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../docs/stellarium-mosaic-qa.png'),Buffer.from(shot.data,'base64'));
  await value("document.querySelector('#mosaic-edit').click();applyProfile({...activeProfile,focalLength:300})");assert(await value('mosaicStale()'),'Mudanca de focal nao invalidou rascunho');
