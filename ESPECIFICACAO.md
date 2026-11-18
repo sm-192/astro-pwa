@@ -1,3 +1,13 @@
+# Prioridade da proxima iteracao: catalogos e visual do planetario ? 18/11/2026
+
+- Pedido do usuario: priorizar novos catalogos e aproximar ao maximo a aparencia e a experiencia do planetario do Stellarium desktop, respeitando os recursos do motor Web e o desempenho do Redmi Note 12S.
+- Ampliar catalogos estelares e de ceu profundo, nomes e informacoes dos objetos; estudar imagens locais de nebulosas e galaxias e levantamentos HiPS/DSS. Catalogos de objetos e imagens sao entregas distintas: ampliar catalogos sozinho nao acrescenta fotografias.
+- Manter funcionamento integralmente offline no campo, com recursos armazenados no Pi, servidos sob /pwa/, sem depender de CDN ou internet. Planejar cobertura geral leve e detalhes progressivos por regiao conforme armazenamento, memoria e fluidez.
+- Antes da implementacao, avaliar compatibilidade dos dados com a versao integrada, volume em disco, desempenho e selecao/zoom. Nao prometer equivalencia completa entre Stellarium Web e desktop.
+- Este registro apenas define a prioridade futura: nenhum catalogo baixado, nenhum codigo executado ou modificado, nenhum pacote instalado. Equipamentos seguem exclusivamente MockBridge; GPSd e sensores fisicos permanecem etapas futuras.
+
+---
+
 # Especificação — Astroberry PWA v2
 Atualizada em 16/11/2026. Layout v2, controle gestual e exportação/importação de perfis aprovados pelo usuário.
 Esta especificação substitui a organização visual v1; mantém o isolamento e a preservação de arquivos.
