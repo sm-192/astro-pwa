@@ -1,3 +1,28 @@
+# Pendencias futuras: AP, enquadramento mobile e planejamento por arraste - 18/11/2026
+
+Registro de requisitos solicitado pelo usuario; nenhuma implementacao nesta etapa. Complementa a prioridade de catalogos e visual proximo do Stellarium desktop.
+
+## Uso autonomo pelo AP do Raspberry
+- Preparar e validar a disponibilizacao isolada em /pwa/ no proprio Pi, acessivel pelo celular conectado somente ao AP dele, sem Windows, roteador ou internet. Confirmar o IP real do AP; nao assumir 192.168.0.1.
+- Arquivos e catalogos devem ser locais. Planejar HTTPS confiavel para sensores no celular e avaliar separadamente instalacao/service worker, sem registra-lo automaticamente.
+- Publicacao e eventuais ajustes de servidor/configuracao exigem etapa propria autorizada; este registro nao altera Caddy, rede, firewall ou servicos. A previa atual continua dependente do Windows.
+
+## Bug relatado: angulo do enquadramento no mobile
+- Ao girar/navegar o fundo do planetario no celular, o retangulo gira junto e muda o angulo visual. No desktop, segundo o usuario, o campo permanece travado no angulo definido enquanto somente o fundo se move.
+- Reproduzir e corrigir a diferenca: navegacao do ceu nao deve alterar o angulo definido nem a orientacao visual travada do retangulo. Alterar rotacao somente na edicao explicita; manter separados angulo desejado, orientacao/projecao do ceu e angulo informado pelo equipamento.
+- Verificar a conversao entre orientacao na tela e angulo celeste para que planejamento e futuro GoTo/rotador correspondam ao enquadramento aprovado, sem saltos ou deformacoes. Testar toque, dois dedos, zoom e desktop; nao atribuir causa antes de reproduzir.
+
+## Planejamento por posicionamento direto
+- Permitir arrastar o campo individual e a grade inteira do mosaico para a regiao desejada, com modo de edicao explicito para distinguir mover o planejamento de navegar o ceu.
+- Permitir girar o mosaico como conjunto rigido no plano de planejamento, preservando proporcao, tamanho angular, sobreposicao e disposicao dos quadros. Recalcular coordenadas pela geometria celeste; nao deformar quadros por transformacoes independentes ou apenas CSS.
+- Converter o centro posicionado na tela para RA/DEC usando a projecao/inversa do motor e armazenar centro/orientacao do campo ou plano, inclusive posicoes de cada painel. Permitir regiao livre sem objeto catalogado, como uma constelacao inteira.
+- O GoTo deve usar as coordenadas confirmadas do campo ou do painel escolhido, em vez de depender somente do nome de um objeto. No mosaico, deixar explicito se o destino e o centro do plano ou um painel; nao iniciar automaticamente uma sequencia.
+- Arrastar e girar apenas planejam; nao executar GoTo, motores ou capturas durante gestos. Acao GoTo separada e explicita, exclusivamente MockBridge ate futura autorizacao de hardware.
+- Esta evolucao futura substitui a exigencia anterior de campo sempre centralizado e nao arrastavel SOMENTE durante edicao do planejamento. Fora dela, preservar o comportamento central de apontamento/captura e prever recentralizacao do plano apos apontamento.
+- Validar cancelamento, polos e passagem RA 0/360, zoom, rotacao global e consistencia das coordenadas/painel. Imagem demo sem WCS nao oferece posicionamento astronomico confiavel; esta capacidade se aplica ao planetario, e a imagens somente com futura calibracao apropriada.
+
+---
+
 # Prioridade da proxima iteracao: catalogos e visual do planetario ? 18/11/2026
 
 - Pedido do usuario: priorizar novos catalogos e aproximar ao maximo a aparencia e a experiencia do planetario do Stellarium desktop, respeitando os recursos do motor Web e o desempenho do Redmi Note 12S.
