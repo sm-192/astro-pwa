@@ -1,3 +1,19 @@
+# Mosaico inicial e acesso Desktop — 18/11/2026
+
+- Novo Mosaico no dock esquerdo: planejamento de 1–5 linhas por 1–5 colunas, até 25 painéis, sobreposição nominal de 0–50%, rotação e ordem por linhas/serpentina.
+- Escolher centro da vista ou alvo da sessão, gerar a grade sobre o planetário, ajustar a vista, recolher o editor, ocultar a grade e inspecionar cada painel. Inspecionar muda apenas a vista virtual; nunca executa GoTo, rotação ou captura.
+- Coordenadas calculadas em geometria esférica, com sensor físico e focal do perfil; orientação dos campos transportada pela esfera e cantos calculados por painel. Sobreposição é nominal no plano de referência, não garantia de cobertura real; campos muito amplos são rejeitados nesta versão. Validar futuramente com astrometria.
+- Plano imutável registra perfil, focal, sensor, centro, ordem, sobreposição e cada painel com AR/DEC, rotação e cantos. Alterar perfil/focal marca o rascunho anterior como desatualizado; gerar novamente para atualizá-lo.
+- Rascunho em memória. Exportação JSON identificada astroberry-mosaic-plan versão 1, simulated=true, status=draft. Não é sequência executável. Não há importação, persistência no Pi, montagem final das imagens ou execução automática nesta etapa.
+- Grid não intercepta gestos do céu. Ocultar restaura o campo individual; abrir enquadramento também retorna ao campo individual. Bateria continua discreta nos metadados inferiores.
+- Novo Desktop/VNC no dock: abre quadro com endereço HTTP/HTTPS editável do Astroberry Manager e link em outra aba; pode pedir login e depois selecionar Desktop no Manager. URL padrão http://astroberry.local/ na prévia Windows; no ambiente atual pode-se usar http://192.168.18.18/. Não foi localizada rota independente de desktop; não inventar /desktop/ ou /vnc.html. Acesso é real e explicitamente separado da simulação; sem conexão VNC automática, senha armazenada ou alteração dos serviços originais.
+- Usuário quer evoluir a configuração de KStars/Ekos/equipamentos pela PWA, reduzindo a necessidade de VNC. Manter atalho de contingência. Isto é uma direção futura, não implementação de todos os recursos nem autorização automática para comandar hardware.
+- Novos mosaic.js, mosaic-ui.js e desktop-ui.js. Testes de geometria esférica, polos/AR, tamanho angular por painel, sobreposição, imutabilidade e entradas inválidas passaram. Teste Edge/CDP confirmou geração 2×3, grade/lista, exportação, inspeção sem movimento, navegação, aviso de perfil alterado e validação do link Desktop. Captura docs/mosaic-qa.png; validação física no Redmi pendente.
+- Todos os componentes continuam locais e simulados. Sem backend, instalação, INDI/Ekos/KStars reais, novos serviços, firewall ou configuração do sistema. Stellarium offline continua pendente; o modelo do mosaico é separado do renderizador para reaproveitar na migração.
+
+
+---
+
 # Estado em 18/11/2026 — bateria do sistema e correção dos gestos
 
 - Nova bateria na barra superior: ícone, porcentagem e cores graduais de verde a vermelho. Carga baixa/crítica indicada visualmente e no texto acessível; símbolo de carregamento.

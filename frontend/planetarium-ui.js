@@ -25,7 +25,7 @@ function leavePlanetarium(){
  $('#image-source').textContent='Via Láctea · JPEG local';$('#demo-label').hidden=false;$('#histogram-button').disabled=false;$('#solve-button').disabled=false;
  $('#fov-caption').textContent=planetariumState.photoCaption;$('#sensor-note').textContent=planetariumState.photoNote;
  $('#fov-frame').hidden=!planetariumState.photoField;state.framing=planetariumState.photoField;
- if(!state.framing)$('#stage').classList.remove('framing-active');positionImage();
+ if(!state.framing)$('#stage').classList.remove('framing-active');if(typeof mosaicVisibility==='function')mosaicVisibility();positionImage();
 }
 function centerPlanetariumTarget(target=planetariumState.preview||targetSession.selected){
  if(!target)return;planetariumState.preview=atlasCatalog.get(target.id)||target;planetariumState.view.setCenter(target.ra,target.dec);renderSkyObject();requestSkyDraw();
@@ -83,6 +83,7 @@ function drawPlanetarium(){
  if(preview){const p=view.project(preview.ra,preview.dec);if(p){ctx.strokeStyle='#55ee8a';ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(p.x,p.y,10,0,Math.PI*2);ctx.moveTo(p.x-16,p.y);ctx.lineTo(p.x-7,p.y);ctx.moveTo(p.x+7,p.y);ctx.lineTo(p.x+16,p.y);ctx.moveTo(p.x,p.y-16);ctx.lineTo(p.x,p.y-7);ctx.moveTo(p.x,p.y+7);ctx.lineTo(p.x,p.y+16);ctx.stroke();}}
  planetariumState.hitObjects=hits;
  $('#sky-readout').textContent='VISTA '+view.fov.toFixed(1)+'° · AR '+AstroAtlas.formatRA(view.ra)+' · DEC '+AstroAtlas.formatDec(view.dec)+' · catálogo equatorial, sem horizonte';
+ if(typeof drawMosaic==='function')drawMosaic(ctx,view);
  positionImage();
 }
 function renderSkyObject(){
@@ -115,6 +116,7 @@ function openSkySettings(){
 const skyCanvas=$('#planetarium-canvas');let skyGesture=null,lastSkyTap=null;
 function clearSkyPointers(){const ids=[...planetariumState.points.keys()];planetariumState.points.clear();skyGesture=null;for(const id of ids)if(skyCanvas.hasPointerCapture(id))skyCanvas.releasePointerCapture(id);}
 function tapSkyFieldBorder(point){
+ if(typeof mosaicState!=='undefined'&&mosaicState.visible)return false;
  const view=planetariumState.view,size=planetariumFrameSize(),a=-rotation.desiredAngle*Math.PI/180,dx=point.x-view.width/2,dy=point.y-view.height/2;
  const x=Math.abs(dx*Math.cos(a)-dy*Math.sin(a)),y=Math.abs(dx*Math.sin(a)+dy*Math.cos(a));
  return x<=size.width/2+12&&y<=size.height/2+12&&(Math.abs(x-size.width/2)<=12||Math.abs(y-size.height/2)<=12);

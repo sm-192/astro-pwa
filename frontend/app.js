@@ -51,6 +51,7 @@ function toggleMount() {
   setExpanded('#mount-button', show);
 }
 function openFraming() {
+  if(typeof mosaicState!=='undefined'&&mosaicState.visible){mosaicState.visible=false;mosaicVisibility();}
   hideMount(); $('#utility-panel').hidden = true;
   state.framing = true;
   $('#stage').classList.add('framing-active', 'framing-editing');
@@ -228,7 +229,7 @@ $('#coordinates-button').addEventListener('click', () => {
 });
 function utility(title, markup, callback) {
   closeFraming(); hideMount();
-  $('#utility-panel').classList.remove('profile-editor','capture-panel','atlas-panel');
+  $('#utility-panel').classList.remove('profile-editor','capture-panel','atlas-panel','mosaic-panel');
   $('#utility-title').textContent = title; $('#utility-body').innerHTML = markup;
   $('#utility-panel').hidden = false;
   callback?.();

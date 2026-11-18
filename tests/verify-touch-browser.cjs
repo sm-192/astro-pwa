@@ -41,8 +41,22 @@ try{
  await touch('touchStart',[[0,400,150],[1,500,150]]);await touch('touchMove',[[0,400,125],[1,500,175]]);await touch('touchEnd',[]);await wait(50);
  assert(await value('rotation.desiredAngle')>20,'Dois dedos nao giraram o campo');assert.equal(await value('rotation.reportedAngle'),0,'Gesto confirmou rotacao sem autorizacao');
  await value("document.querySelector('#sky-navigate').click()");assert.equal(await value(`document.elementFromPoint(${point.x},${point.y}).id`),'planetarium-canvas');
+ // Mosaico apenas planeja; dados esfericos e controles nao alteram alvo/apontamento.
+ const selectedBefore=await value('JSON.stringify(targetSession.selected)'),pointedBefore=await value('JSON.stringify(targetSession.pointed)');
+ await value("document.querySelector('#mosaic-button').click();document.querySelector('#mosaic-columns').value=3;document.querySelector('#mosaic-rows').value=2;document.querySelector('#mosaic-angle').value=15;document.querySelector('#mosaic-form').requestSubmit()");await wait(150);
+ assert.equal(await value('mosaicState.plan.panels.length'),6);assert.equal(await value("document.querySelector('#mosaic-list').children.length"),6);assert(await value("document.querySelector('#stage').classList.contains('mosaic-visible')"));
+ await value("document.querySelector('#mosaic-list button:last-child').click()");assert.equal(await value('mosaicState.selected'),6);assert.equal(await value('JSON.stringify(targetSession.selected)'),selectedBefore);assert.equal(await value('JSON.stringify(targetSession.pointed)'),pointedBefore);
+ await value("window.__oldURL=URL.createObjectURL;URL.createObjectURL=b=>{window.__mosaicBlob=b;return window.__oldURL(b)};window.__oldClick=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){window.__downloadName=this.download};document.querySelector('#mosaic-export').click();HTMLAnchorElement.prototype.click=window.__oldClick");
+ assert.equal(await value('(async()=>JSON.parse(await window.__mosaicBlob.text()).panels.length)()'),6);assert.equal(await value('window.__downloadName'),'astroberry-mosaico-rascunho.json');
+ await value("document.querySelector('#mosaic-show').click()");await wait(100);const anchorBefore=await value('JSON.stringify(mosaicState.plan.anchor)');
+ await touch('touchStart',[[0,450,170]]);await touch('touchMove',[[0,480,180]]);await touch('touchEnd',[]);assert.equal(await value('JSON.stringify(mosaicState.plan.anchor)'),anchorBefore,'Navegar alterou plano');
+ await value('fitMosaic()');await wait(100);let shot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../docs/mosaic-qa.png'),Buffer.from(shot.data,'base64'));
+ await value("document.querySelector('#mosaic-edit').click();applyProfile({...activeProfile,focalLength:300})");assert(await value('mosaicStale()'),'Mudanca de focal nao invalidou rascunho');
+ await value("document.querySelector('#desktop-button').click()");assert(!await value("document.querySelector('#utility-panel').classList.contains('mosaic-panel')"),'Painel mosaico vazou no desktop');
+ assert(await value("document.querySelector('#desktop-open').href.startsWith('http')"));await value("document.querySelector('#desktop-url').value='javascript:alert(1)';document.querySelector('#desktop-url').dispatchEvent(new Event('input'))");assert(!await value("document.querySelector('#desktop-open').hasAttribute('href')"));
+ await value("document.querySelector('#utility-close').click();document.querySelector('#mosaic-hide').click()");
  assert.equal(errors.length,0,errors.join('\n'));assert(!requests.some(u=>/^https?:/.test(u)),'Recurso externo solicitado');
  const image=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../docs/battery-touch-qa.png'),Buffer.from(image.data,'base64'));
- console.log('PASS: Edge toque real: hit-testing, arraste, pinca in/out, sem giro acidental, toque na borda e bateria mock; sem rede externa');
+ console.log('PASS: Edge toque: arraste/pinca/rotacao/bateria, mosaico 2x3, lista, exportacao, perfil alterado e acesso Desktop sem conexao automatica; sem rede externa');
 }finally{if(ws&&ws.readyState===1){try{await send('Browser.close');}catch{}ws.close();}else proc.kill();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

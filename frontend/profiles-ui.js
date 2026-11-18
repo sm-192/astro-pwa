@@ -24,6 +24,7 @@ function applyProfile(profile) {
   $('#connection-button').title = 'Perfil simulado ativo: ' + profile.name;
   $('#rotation-status').textContent = 'Perfil: ' + profile.name + '. Nenhum equipamento conectado.';
   refreshRotation(); positionImage();
+  if(typeof planetariumState!=='undefined'&&planetariumState.active)requestSkyDraw();
 }
 function openCamera() { openCapturePanel(); }
 
