@@ -72,7 +72,6 @@ build/
 .claude/
 *.log
 status-output.txt
-!/third_party/stellarium/source.tar.gz
 !/frontend/vendor/stellarium/skydata/**/*.png
 !/frontend/vendor/stellarium/skydata/**/*.jpg
 
@@ -90,3 +89,4 @@ status-output.txt
 *.tar.gz
 # Asset de demonstracao intencional, necessario ao frontend offline
 !/frontend/images/demo-milkyway.jpg
+!/third_party/stellarium/source.tar.gz
