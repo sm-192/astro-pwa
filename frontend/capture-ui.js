@@ -119,7 +119,7 @@ $('#camera-config-button').addEventListener('click',()=>{
 function positionSessionCounter(){
   const badge=$('#sequence-badge'),plane=$('#image-plane'),frame=$('#fov-frame');
   if(badge.hidden||!plane.clientWidth||!plane.clientHeight)return;
-  const corner=F.fieldCorner(parseFloat(frame.style.width)||0,parseFloat(frame.style.height)||0,rotation.desiredAngle);
+  const corner=F.fieldCorner(parseFloat(frame.style.width)||0,parseFloat(frame.style.height)||0,typeof displayFieldAngle==='function'?displayFieldAngle():rotation.desiredAngle);
   const x=Math.max(badge.offsetWidth+4,Math.min(plane.clientWidth-4,plane.clientWidth/2+corner.x));
   const y=Math.max(badge.offsetHeight+4,Math.min(plane.clientHeight-4,plane.clientHeight/2+corner.y-4));
   badge.style.left=x+'px';badge.style.top=y+'px';

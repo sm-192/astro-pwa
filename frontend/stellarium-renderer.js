@@ -16,34 +16,29 @@
     try{
      const loaded=root.StelWebEngine({canvas:this.canvas,autoRender:false,wasmFile:base+'stellarium-web-engine.wasm',onAbort:fail,onReady:m=>{
       try{
-       this.module=m;const c=m.core,o=m.observer;c.time_speed=0;o.utc=m.date2MJD(Date.now());o.latitude=0;o.longitude=0;o.elevation=0;
-       c.projection=1;c.mount_frame=m.FRAME_ICRF;c.atmosphere.visible=false;c.landscapes.visible=false;c.cardinals.visible=false;c.dss.visible=false;
+       this.module=m;const c=m.core,o=m.observer;c.time_speed=1;o.utc=m.date2MJD(Date.now());o.latitude=0;o.longitude=0;o.elevation=0;
+       c.projection=2;c.mount_frame=m.FRAME_OBSERVED;c.atmosphere.visible=false;c.landscapes.visible=false;c.cardinals.visible=false;c.dss.visible=false;
        c.skycultures.addDataSource({url:base+'skydata/skycultures/western',key:'western'});c.stars.addDataSource({url:base+'skydata/stars'});c.dsos.addDataSource({url:base+'skydata/dso'});c.milkyway.addDataSource({url:base+'skydata/surveys/milkyway'});
-       c.constellations.images_visible=false;c.constellations.bounds_visible=false;
+       c.landscapes.addDataSource({url:base+'skydata/landscapes/guereins',key:'guereins'});c.constellations.images_visible=false;c.constellations.bounds_visible=false;
        this.status='ready';clearTimeout(timer);resolve(this);
       }catch(error){fail(error);}
      }});if(loaded&&typeof loaded.catch==='function')loaded.catch(fail);
     }catch(error){fail(error);}
    });return this.promise;
   }
-  synchronize(view){
-   if(this.status!=='ready')return;
-   const key=[view.ra,view.dec,view.fov,view.width,view.height].join('|');if(this.key===key)return;this.key=key;
-   const m=this.module,c=m.core,o=m.observer;
-   c.fov=view.width>=view.height?2*Math.atan(Math.tan(view.fov*R/2)*view.height/view.width):view.fov*R;
-   m._core_update();o.roll=0;
-   const v=S.vector(view.ra,view.dec);m.lookAt(m.convertFrame(o,'ASTROM','MOUNT',[...v,0]),0);m._core_update();
-   // Orientar o norte celeste para cima usando o referencial do próprio motor.
-   const a=view.ra*15*R,d=view.dec*R,n=[-Math.cos(a)*Math.sin(d),-Math.sin(a)*Math.sin(d),Math.cos(d)];
-   const nearby=v.map((x,i)=>x+n[i]*.0001),length=Math.hypot(...nearby),north=nearby.map(x=>x/length);
-   const first=m.convertFrame(o,'ASTROM','VIEW',[...north,0]),roll=Math.atan2(first[0],first[1]);o.roll=roll;m._core_update();
-   const check=m.convertFrame(o,'ASTROM','VIEW',[...north,0]);if(Math.abs(check[0])>Math.abs(first[0])+1e-10){o.roll=-roll;m._core_update();}
-  }
+  setHorizontalFov(view,fov){this.module.core.fov=view.width>=view.height?4*Math.atan(Math.tan(fov*R/4)*view.height/view.width):fov*R;}
+  center(view,ra,dec){const m=this.module;m._core_update();m.lookAt(m.convertFrame(m.observer,'ASTROM','MOUNT',[...S.vector(ra,dec),0]),0);m._core_update();view.readNative();}
+  pointer(id,state,x,y){const m=this.module;m._core_on_mouse(id,state,x,y,1);m._core_update();this.view?.readNative();}
+  cancelPointers(points){const m=this.module,o=m.observer,c=m.core,pose={yaw:o.yaw,pitch:o.pitch,roll:o.roll,fov:c.fov},selected=c.selection;selected?.retain();for(const [id,p] of points)this.pointer(id,0,p.x,p.y);o.yaw=pose.yaw;o.pitch=pose.pitch;o.roll=pose.roll;c.fov=pose.fov;c.selection=selected;selected?.destroy();m._core_update();this.view?.readNative();}
+  zoomAt(factor,x,y){if(!(factor>0&&Number.isFinite(factor)))return;const m=this.module;m._core_on_zoom(1/factor,x,y);m._core_update();this.view?.readNative();}
+  getPose(){const m=this.module,convert=v=>m.convertFrame(m.observer,'VIEW','MOUNT',[...v,0]).slice(0,3);return {right:convert([1,0,0]),up:convert([0,1,0]),direction:convert([0,0,-1])};}
+  applyPose(pose){const m=this.module,o=m.observer;m.lookAt(pose.direction,0);o.roll=0;m._core_update();const up=m.convertFrame(o,'MOUNT','VIEW',[...pose.up,0]),angle=Math.atan2(up[0],up[1]);o.roll=angle;m._core_update();const check=m.convertFrame(o,'MOUNT','VIEW',[...pose.up,0]);if(Math.abs(check[0])>Math.abs(up[0])+1e-10){o.roll=-angle;m._core_update();}this.view?.readNative();}
+  applyObserver(state){const m=this.module,o=m.observer;if(state.positionValid){o.latitude=state.latitude*R;o.longitude=state.longitude*R;o.elevation=state.elevation;}o.utc=m.date2MJD(state.utc);m.core.time_speed=1;m._core_update();this.view?.readNative();}
   render(view,layers){
-   this.synchronize(view);const m=this.module,c=m.core,ratio=this.scale(view.width,view.height);
+   const m=this.module,c=m.core,ratio=this.scale(view.width,view.height);
    const w=Math.round(view.width*ratio),h=Math.round(view.height*ratio);if(this.canvas.width!==w)this.canvas.width=w;if(this.canvas.height!==h)this.canvas.height=h;
-   c.constellations.lines_visible=layers.lines;c.constellations.labels_visible=layers.names;c.stars.hints_visible=layers.names;c.milkyway.visible=layers.milkyWay;c.lines.equatorial.visible=layers.grid;
-   m._core_update();m._core_render(view.width,view.height,ratio);this.frames++;
+   c.constellations.lines_visible=layers.lines;c.constellations.labels_visible=layers.names;c.stars.hints_visible=layers.names;c.dsos.hints_visible=layers.names;c.constellations.images_visible=!!layers.art;c.constellations.bounds_visible=!!layers.bounds;c.atmosphere.visible=!!layers.atmosphere;c.landscapes.visible=!!layers.landscape;c.cardinals.visible=!!layers.landscape;c.milkyway.visible=layers.milkyWay;c.lines.equatorial.visible=layers.grid;
+   m._core_update();view.readNative();m._core_render(view.width,view.height,ratio);this.frames++;
   }
   scale(width,height){if(!this.maxRenderSize){const gl=this.canvas.getContext('webgl');this.maxRenderSize=gl?Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),...gl.getParameter(gl.MAX_VIEWPORT_DIMS)):16384;}return renderScale(width,height,root.devicePixelRatio,this.maxRenderSize);}
   objectRecord(obj){
@@ -59,19 +54,19 @@
   highlight(record){if(this.status!=='ready')return;for(const name of [...new Set([record.designation,...(record.aliases||[])])].slice(0,8)){const obj=this.module.getObj(name);if(obj){try{this.module.core.selection=obj;}finally{obj.destroy();}return;}}this.module.core.selection=null;}
  }
  class View extends S.SkyView{
-  constructor(options,renderer){super(options);this.renderer=renderer;this.refresh();}
-  refresh(){super.refresh();if(this.renderer)this.renderer.synchronize(this);}
-  projectVector(v){
-   const coarse=super.projectVector(v);if(!coarse)return null;
-   const m=this.renderer?.module;if(!m)return coarse;
-   const p=m.convertFrame(m.observer,'ASTROM','VIEW',[v[0],v[1],v[2],0]);if(p[2]>=-.015)return null;
-   return {x:this.width/2+this.scale*p[0]/-p[2],y:this.height/2-this.scale*p[1]/-p[2]};
-  }
-  unproject(x,y){
-   const m=this.renderer?.module;if(!m)return super.unproject(x,y);
-   const v=[(x-this.width/2)/this.scale,-(y-this.height/2)/this.scale,-1,0],length=Math.hypot(...v.slice(0,3));
-   const p=m.convertFrame(m.observer,'VIEW','ASTROM',[v[0]/length,v[1]/length,v[2]/length,0]);return S.coordinates(p.slice(0,3));
-  }
+  constructor(options,renderer){super(options);this.renderer=renderer;renderer.view=this;renderer.setHorizontalFov(this,this.fov);this.setCenter(this.ra,this.dec);}
+  refresh(){super.refresh();this.scale=this.width/(4*Math.tan(this.fov*R/4));}
+  readNative(){const m=this.renderer.module,p=m.convertFrame(m.observer,'VIEW','ASTROM',[0,0,-1,0]),c=S.coordinates(p.slice(0,3));this.ra=c.ra;this.dec=c.dec;this.fov=this.width>=this.height?4*Math.atan(Math.tan(m.core.fov/4)*this.width/this.height)/R:m.core.fov/R;this.refresh();}
+  setCenter(ra,dec){super.setCenter(ra,dec);if(this.renderer)this.renderer.center(this,this.ra,this.dec);}
+  resize(w,h){if(!(w>0&&h>0))return;const fov=this.fov;this.width=w;this.height=h;this.refresh();this.renderer?.setHorizontalFov(this,fov);}
+  pan(dx,dy){if(!this.renderer)return super.pan(dx,dy);const r=this.renderer,x=this.width/2,y=this.height/2;r.pointer(99,1,x,y);r.pointer(99,-1,x+dx,y+dy);r.pointer(99,0,x+dx,y+dy);}
+  zoom(factor){this.renderer.zoomAt(factor,this.width/2,this.height/2);}
+  projectVector(v){const m=this.renderer?.module;if(!m)return super.projectVector(v);const q=m.convertFrame(m.observer,'ASTROM','VIEW',[...v.slice(0,3),0]),z=1-q[2];if(z<1e-8)return null;return {x:this.width/2+this.scale*2*q[0]/z,y:this.height/2-this.scale*2*q[1]/z};}
+  unproject(x,y){const m=this.renderer?.module;if(!m)return super.unproject(x,y);const px=(x-this.width/2)/this.scale,py=-(y-this.height/2)/this.scale,q=(px*px+py*py)/4,v=[px/(1+q),py/(1+q),(q-1)/(1+q),0];return S.coordinates(m.convertFrame(m.observer,'VIEW','ASTROM',v).slice(0,3));}
+  frameSize(width,ratio){const w=4*this.scale*Math.tan(width*R/4);return {width:w,height:w/ratio};}
+  frameOrientation(){const v=S.vector(this.ra,this.dec),a=this.ra*15*R,d=this.dec*R,n=[-Math.cos(a)*Math.sin(d),-Math.sin(a)*Math.sin(d),Math.cos(d)],p=this.projectVector(v.map((x,i)=>x+n[i]*.0001));return p?Math.atan2(p.x-this.width/2,this.height/2-p.y)/R:0;}
+  fitField(width,ratio){const height=2*Math.atan(Math.tan(width*R/2)/ratio)/R,scale=Math.min(this.width*.72/(4*Math.tan(width*R/4)),this.height*.72/(4*Math.tan(height*R/4))),fov=4*Math.atan(this.width/(4*scale))/R;this.renderer.setHorizontalFov(this,Math.max(.001,Math.min(185,fov)));this.readNative();}
+  fitCoordinates(points){for(let i=0;i<5;i++){const p=points.map(x=>this.project(x.ra,x.dec)).filter(Boolean);const factor=Math.max(...p.map(x=>Math.max(Math.abs(x.x-this.width/2)/(this.width*.36),Math.abs(x.y-this.height/2)/(this.height*.36)))) ;if(factor<=1.01)return;this.zoom(Math.min(2,factor));}}
  }
  root.AstroStellarium=Object.freeze({Renderer,View,renderScale});
 })(globalThis);

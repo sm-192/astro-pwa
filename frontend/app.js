@@ -51,6 +51,7 @@ function toggleMount() {
   setExpanded('#mount-button', show);
 }
 function openFraming() {
+  if(typeof stopSkySensors==='function')stopSkySensors('Pausado para editar o campo.');
   if(typeof mosaicState!=='undefined'&&mosaicState.visible){mosaicState.visible=false;mosaicVisibility();}
   hideMount(); $('#utility-panel').hidden = true;
   state.framing = true;
@@ -77,9 +78,10 @@ function setFrameVisible(visible) {
     state.framing = false; $('#stage').classList.remove('framing-active'); positionImage();
   }
 }
+function displayFieldAngle(){return rotation.desiredAngle+(typeof stellariumState!=='undefined'&&stellariumState.active&&typeof planetariumState.view.frameOrientation==='function'?planetariumState.view.frameOrientation():0);}
 function refreshRotation() {
   const value = rotation.desiredAngle;
-  $('#fov-frame').style.setProperty('--angle', value + 'deg');
+  $('#fov-frame').style.setProperty('--angle', displayFieldAngle() + 'deg');
   $('#fov-frame').setAttribute('aria-valuenow', value.toFixed(1));
   $('#fov-frame').setAttribute('aria-valuetext', degrees(value) + ' desejado, ' + degrees(rotation.reportedAngle) + ' informado simulado');
   $('#fov-angle').textContent = degrees(value);
@@ -108,6 +110,7 @@ function positionImage() {
   const plane = $('#image-plane');
   Object.assign(plane.style, { left: rect.x + 'px', top: rect.y + 'px', width: rect.width + 'px', height: rect.height + 'px' });
   const size = inSky ? planetariumFrameSize() : F.overlaySize(rect.width, rect.height, state.focal, state.camera);
+  $('#fov-frame').style.setProperty('--angle',displayFieldAngle()+'deg');
   Object.assign($('#fov-frame').style, { width: size.width + 'px', height: size.height + 'px' });
   if(typeof positionSessionCounter==='function')positionSessionCounter();
 }

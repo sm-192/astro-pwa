@@ -63,3 +63,5 @@ html,body{overflow:hidden;overscroll-behavior:none}
 
 /* Fundo nativo Stellarium; canvas superior mantém gestos e ferramentas da PWA. */
 #stellarium-canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}#planetarium-canvas{z-index:1}.planetarium-mode .image-plane{z-index:2}.planetarium-mode.stellarium-ready #planetarium-canvas{background:transparent}
+
+#sky-sensors.selected{color:#6ee69b;border-color:#00993388}#sensor-status{color:#d8b77c;font-size:10px;line-height:1.5}#sensor-observer{margin-top:10px}

@@ -17,7 +17,7 @@ function drawMosaic(ctx,view){
  }
  ctx.restore();
 }
-function fitMosaic(){const p=mosaicState.plan;if(!p)return;planetariumState.view.setCenter(p.anchor.ra,p.anchor.dec);const ratio=Math.tan(p.extent.width*Math.PI/360)/Math.tan(p.extent.height*Math.PI/360);planetariumState.view.fitField(p.extent.width,ratio);requestSkyDraw();}
+function fitMosaic(){const p=mosaicState.plan;if(!p)return;planetariumState.view.setCenter(p.anchor.ra,p.anchor.dec);const ratio=Math.tan(p.extent.width*Math.PI/360)/Math.tan(p.extent.height*Math.PI/360);planetariumState.view.fitField(p.extent.width,ratio);if(typeof planetariumState.view.fitCoordinates==='function')planetariumState.view.fitCoordinates(p.panels.flatMap(p=>p.corners));requestSkyDraw();}
 function previewMosaicPanel(index){
  const panel=mosaicState.plan?.panels.find(p=>p.index===index);if(!panel)return;
  mosaicState.selected=index;planetariumState.view.setCenter(panel.ra,panel.dec);requestSkyDraw();
@@ -35,6 +35,7 @@ function exportMosaic(){
  if(!mosaicState.plan)return;const blob=new Blob([JSON.stringify(mosaicState.plan,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='astroberry-mosaico-rascunho.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 function openMosaic(){
+ if(typeof stopSkySensors==='function')stopSkySensors('Pausado para planejar o mosaico.');
  if(!planetariumState.active)showPlanetarium();closeFraming();$('#sky-object').hidden=true;
  const old=mosaicState.plan;let anchor=old?{...old.anchor,targetId:old.targetId}:{ra:planetariumState.view.ra,dec:planetariumState.view.dec,label:'Centro da vista',targetId:null};
  utility('Mosaico · PLANEJAMENTO SIMULADO','<p class="hint">Defina a grade e gere o rascunho. Não executa apontamento, rotação ou captura.</p><form id="mosaic-form"><div class="mosaic-fields"><label>Linhas<input id="mosaic-rows" type="number" min="1" max="5" step="1" value="2" required></label><label>Colunas<input id="mosaic-columns" type="number" min="1" max="5" step="1" value="2" required></label><label>Sobreposição · %<input id="mosaic-overlap" type="number" min="0" max="50" step="1" value="20" required></label><label>Rotação · °<input id="mosaic-angle" type="number" min="0" max="359.9" step="0.1" value="0" required></label></div><label>Ordem<select id="mosaic-order"><option value="snake">Serpentina</option><option value="rows">Por linhas</option></select></label><p id="mosaic-optics" class="hint"></p><div class="mosaic-buttons"><button id="mosaic-use-view" type="button">Centro da vista</button><button id="mosaic-use-target" type="button">Alvo da sessão</button></div><p id="mosaic-anchor" class="hint"></p><button id="mosaic-generate" class="green" type="submit">Gerar / atualizar grade</button></form><p id="mosaic-count" class="hint"></p><div class="mosaic-buttons"><button id="mosaic-fit" type="button">Ajustar vista</button><button id="mosaic-show" type="button">Ver grade</button><button id="mosaic-export" type="button">Exportar JSON</button></div><div id="mosaic-list" aria-label="Painéis planejados"></div><p id="mosaic-status" role="status"></p><p class="hint">Plano não é sequência executável. Recarregar a página descarta o rascunho; exporte para guardar.</p>',()=>{

@@ -16,11 +16,11 @@ class Parser(HTMLParser):
 h=Parser();h.feed((p/'index.html').read_text(encoding='utf-8'))
 assert len(h.ids)==len(set(h.ids))
 assert set(h.uses)<=set(h.ids)
-assert h.scripts==['framing.js','profiles.js','capture-sequence.js','data/atlas-catalog.js','data/planetarium-sky.js','vendor/d3.v3.min.js','planetarium.js','vendor/stellarium/stellarium-web-engine.js','stellarium-renderer.js','atlas.js','mosaic.js','battery.js','app.js','profiles-ui.js','capture-ui.js','atlas-ui.js','planetarium-ui.js','stellarium-ui.js','mosaic-ui.js','desktop-ui.js','battery-ui.js','landscape.js']
+assert h.scripts==['framing.js','profiles.js','capture-sequence.js','data/atlas-catalog.js','data/planetarium-sky.js','vendor/d3.v3.min.js','planetarium.js','vendor/stellarium/stellarium-web-engine.js','sky-sensors.js','stellarium-renderer.js','atlas.js','mosaic.js','battery.js','app.js','profiles-ui.js','capture-ui.js','atlas-ui.js','planetarium-ui.js','stellarium-ui.js','sky-sensors-ui.js','mosaic-ui.js','desktop-ui.js','battery-ui.js','landscape.js']
 for ref in h.refs:
     assert not ref.startswith(('http:','https:','//'))
     assert (p/ref.split('?',1)[0]).is_file(),ref
-for name in ['app.js','framing.js','profiles.js','profiles-ui.js','capture-sequence.js','capture-ui.js','atlas.js','atlas-ui.js','planetarium-ui.js','battery.js','battery-ui.js','mosaic.js','mosaic-ui.js','desktop-ui.js','stellarium-renderer.js','stellarium-ui.js']:
+for name in ['app.js','framing.js','profiles.js','profiles-ui.js','capture-sequence.js','capture-ui.js','atlas.js','atlas-ui.js','planetarium-ui.js','battery.js','battery-ui.js','mosaic.js','mosaic-ui.js','desktop-ui.js','stellarium-renderer.js','stellarium-ui.js','sky-sensors.js','sky-sensors-ui.js']:
     text=(p/name).read_text(encoding='utf-8')
     assert not re.search(r'fetch\s*\(|new\s+WebSocket|serviceWorker\.register',text),name
     assert '\ufffd' not in text
