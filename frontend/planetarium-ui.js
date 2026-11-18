@@ -108,12 +108,17 @@ function skySearch(){
  if(!result.records.length){const p=document.createElement('p');p.textContent='Nenhum alvo encontrado no catálogo local.';list.append(p);}
 }
 function openSkySettings(){
- utility('Camadas do planetário','<p class="hint">Céu equatorial de catálogo, sem horizonte, planetas ou céu atual calculados.</p><label><input id="sky-lines-option" type="checkbox"> Linhas das constelações</label><label><input id="sky-names-option" type="checkbox"> Nomes e designações</label><label><input id="sky-mw-option" type="checkbox"> Via Láctea</label><label><input id="sky-grid-option" type="checkbox"> Grade equatorial</label><p class="hint">Arraste com um dedo. Pinça altera o zoom. No modo Enquadrar, dois dedos giram o campo da câmera.</p>',()=>{
+ utility('Camadas do planetário','<p class="hint">Céu equatorial de catálogo, sem horizonte, planetas ou céu atual calculados.</p><label><input id="sky-lines-option" type="checkbox"> Linhas das constelações</label><label><input id="sky-names-option" type="checkbox"> Nomes e designações</label><label><input id="sky-mw-option" type="checkbox"> Via Láctea</label><label><input id="sky-grid-option" type="checkbox"> Grade equatorial</label><p class="hint">Arraste com um dedo e use pinça para aproximar ou afastar. Toque na borda do campo para editar a rotação com dois dedos; Navegar sai da edição.</p>',()=>{
   for(const [id,key] of [['#sky-lines-option','lines'],['#sky-names-option','names'],['#sky-mw-option','milkyWay'],['#sky-grid-option','grid']]){$(id).checked=planetariumState[key];$(id).addEventListener('change',e=>{planetariumState[key]=e.target.checked;requestSkyDraw();});}
  });
 }
 const skyCanvas=$('#planetarium-canvas');let skyGesture=null,lastSkyTap=null;
 function clearSkyPointers(){const ids=[...planetariumState.points.keys()];planetariumState.points.clear();skyGesture=null;for(const id of ids)if(skyCanvas.hasPointerCapture(id))skyCanvas.releasePointerCapture(id);}
+function tapSkyFieldBorder(point){
+ const view=planetariumState.view,size=planetariumFrameSize(),a=-rotation.desiredAngle*Math.PI/180,dx=point.x-view.width/2,dy=point.y-view.height/2;
+ const x=Math.abs(dx*Math.cos(a)-dy*Math.sin(a)),y=Math.abs(dx*Math.sin(a)+dy*Math.cos(a));
+ return x<=size.width/2+12&&y<=size.height/2+12&&(Math.abs(x-size.width/2)<=12||Math.abs(y-size.height/2)<=12);
+}
 function canvasPoint(event){const r=skyCanvas.getBoundingClientRect();return {x:event.clientX-r.left,y:event.clientY-r.top};}
 skyCanvas.addEventListener('pointerdown',event=>{
  if(event.button!==0||planetariumState.points.size>=2)return;event.preventDefault();
@@ -132,7 +137,7 @@ skyCanvas.addEventListener('pointerup',event=>{
  planetariumState.points.delete(event.pointerId);if(skyCanvas.hasPointerCapture(event.pointerId))skyCanvas.releasePointerCapture(event.pointerId);
  if(!planetariumState.points.size){skyGesture=null;if(gesture&&!gesture.multi&&gesture.travel<7){
   if(lastSkyTap&&event.timeStamp-lastSkyTap.time<300&&Math.hypot(p.x-lastSkyTap.x,p.y-lastSkyTap.y)<20){planetariumState.view.zoom(.6);lastSkyTap=null;requestSkyDraw();}
-  else{lastSkyTap={...p,time:event.timeStamp};let best=null,dist=24;for(const hit of planetariumState.hitObjects){const d=Math.hypot(hit.x-p.x,hit.y-p.y);if(d<dist){best=hit.record;dist=d;}}if(best)previewSkyObject(best);else{$('#sky-object').hidden=true;planetariumState.preview=null;requestSkyDraw();}}
+  else{lastSkyTap={...p,time:event.timeStamp};if(tapSkyFieldBorder(p)){clearSkyPointers();openFraming();requestSkyDraw();return;}let best=null,dist=24;for(const hit of planetariumState.hitObjects){const d=Math.hypot(hit.x-p.x,hit.y-p.y);if(d<dist){best=hit.record;dist=d;}}if(best)previewSkyObject(best);else{$('#sky-object').hidden=true;planetariumState.preview=null;requestSkyDraw();}}
  }}
 });
 skyCanvas.addEventListener('pointercancel',clearSkyPointers);

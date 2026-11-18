@@ -5,10 +5,14 @@ const F = globalThis.AstroFraming;
 class MockBridge {
   constructor() {
     this.simulated = true;
+    this.battery = new AstroPower.MockBattery();
     this.sequence = new AstroCapture.MockCaptureSequence();
     this.captureCount = 0;
     this.rotatorAngle = 0;
   }
+  getBatteryState() { return this.battery.snapshot(); }
+  subscribeBattery(listener) { return this.battery.subscribe(listener); }
+  setBatteryDemo(percent,charging) { this.battery.setDemo(percent,charging); }
   async rotateTo(angle) {
     await new Promise(resolve => setTimeout(resolve, 650));
     this.rotatorAngle = F.normalize(angle);

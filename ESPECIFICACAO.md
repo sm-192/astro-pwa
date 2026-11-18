@@ -186,3 +186,19 @@ Sem commit, publicação, instalação ou inicialização de servidor nesta etap
 - Backup remoto verificado antes da edição: backups/planetario-navegavel-20261116-052356. Backup Windows de v2-review: astroberry-before-planetarium-20261116-022357-667 no TEMP; prévia preservada em astroberry-preview-before-sky-20261116-024053.
 - Prévia continua no servidor Windows existente, /pwa/?v=planetarium. Sem novos servidores, firewall, serviços, configuração do sistema, backend, publicação, instalação PWA, registro de SW ou commits.
 - Próximo passo: validar toque e fluidez no Redmi; depois refinar apresentação/efemérides conforme necessidade. Hardware continua isolado.
+
+
+## Bateria do sistema e gestos — atualização de 18/11/2026
+# Estado em 18/11/2026 — bateria do sistema e correção dos gestos
+
+- Nova bateria na barra superior: ícone, porcentagem e cores graduais de verde a vermelho. Carga baixa/crítica indicada visualmente e no texto acessível; símbolo de carregamento.
+- Sem sensor físico: padrão é carga desconhecida (—%), nunca uma medição inventada. Tocar no ícone abre demonstração manual identificada SIMULAÇÃO, com slider 0–100%, carregamento e opção de voltar a desconhecido. Não usa a bateria do celular, não persiste nem descarrega artificialmente com timer.
+- Modelo independente battery.js; atualização por assinatura do MockBridge; UI em battery-ui.js. Futura telemetria da bateria que alimenta o sistema pode substituir o adaptador sem confundir dados reais com simulação. Sem integração de hardware nesta etapa.
+- Causa confirmada do bloqueio do planetário: .stage.framing-active .image-plane tinha especificidade maior que a regra para desabilitar eventos no planetário. A camada interceptava os toques do canvas. Corrigidas as prioridades sem alterar a captura/rotação da tela de imagem.
+- Navegação: um dedo arrasta; pinça aproxima/afasta. Toque curto na borda do campo ativa edição; dois dedos então giram o ângulo desejado. Navegar sai da edição e devolve eventos ao canvas. O interior do campo permanece navegável fora da edição; seleção de objetos continua disponível.
+- Campo central, proporção do sensor e tamanho calculado pela focal preservados. Teste confirmou que mudar 50 mm para 200 mm reduz o tamanho do campo, sem mudar o zoom do céu. Gesto não altera ângulo informado nem envia movimento real.
+- Verificações de assets/sintaxe/modelos e regressões existentes passaram. Novo verify-battery.cjs. Novo verify-touch-browser.cjs usa Edge headless + CDP para eventos touch confiáveis: hit-testing real, arraste, pinça in/out, ativação por toque, focal, rotação e bateria; nenhuma requisição HTTP externa. Screenshot battery-touch-qa.png. Uso físico no Redmi ainda pendente.
+- Stellarium offline continua a direção aprovada. Esta entrega corrige o protótipo atual; não instala nem integra ainda o motor Stellarium e não representa céu atual/efemérides.
+- Backup Windows verificado antes de editar: TEMP/astroberry-before-battery-touch-20261118-025817. Fonte revisada em v2-review/pwa; clone Git Windows em astroberry-pwa/repositorio. Sincronizar com Pi somente após confirmar acesso, ler especificação/contexto atuais e criar backup remoto verificado.
+- Pi não respondeu via ssh Astroberry no IP anterior 192.168.18.18. Solicitado IP atual ao usuário. Servidor temporário Windows anterior também não está ativo; não foi iniciado novo servidor nem alterado firewall. Não há novo link de prévia ativo nesta etapa.
+- Nenhum backend, instalador, serviço, configuração de rede ou hardware foi alterado. Não executar scripts antigos de migração cegamente. Próximo passo: sincronizar com Pi após reconexão e validar no Redmi; prosseguir depois com Stellarium local/offline.

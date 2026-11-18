@@ -2,7 +2,7 @@
 // Preparado para publicação futura. O frontend NÃO registra este service worker.
 const CACHE = 'astroberry-pwa-visual-v2';
 const ROOT = '/pwa/';
-const ASSETS = ['', 'index.html', 'style.css', 'app.js', 'framing.js', 'profiles.js', 'profiles-ui.js', 'landscape.js', 'capture-sequence.js', 'capture-ui.js', 'atlas.js', 'atlas-ui.js', 'planetarium.js', 'planetarium-ui.js', 'data/planetarium-sky.js', 'vendor/d3.v3.min.js', 'data/atlas-catalog.js', 'data/d3-celestial-LICENSE.txt', 'manifest.json',
+const ASSETS = ['', 'index.html', 'style.css', 'app.js', 'battery.js', 'battery-ui.js', 'framing.js', 'profiles.js', 'profiles-ui.js', 'landscape.js', 'capture-sequence.js', 'capture-ui.js', 'atlas.js', 'atlas-ui.js', 'planetarium.js', 'planetarium-ui.js', 'data/planetarium-sky.js', 'vendor/d3.v3.min.js', 'data/atlas-catalog.js', 'data/d3-celestial-LICENSE.txt', 'manifest.json',
   'icons/icon.svg', 'images/demo-milkyway.jpg', 'fonts/Roboto-Regular.ttf'].map(path => ROOT + path);
 const correctScope = new URL(self.registration.scope).pathname === ROOT;
 self.addEventListener('install', event => {
