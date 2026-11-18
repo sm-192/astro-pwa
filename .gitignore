@@ -72,6 +72,9 @@ build/
 .claude/
 *.log
 status-output.txt
+!/third_party/stellarium/source.tar.gz
+!/frontend/vendor/stellarium/skydata/**/*.png
+!/frontend/vendor/stellarium/skydata/**/*.jpg
 
 # Marco frontend simulado: preservar localmente, sem versionar
 /backups/

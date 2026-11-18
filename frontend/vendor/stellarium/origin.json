@@ -1,0 +1,13 @@
+{
+  "upstream": "https://github.com/Stellarium/stellarium-web-engine",
+  "commit": "2103935134e09ba1715171241769fce03cebebe4",
+  "emscripten": "1.39.20",
+  "autoRender": false,
+  "runtimeSha256": {
+    "stellarium-web-engine.js": "72e9cd32d4476cf9a01f1c3c014e57bc924bfdb135d658d2797bd40e8a949203",
+    "stellarium-web-engine.wasm": "fd8430b5b9f9c5cbbdc1960d1f01e6311ff9c37c9e70153762713f1f327abcc8"
+  },
+  "sourceArchiveSha256": "f80522229f93f3bdea12ebd4c10f9274b23a190d034e27218718f6fa9cfc1efa",
+  "data": "Upstream apps/test-skydata, stars magnitude <=7; dso, western culture, milkyway",
+  "frame": "Catalog astrometric coordinates transformed by native Stellarium ASTROM/VIEW; equatorial view; observer/time fixed at engine initialization"
+}

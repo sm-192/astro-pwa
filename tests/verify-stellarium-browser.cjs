@@ -1,0 +1,69 @@
+/* Integração com eventos touch confiáveis via CDP, sem servidor e sem hardware. */
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{pathToFileURL}=require('node:url'),{spawn}=require('node:child_process'),assert=require('node:assert/strict');
+const previewUrl=process.env.ASTROBERRY_PREVIEW_URL||'http://192.168.18.8:8766/pwa/';const previewOrigin=new URL(previewUrl).origin;
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{
+const profile=fs.mkdtempSync(path.join(os.tmpdir(),'astroberry-touch-cdp-'));
+const proc=spawn('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',['--headless','--disable-gpu','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-first-run','--disable-background-networking','--allow-file-access-from-files','--remote-debugging-port=0','--window-size=1000,500','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:'ignore'});
+let ws,send,errors=[],requests=[];
+try{
+ let port;for(let i=0;i<100;i++){try{port=fs.readFileSync(path.join(profile,'DevToolsActivePort'),'utf8').split('\n')[0];break;}catch{}await wait(100);}
+ assert(port,'Edge nao iniciou');const pages=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();
+ ws=new WebSocket(pages.find(x=>x.type==='page').webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});
+ let id=0;const pending=new Map();
+ ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const [r,j]=pending.get(m.id);pending.delete(m.id);m.error?j(Error(JSON.stringify(m.error))):r(m.result);}else if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.text+' '+(m.params.exceptionDetails.exception?.description||''));else if(m.method==='Network.requestWillBeSent')requests.push(m.params.request.url);};
+ send=(method,params={})=>new Promise((r,j)=>{const n=++id;pending.set(n,[r,j]);ws.send(JSON.stringify({id:n,method,params}));});
+ const value=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||expression);return r.result.value;};
+ await send('Runtime.enable');await send('Network.enable');await send('Emulation.setDeviceMetricsOverride',{width:900,height:410,deviceScaleFactor:1,mobile:true,screenOrientation:{type:'landscapePrimary',angle:90}});await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
+ await send('Page.navigate',{url:previewUrl});
+ for(let i=0;i<100;i++){if(await value("typeof bridge!=='undefined'&&typeof planetariumState!=='undefined'&&typeof renderBattery==='function'"))break;await wait(100);}
+ assert.equal(await value("document.querySelector('#battery-percent').textContent"),'—%');
+ assert(await value("document.querySelector('#battery-button').parentElement.classList.contains('image-info')"),'Bateria fora da faixa inferior');
+ assert.equal(await value("(()=>{const b=document.querySelector('#battery-button'),r=b.getBoundingClientRect();return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.closest('button')?.id})()"),'battery-button','Bateria inferior nao recebe toque');
+ await value("document.querySelector('#battery-button').click();document.querySelector('#battery-demo-enabled').checked=true;document.querySelector('#battery-demo-enabled').dispatchEvent(new Event('change'));document.querySelector('#battery-demo-range').value=5;document.querySelector('#battery-demo-range').dispatchEvent(new Event('input'))");
+ assert.equal(await value("document.querySelector('#battery-percent').textContent"),'5%');assert(await value("document.querySelector('#battery-button').classList.contains('battery-critical')"));
+ await value("document.querySelector('#battery-demo-enabled').checked=false;document.querySelector('#battery-demo-enabled').dispatchEvent(new Event('change'));document.querySelector('#utility-close').click();document.querySelector('#atlas-button').click()");await wait(300);
+ for(let i=0;i<200;i++){if(await value('stellariumState.active&&stellariumState.renderer.frames>15'))break;await wait(100);}
+ assert(await value('stellariumState.active'),'Stellarium real nao iniciou');
+ assert.equal(await value('stellariumState.renderer.status'),'ready');
+ const point=await value("(()=>{const r=document.querySelector('#stage').getBoundingClientRect();return {x:r.width/2,y:r.top+r.height*.35}})()");
+ assert.equal(await value(`document.elementFromPoint(${point.x},${point.y}).id`),'planetarium-canvas','Campo interceptou navegacao');
+ const initial=await value('planetariumState.view.ra'),touch=(type,points)=>send('Input.dispatchTouchEvent',{type,touchPoints:points.map(([id,x,y])=>({id,x,y,radiusX:3,radiusY:3,force:1}))});
+ await touch('touchStart',[[0,point.x,point.y]]);await touch('touchMove',[[0,point.x+60,point.y+15]]);await touch('touchEnd',[]);await wait(50);assert(Math.abs(await value('planetariumState.view.ra')-initial)>.01,'Arraste nao navegou');
+ const fov=await value('planetariumState.view.fov');
+ await touch('touchStart',[[0,point.x-40,point.y],[1,point.x+40,point.y]]);await touch('touchMove',[[0,point.x-80,point.y],[1,point.x+80,point.y]]);await touch('touchEnd',[]);await wait(50);const close=await value('planetariumState.view.fov');assert(close<fov*.8,'Pinca nao aproximou');
+ await touch('touchStart',[[0,point.x-80,point.y],[1,point.x+80,point.y]]);await touch('touchMove',[[0,point.x-40,point.y],[1,point.x+40,point.y]]);await touch('touchEnd',[]);await wait(50);assert(await value('planetariumState.view.fov')>close*1.5,'Pinca nao afastou');
+ assert.equal(await value('rotation.desiredAngle'),0,'Zoom girou campo');
+ // Recolher objeto para alcançar a borda e ativar a rotação só por toque explícito.
+ await value("document.querySelector('#sky-object-close').click();document.querySelector('#sky-center').click()");await wait(100);
+ const edge=await value("(()=>{const f=document.querySelector('#fov-frame').getBoundingClientRect();return {x:f.right,y:f.top+f.height/2}})()");
+ await touch('touchStart',[[0,edge.x,edge.y]]);await touch('touchEnd',[]);await wait(100);assert(await value("document.querySelector('#stage').classList.contains('framing-editing')"),'Toque na borda nao abriu rotacao');
+ const width=await value("document.querySelector('#fov-frame').getBoundingClientRect().width");
+ await value("document.querySelector('#focal-length').value=200;document.querySelector('#focal-length').dispatchEvent(new Event('change'))");
+ assert(await value("document.querySelector('#fov-frame').getBoundingClientRect().width")<width*.3,'Focal nao reduziu campo');
+ await touch('touchStart',[[0,400,150],[1,500,150]]);await touch('touchMove',[[0,400,125],[1,500,175]]);await touch('touchEnd',[]);await wait(50);
+ assert(await value('rotation.desiredAngle')>20,'Dois dedos nao giraram o campo');assert.equal(await value('rotation.reportedAngle'),0,'Gesto confirmou rotacao sem autorizacao');
+ await value("document.querySelector('#sky-navigate').click()");assert.equal(await value(`document.elementFromPoint(${point.x},${point.y}).id`),'planetarium-canvas');
+ // Mosaico apenas planeja; dados esfericos e controles nao alteram alvo/apontamento.
+ const selectedBefore=await value('JSON.stringify(targetSession.selected)'),pointedBefore=await value('JSON.stringify(targetSession.pointed)');
+ await value("document.querySelector('#mosaic-button').click();document.querySelector('#mosaic-columns').value=3;document.querySelector('#mosaic-rows').value=2;document.querySelector('#mosaic-angle').value=15;document.querySelector('#mosaic-form').requestSubmit()");await wait(150);
+ assert.equal(await value('mosaicState.plan.panels.length'),6);assert.equal(await value("document.querySelector('#mosaic-list').children.length"),6);assert(await value("document.querySelector('#stage').classList.contains('mosaic-visible')"));
+ await value("document.querySelector('#mosaic-list button:last-child').click()");assert.equal(await value('mosaicState.selected'),6);assert.equal(await value('JSON.stringify(targetSession.selected)'),selectedBefore);assert.equal(await value('JSON.stringify(targetSession.pointed)'),pointedBefore);
+ await value("window.__oldURL=URL.createObjectURL;URL.createObjectURL=b=>{window.__mosaicBlob=b;return window.__oldURL(b)};window.__oldClick=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){window.__downloadName=this.download};document.querySelector('#mosaic-export').click();HTMLAnchorElement.prototype.click=window.__oldClick");
+ assert.equal(await value('(async()=>JSON.parse(await window.__mosaicBlob.text()).panels.length)()'),6);assert.equal(await value('window.__downloadName'),'astroberry-mosaico-rascunho.json');
+ await value("document.querySelector('#mosaic-show').click()");await wait(100);const anchorBefore=await value('JSON.stringify(mosaicState.plan.anchor)');
+ await touch('touchStart',[[0,450,170]]);await touch('touchMove',[[0,480,180]]);await touch('touchEnd',[]);assert.equal(await value('JSON.stringify(mosaicState.plan.anchor)'),anchorBefore,'Navegar alterou plano');
+ await value('fitMosaic()');await wait(100);let shot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../docs/stellarium-mosaic-qa.png'),Buffer.from(shot.data,'base64'));
+ await value("document.querySelector('#mosaic-edit').click();applyProfile({...activeProfile,focalLength:300})");assert(await value('mosaicStale()'),'Mudanca de focal nao invalidou rascunho');
+ await value("document.querySelector('#desktop-button').click()");assert(!await value("document.querySelector('#utility-panel').classList.contains('mosaic-panel')"),'Painel mosaico vazou no desktop');
+ assert(await value("document.querySelector('#desktop-open').href.startsWith('http')"));await value("document.querySelector('#desktop-url').value='javascript:alert(1)';document.querySelector('#desktop-url').dispatchEvent(new Event('input'))");assert(!await value("document.querySelector('#desktop-open').hasAttribute('href')"));
+ await value("document.querySelector('#utility-close').click();document.querySelector('#mosaic-hide').click()");
+ assert.equal(errors.length,0,errors.join('\n'));assert(!requests.some(u=>/^https?:/.test(u)&&!u.startsWith(previewOrigin+'/')),'Recurso externo solicitado');
+ for(const [x,y] of [[450,180],[350,240],[650,200]]){const c=await value(`planetariumState.view.unproject(${x},${y})`);const q=await value(`planetariumState.view.project(${c.ra},${c.dec})`);assert(Math.hypot(q.x-x,q.y-y)<.01,'Projecao nativa nao e reversivel');}
+ console.log('STELLARIUM',await value('stellariumState.renderer.frames'),'frames, projecao nativa e uso inteiramente local');
+ const image=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../docs/stellarium-touch-qa.png'),Buffer.from(image.data,'base64'));
+ await value("document.querySelector('#stellarium-canvas').dispatchEvent(new Event('webglcontextlost',{cancelable:true}))");await wait(100);assert(await value('stellariumState.failed&&!stellariumState.active'),'Perda de WebGL nao ativou contingencia');assert(await value("document.querySelector('#stellarium-canvas').hidden"));
+ console.log('PASS: Edge toque: arraste/pinca/rotacao/bateria, mosaico 2x3, lista, exportacao, perfil alterado e acesso Desktop sem conexao automatica; sem rede externa');
+}finally{if(ws&&ws.readyState===1){try{await send('Browser.close');}catch{}ws.close();}else proc.kill();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

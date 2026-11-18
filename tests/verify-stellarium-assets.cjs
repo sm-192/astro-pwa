@@ -1,0 +1,10 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),vm=require('node:vm');
+const root=path.join(__dirname,'..'),vendor=path.join(root,'frontend/vendor/stellarium'),origin=JSON.parse(fs.readFileSync(path.join(vendor,'origin.json'),'utf8'));
+const hash=f=>crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+for(const [name,expected] of Object.entries(origin.runtimeSha256))assert.equal(hash(path.join(vendor,name)),expected,name);
+const wasm=fs.readFileSync(path.join(vendor,'stellarium-web-engine.wasm'));assert.deepEqual([...wasm.subarray(0,8)],[0,97,115,109,1,0,0,0]);
+assert.equal(origin.commit,'2103935134e09ba1715171241769fce03cebebe4');assert.equal(hash(path.join(root,'third_party/stellarium/source.tar.gz')),origin.sourceArchiveSha256);
+const cached=[];const context={URL,self:{registration:{scope:'http://local/pwa/'},location:{origin:'http://local'},addEventListener:(name,fn)=>{if(name==='install')fn({waitUntil:p=>p});}},caches:{open:async()=>({addAll:async files=>cached.push(...files)})}};
+vm.runInNewContext(fs.readFileSync(path.join(root,'frontend/sw.js'),'utf8'),context);
+setImmediate(()=>{assert(cached.length>160);for(const name of cached){assert(name.startsWith('/pwa/'));assert(fs.existsSync(path.join(root,'frontend',name.slice('/pwa/'.length))),name);}assert(cached.some(n=>n.endsWith('stars/properties')));assert(cached.some(n=>n.endsWith('dso/properties')));console.log('PASS: WASM real, hashes do motor/fontes, catalogos locais e cache restrito a /pwa/');});

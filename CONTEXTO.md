@@ -1,3 +1,19 @@
+# Stellarium integrado e offline — 18/11/2026
+
+- Substituição visual na mesma área do planetário: motor oficial Stellarium Web Engine compilado do commit público 2103935134e09ba1715171241769fce03cebebe4. Não utiliza iframe do site, CDN, analytics ou servidor externo.
+- Motor JS/WASM e catálogos iniciais armazenados em frontend/vendor/stellarium. Recursos estáticos do próprio Pi/servidor local são carregados por HTTP/XHR/fetch sob /pwa/; a restrição antiga de ausência absoluta de fetch tem exceção para esses assets, nunca para APIs de equipamentos ou internet. Não registrar service worker automaticamente.
+- Build feito apenas em pasta isolada Windows. Nenhum pacote, serviço ou configuração do Pi alterado. Fontes correspondentes, licenças, script e hashes preservados em third_party/stellarium; SDK e dependências de compilação não são enviados como frontend.
+- Carregamento preguiçoso ao abrir Planetário; WebGL nativo como fundo e camada transparente da PWA para toque, seleção, campo e mosaico. Renderização limitada a aproximadamente 30 fps somente enquanto a vista está aberta. Canvas do exemplo não registra seus próprios gestos: a PWA controla arraste/pinça e edição explícita da rotação.
+- Conversão de coordenadas ASTROM/VIEW/MOUNT feita pelo próprio motor; projeção/inversa e norte celeste usados para sobrepor corretamente alvos e mosaicos. Tempo do observador fixado na inicialização; sem posição física do usuário configurada e sem horizonte/visibilidade apresentados como reais. Vista equatorial é para planejamento. Não constitui calibração/plate solving da foto.
+- Base inicial offline: estrelas até magnitude 7, catálogo DSO, constelações ocidentais e Via Láctea do exemplo público. Busca/seleção da sessão continua no catálogo local Astroberry já existente; não prometer seleção de todos os objetos de catálogos mais profundos do motor. Expansão dos dados e localização/horário configuráveis são evoluções futuras.
+- Se WebGL/WebAssembly falhar ou o contexto gráfico for perdido, retornar explicitamente ao planetário anterior com aviso. Abertura via file:// usa a visualização anterior; validar o motor real por servidor HTTP. Não trocar silenciosamente o nome do renderer.
+- MockBridge mantém GoTo, captura e rotador exclusivamente simulados. O Web Engine não incorpora automaticamente drivers ou protocolos de montagem do Stellarium desktop. Integração INDI/Ekos/OnStepX permanece separada e ainda não implementada.
+- Smoke test renderizou o motor real com 38 requisições locais, nenhuma externa e sem erros; alvo centrado por conversão nativa. Edge/CDP validou renderização, projeção/inversa, arraste, pinça in/out, rotação desejada sem motor, bateria, mosaico 2×3, exportação e Desktop. Capturas stellarium-mosaic-qa.png e stellarium-touch-qa.png. Teste físico no Redmi ainda pendente.
+- Cópia anterior do frontend verificada antes da alteração em TEMP/astroberry-before-stellarium-20261118-040048-290351. Preservar commits e backups anteriores. Prévia principal só é atualizada depois da validação isolada.
+
+
+---
+
 # Mosaico inicial e acesso Desktop — 18/11/2026
 
 - Novo Mosaico no dock esquerdo: planejamento de 1–5 linhas por 1–5 colunas, até 25 painéis, sobreposição nominal de 0–50%, rotação e ordem por linhas/serpentina.

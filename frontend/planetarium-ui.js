@@ -16,11 +16,11 @@ function showPlanetarium(record){
  $('#utility-panel').hidden=true;hideMount();closeFraming();
  const target=record||targetSession.selected||atlasCatalog.resolve('M42');
  if(target){planetariumState.preview=atlasCatalog.get(target.id)||target;planetariumState.view.setCenter(target.ra,target.dec);}
- resizePlanetarium();renderSkyObject();requestSkyDraw();
+ resizePlanetarium();renderSkyObject();if(typeof startStellarium==='function'){startStellarium();if(stellariumState.active)$('#stellarium-canvas').hidden=false;}requestSkyDraw();
 }
 function leavePlanetarium(){
  if(!planetariumState.active)return;
- planetariumState.active=false;clearSkyPointers();closeFraming();
+ planetariumState.active=false;$('#stellarium-canvas').hidden=true;clearSkyPointers();closeFraming();
  $('#stage').classList.remove('planetarium-mode');$('#planetarium-canvas').hidden=true;$('#sky-toolbar').hidden=true;$('#sky-readout').hidden=true;$('#sky-object').hidden=true;$('#sky-search-results').hidden=true;
  $('#image-source').textContent='Via Láctea · JPEG local';$('#demo-label').hidden=false;$('#histogram-button').disabled=false;$('#solve-button').disabled=false;
  $('#fov-caption').textContent=planetariumState.photoCaption;$('#sensor-note').textContent=planetariumState.photoNote;
@@ -50,6 +50,10 @@ function drawPlanetarium(){
  if(!planetariumState.active)return;
  const canvas=$('#planetarium-canvas'),ctx=canvas.getContext('2d'),view=planetariumState.view,W=view.width,H=view.height;
  ctx.setTransform(planetariumState.pixelRatio,0,0,planetariumState.pixelRatio,0,0);
+ if(typeof stellariumState!=='undefined'&&stellariumState.active){
+  const now=performance.now();if(now-stellariumState.lastFrame<33){requestSkyDraw();return;}stellariumState.lastFrame=now;
+  try{ctx.clearRect(0,0,W,H);stellariumState.renderer.render(view,planetariumState);drawStellariumOverlay(ctx,view);requestSkyDraw();}catch(error){stellariumFallback(error);}return;
+ }
  const bg=ctx.createRadialGradient(W*.5,H*.45,0,W*.5,H*.5,W*.7);bg.addColorStop(0,'#0b1527');bg.addColorStop(1,'#010309');ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
  // D3 cuida do recorte esférico das geometrias; espelhar AR preserva leste à esquerda.
  const projection=d3.geo.gnomonic().rotate([-view.ra*15,-view.dec,0]).scale(view.scale).translate([W/2,H/2]).clipAngle(88).clipExtent([[0,0],[W,H]]).precision(.7);
