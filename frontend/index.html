@@ -7,9 +7,9 @@
 <title>Astroberry · Captura v2</title>
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="style.css?v=20261118-battery-touch">
+<link rel="stylesheet" href="style.css?v=20261118-battery-footer">
 <style id="orientation-critical">html,body{overflow:hidden}.landscape-gate{position:fixed;inset:0;z-index:2147483647;overflow:hidden}</style>
-<script src="framing.js?v=20261118-battery-touch" defer></script><script src="profiles.js" defer></script><script src="capture-sequence.js?v=20261118-battery-touch" defer></script><script src="data/atlas-catalog.js?v=20261118-battery-touch" defer></script><script src="data/planetarium-sky.js?v=20261118-battery-touch" defer></script><script src="vendor/d3.v3.min.js" defer></script><script src="planetarium.js?v=20261118-battery-touch" defer></script><script src="atlas.js?v=20261118-battery-touch" defer></script><script src="battery.js?v=20261118-battery-touch" defer></script><script src="app.js?v=20261118-battery-touch" defer></script><script src="profiles-ui.js?v=20261118-battery-touch" defer></script><script src="capture-ui.js?v=20261118-battery-touch" defer></script><script src="atlas-ui.js?v=20261118-battery-touch" defer></script><script src="planetarium-ui.js?v=20261118-battery-touch" defer></script><script src="battery-ui.js?v=20261118-battery-touch" defer></script><script src="landscape.js" defer></script>
+<script src="framing.js?v=20261118-battery-footer" defer></script><script src="profiles.js" defer></script><script src="capture-sequence.js?v=20261118-battery-footer" defer></script><script src="data/atlas-catalog.js?v=20261118-battery-footer" defer></script><script src="data/planetarium-sky.js?v=20261118-battery-footer" defer></script><script src="vendor/d3.v3.min.js" defer></script><script src="planetarium.js?v=20261118-battery-footer" defer></script><script src="atlas.js?v=20261118-battery-footer" defer></script><script src="battery.js?v=20261118-battery-footer" defer></script><script src="app.js?v=20261118-battery-footer" defer></script><script src="profiles-ui.js?v=20261118-battery-footer" defer></script><script src="capture-ui.js?v=20261118-battery-footer" defer></script><script src="atlas-ui.js?v=20261118-battery-footer" defer></script><script src="planetarium-ui.js?v=20261118-battery-footer" defer></script><script src="battery-ui.js?v=20261118-battery-footer" defer></script><script src="landscape.js" defer></script>
 </head>
 <body>
 <svg class="symbol-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -48,7 +48,6 @@
     <button id="focus-button"><svg><use href="#i-focus"/></svg><span>Foco</span></button>
     <button id="rotator-button" aria-expanded="false"><svg><use href="#i-rotate"/></svg><span>Rotador</span></button>
     <button id="atlas-button"><svg><use href="#i-planet"/></svg><span>Planetário</span></button>
-    <button id="battery-button" class="battery-button" aria-label="Bateria do sistema: sem sensor. Simulação."><svg viewBox="0 0 38 20" aria-hidden="true"><rect class="battery-shell" x="1" y="2" width="32" height="16" rx="3"/><path class="battery-terminal" d="M35 7h2v6h-2Z"/><rect id="battery-fill" x="4" y="5" width="0" height="10" rx="1"/><path id="battery-bolt" d="m20 3-7 8h5l-2 6 8-9h-5Z" hidden/></svg><span id="battery-percent">—%</span><small>SIM</small></button>
     <button id="options-button" class="ellipsis" aria-label="Opções" aria-expanded="false">•••</button>
   </nav>
 </header>
@@ -117,7 +116,7 @@
     <div class="hist-meta"><span>HISTOGRAMA</span><strong>Ilustrativo</strong><small>Sem análise de pixels</small></div>
     <button id="hist-close" aria-label="Recolher histograma">×</button>
   </section>
-  <div class="image-info"><span id="image-source">Via Láctea · JPEG local</span><span id="session-target" hidden></span><span id="capture-count">Nenhuma captura real</span></div>
+  <div class="image-info"><span id="image-source">Via Láctea · JPEG local</span><span id="session-target" hidden></span><span id="capture-count">Nenhuma captura real</span><button id="battery-button" class="battery-button" aria-label="Bateria do sistema: sem sensor. Simulação."><svg viewBox="0 0 38 20" aria-hidden="true"><rect class="battery-shell" x="1" y="2" width="32" height="16" rx="3"/><path class="battery-terminal" d="M35 7h2v6h-2Z"/><rect id="battery-fill" x="4" y="5" width="0" height="10" rx="1"/><path id="battery-bolt" d="m20 3-7 8h5l-2 6 8-9h-5Z" hidden/></svg><span id="battery-percent">—%</span><small>SIM</small></button></div>
   <span class="demo-label" id="demo-label">IMAGEM DE DEMONSTRAÇÃO</span>
 
   <nav id="sky-toolbar" class="sky-toolbar glass" hidden aria-label="Navegação do planetário">

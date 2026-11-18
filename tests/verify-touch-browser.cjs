@@ -18,6 +18,8 @@ try{
  await send('Page.navigate',{url:pathToFileURL(path.join(__dirname,'../frontend/index.html')).href});
  for(let i=0;i<100;i++){if(await value("typeof bridge!=='undefined'&&typeof planetariumState!=='undefined'&&typeof renderBattery==='function'"))break;await wait(100);}
  assert.equal(await value("document.querySelector('#battery-percent').textContent"),'—%');
+ assert(await value("document.querySelector('#battery-button').parentElement.classList.contains('image-info')"),'Bateria fora da faixa inferior');
+ assert.equal(await value("(()=>{const b=document.querySelector('#battery-button'),r=b.getBoundingClientRect();return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.closest('button')?.id})()"),'battery-button','Bateria inferior nao recebe toque');
  await value("document.querySelector('#battery-button').click();document.querySelector('#battery-demo-enabled').checked=true;document.querySelector('#battery-demo-enabled').dispatchEvent(new Event('change'));document.querySelector('#battery-demo-range').value=5;document.querySelector('#battery-demo-range').dispatchEvent(new Event('input'))");
  assert.equal(await value("document.querySelector('#battery-percent').textContent"),'5%');assert(await value("document.querySelector('#battery-button').classList.contains('battery-critical')"));
  await value("document.querySelector('#battery-demo-enabled').checked=false;document.querySelector('#battery-demo-enabled').dispatchEvent(new Event('change'));document.querySelector('#utility-close').click();document.querySelector('#atlas-button').click()");await wait(300);

@@ -403,3 +403,9 @@ systemctl --user status astro-pwa-backend  # FastAPI :8765
 ---
 
 *Última atualização: 2026-10-26 — fim da Fase 1 investigação, início setup versionado*
+
+
+## Refinamento aprovado em 18/11/2026 — bateria discreta
+- Remover a bateria da barra superior e integrar icone, porcentagem e SIM na faixa de metadados inferior existente, junto da origem da imagem. Sem nova barra de navegacao; indicador compacto e acionavel para abrir a demonstracao.
+- Preservar carga desconhecida sem sensor, atualizacao por MockBridge e cores graduais. Nenhuma leitura real de bateria/celular.
+- Corrigir captura de eventos do botao dentro da faixa de metadados, que originalmente nao recebia eventos. Validar posicao, hit-testing e demais gestos no navegador.

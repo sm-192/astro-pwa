@@ -202,3 +202,9 @@ Sem commit, publicação, instalação ou inicialização de servidor nesta etap
 - Backup Windows verificado antes de editar: TEMP/astroberry-before-battery-touch-20261118-025817. Fonte revisada em v2-review/pwa; clone Git Windows em astroberry-pwa/repositorio. Sincronizar com Pi somente após confirmar acesso, ler especificação/contexto atuais e criar backup remoto verificado.
 - Pi não respondeu via ssh Astroberry no IP anterior 192.168.18.18. Solicitado IP atual ao usuário. Servidor temporário Windows anterior também não está ativo; não foi iniciado novo servidor nem alterado firewall. Não há novo link de prévia ativo nesta etapa.
 - Nenhum backend, instalador, serviço, configuração de rede ou hardware foi alterado. Não executar scripts antigos de migração cegamente. Próximo passo: sincronizar com Pi após reconexão e validar no Redmi; prosseguir depois com Stellarium local/offline.
+
+
+## Refinamento aprovado em 18/11/2026 — bateria discreta
+- Remover a bateria da barra superior e integrar icone, porcentagem e SIM na faixa de metadados inferior existente, junto da origem da imagem. Sem nova barra de navegacao; indicador compacto e acionavel para abrir a demonstracao.
+- Preservar carga desconhecida sem sensor, atualizacao por MockBridge e cores graduais. Nenhuma leitura real de bateria/celular.
+- Corrigir captura de eventos do botao dentro da faixa de metadados, que originalmente nao recebia eventos. Validar posicao, hit-testing e demais gestos no navegador.
