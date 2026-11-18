@@ -1,3 +1,12 @@
+# Proxima iteracao: rotulo do campo com distancia focal - 18/11/2026
+
+- No enquadramento, substituir a resolucao do sensor exibida ao lado de Campo pela distancia focal da lente configurada, em milimetros (exemplo: Campo - 200 mm).
+- O rotulo deve acompanhar a focal efetivamente usada na sessao, inclusive ajustes no painel de enquadramento, sem ficar preso ao valor inicial do perfil.
+- Resolucao do sensor permanece nos dados/configuracao do equipamento e nos calculos pertinentes; retirar somente sua exibicao nesse rotulo.
+- Pedido expressamente adiado pelo usuario: registrar agora e implementar apenas na proxima iteracao. Nenhuma alteracao de frontend nesta etapa.
+
+---
+
 # Pendencias futuras: AP, enquadramento mobile e planejamento por arraste - 18/11/2026
 
 Registro de requisitos solicitado pelo usuario; nenhuma implementacao nesta etapa. Complementa a prioridade de catalogos e visual proximo do Stellarium desktop.
