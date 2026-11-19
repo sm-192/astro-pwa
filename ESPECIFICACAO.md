@@ -1,3 +1,16 @@
+# Publicacao no Pi autorizada e ativa - 18/11/2026
+
+- Usuario autorizou concentrar a PWA no Pi: acesso direto em /pwa/ pelo Caddy, HTTP/HTTPS existentes, sem dependencia do Windows.
+- STA: http://192.168.18.18/pwa/ . Hostname preferido: http://astroberry.local/pwa/ . Em AP, usar o hostname ou o gateway/IP do Pi nessa rede com /pwa/. Nao assumir IP do AP sem confirmar.
+- Perfil Hotspot original: AP, autoconnect yes, prioridade -900, IPv4 shared. Rota validada com Host do AP, escuta em todas as interfaces; hotspot fisico ainda nao ativado/testado nesta sessao para preservar a conexao STA.
+- Backup verificado backups/publicacao-pi-20261119-021956; drop-in /etc/caddy/astro-pwa.conf substituido por deploy/caddy-pwa.conf estatica. Main Caddyfiles originais preservados. Recarga graciosa com PID inalterado.
+- Corrigidas rotas globais indevidas do drop-in legado: /api/* desviava ao backend parado e retornava502. INDI original agora retorna200; raiz Manager e websockify preservados. Sem backend PWA, servicos de equipamentos ou rede alterados.
+- Gaia G<=16 completo e imagens locais servidos diretamente pelo Pi. Somente MockBridge; sem captura ou movimentos reais. Sem install.sh, instalacao PWA ou registro automatico de SW.
+- Usuario usa perfil padrao: sem dados de perfil para migrar. Servidor Windows temporario encerrado e arquivos preservados. Manter o mesmo hostname/protocolo evita separar localStorage entre STA/AP.
+- HTTPS confiavel no Redmi ainda necessario para sensores/instalacao; GPSd e integracao real continuam futuras. Detalhes em deploy/README.md.
+
+---
+
 # Gaia G<=16 concluido no Pi - 18/11/2026
 
 - Pacote completo: 84675941 estrelas, 44780 tiles, 1536.65 MiB, niveis 3 a 8. READY e manifesto SHA-256 verificados no staging e no destino.
