@@ -4,7 +4,15 @@
  const S=root.AstroPlanetarium,R=Math.PI/180;
  function renderScale(width,height,dpr,maxSize=16384){if(!(width>0&&height>0))return 1;return Math.max(.25,Math.min(Math.max(1,Number(dpr)||1),maxSize/width,maxSize/height,Math.sqrt(8388608/(width*height))));}
  class Renderer{
-  constructor(canvas){this.canvas=canvas;this.module=null;this.status='idle';this.promise=null;this.key=null;this.frames=0;}
+  constructor(canvas){this.canvas=canvas;this.module=null;this.status='idle';this.promise=null;this.key=null;this.frames=0;this.gaiaAvailable=false;}
+  loadGaia(base){
+   return new Promise(resolve=>{
+    // Only a fixed local marker; never an online catalogue or equipment endpoint.
+    const request=new XMLHttpRequest();request.open('GET',base+'skydata/gaia16/READY.json');request.timeout=8000;
+    request.onload=()=>{try{const ready=JSON.parse(request.responseText);if(request.status===200&&ready.complete===true&&ready.band==='Gaia G'&&ready.magnitudeLimit===16&&ready.starCount>0){this.module.core.stars.addDataSource({url:base+'skydata/gaia16',key:'gaia'});this.gaiaAvailable=true;this.gaiaInfo=ready;}}catch{}resolve();};
+    request.onerror=request.ontimeout=()=>resolve();request.send();
+   });
+  }
   ensure(){
    if(this.promise)return this.promise;
    this.status='loading';
@@ -21,7 +29,7 @@
        c.skycultures.addDataSource({url:base+'skydata/skycultures/western',key:'western'});c.stars.addDataSource({url:base+'skydata/stars-deep'});c.dsos.addDataSource({url:base+'skydata/dso'});c.milkyway.addDataSource({url:base+'skydata/surveys/milkyway'});
        c.dss.addDataSource({url:base+'skydata/surveys/dss'});c.dss.visible=true;
        c.landscapes.addDataSource({url:base+'skydata/landscapes/guereins',key:'guereins'});c.constellations.images_visible=false;c.constellations.bounds_visible=false;
-       this.status='ready';clearTimeout(timer);resolve(this);
+       this.loadGaia(base).then(()=>{if(this.status==='failed')return;this.status='ready';clearTimeout(timer);resolve(this);});
       }catch(error){fail(error);}
      }});if(loaded&&typeof loaded.catch==='function')loaded.catch(fail);
     }catch(error){fail(error);}

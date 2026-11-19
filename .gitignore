@@ -90,3 +90,8 @@ status-output.txt
 # Asset de demonstracao intencional, necessario ao frontend offline
 !/frontend/images/demo-milkyway.jpg
 !/third_party/stellarium/source.tar.gz
+
+# Gaia offline volumoso: codigo, procedencia e manifesto versionados;
+# tiles e marcador sao reproduzidos localmente, nunca baixados pela PWA.
+/frontend/vendor/stellarium/skydata/gaia16/Norder*/
+/frontend/vendor/stellarium/skydata/gaia16/READY.json

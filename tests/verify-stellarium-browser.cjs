@@ -14,6 +14,7 @@ try{
  let id=0;const pending=new Map();
  ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const [r,j]=pending.get(m.id);pending.delete(m.id);m.error?j(Error(JSON.stringify(m.error))):r(m.result);}else if(m.method==='Runtime.consoleAPICalled')consoleMessages.push(m.params.args.map(a=>a.value||a.description).join(' '));else if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.text+' '+(m.params.exceptionDetails.exception?.description||''));else if(m.method==='Network.requestWillBeSent')requests.push(m.params.request.url);};
  send=(method,params={})=>new Promise((r,j)=>{const n=++id;pending.set(n,[r,j]);ws.send(JSON.stringify({id:n,method,params}));});
+ ws.onclose=()=>{for(const [,reject] of pending.values())reject(Error('Navegador encerrou antes de concluir a verificacao'));pending.clear();};
  const value=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||expression);return r.result.value;};
  await send('Runtime.enable');await send('Network.enable');await send('Emulation.setDeviceMetricsOverride',{width:900,height:410,deviceScaleFactor:2.75,mobile:true,screenOrientation:{type:'landscapePrimary',angle:90}});await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
  await send('Page.navigate',{url:previewUrl});
@@ -106,6 +107,18 @@ try{
   await value("document.querySelector('#sensor-start').click()");assert(!await value('skySensors.enabled'));
  }else{assert(!await value('skySensors.enabled'));assert(await value("document.querySelector('#sensor-status').textContent.includes('HTTPS')"),'HTTP sem aviso de contexto seguro');}
  await value("document.querySelector('#utility-close').click()");
+ if(process.env.ASTROBERRY_EXPECT_GAIA==='1'){
+  if(process.env.ASTROBERRY_TEST_GAIA_REGION==='1')await value("(()=>{const r=stellariumState.renderer;r.module.core.stars.addDataSource({url:new URL('vendor/stellarium/skydata/gaia16',document.baseURI).href,key:'gaia'});r.gaiaAvailable=true;planetariumState.deepStars=true;requestSkyDraw()})()");
+  assert(await value('stellariumState.renderer.gaiaAvailable'),'Pacote Gaia nao habilitou');
+  const ref=JSON.parse(fs.readFileSync(path.join(__dirname,'data/gaia16-reference.json'),'utf8'));
+  await value(`stellariumState.renderer.module.core.time_speed=0;planetariumState.view.setCenter(${ref.ra},${ref.dec});stellariumState.renderer.setHorizontalFov(planetariumState.view,.05);planetariumState.view.readNative();requestSkyDraw()`);
+  let picked=null;for(let i=0;i<100;i++){picked=await value("(()=>{const v=planetariumState.view;return stellariumState.renderer.pick(v.width/2,v.height/2)})()");if(picked?.aliases?.some(n=>n.includes(ref.id)))break;await wait(100);}
+  if(!picked?.aliases?.some(n=>n.includes(ref.id))){console.log('GAIA DIAGNOSTIC',picked,await value('({fov:planetariumState.view.fov,mag:stellariumState.renderer.module.core.display_limit_mag,progress:stellariumState.renderer.module.core.progressbars,center:[planetariumState.view.ra,planetariumState.view.dec]})'),requests.filter(u=>u.includes('/gaia16/')).slice(-25),consoleMessages.slice(-10));const image=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../docs/gaia16-debug.png'),Buffer.from(image.data,'base64'));}
+  assert(picked?.aliases?.some(n=>n.includes(ref.id)),'Estrela Gaia real proxima de magnitude 16 nao foi selecionada');
+  assert(Math.abs(picked.magnitude-ref.v)<.01,'Fotometria nativa divergente do dado original');
+  assert(requests.some(u=>u.includes('/gaia16/Norder')),'Nenhum tile Gaia local carregado');
+  console.log('PASS Gaia local real:',ref.id,'G',ref.g,'magnitude motor',picked.magnitude);
+ }
  assert.equal(errors.length,0,errors.join('\n'));assert(!requests.some(u=>/^https?:/.test(u)&&!u.startsWith(previewOrigin+'/')),'Recurso externo solicitado');
  for(const [x,y] of [[450,180],[350,240],[650,200]]){const q=await value(`(()=>{const c=planetariumState.view.unproject(${x},${y});return planetariumState.view.project(c.ra,c.dec)})()`);assert(Math.hypot(q.x-x,q.y-y)<.01,'Projecao nativa nao e reversivel');}
  console.log('STELLARIUM',await value('stellariumState.renderer.frames'),'frames, projecao nativa e uso inteiramente local');

@@ -1,3 +1,17 @@
+# Gaia G<=16 em preparacao no Pi - 18/11/2026
+
+- Usuario pediu catalogo ate magnitude 16 e esclareceu manter o catalogo completo somente no Pi. Windows quase sem espaco; nao apagar backups ou arquivos existentes para liberar disco.
+- Codigo inclui fonte Gaia opcional local, habilitada somente com READY.json de pacote completo; fallback explicito ate magnitude 12 se ausente. Nenhum acesso externo em runtime. Binario do motor inalterado.
+- Gerador tools/build-gaia16.py recorta G<=16, preserva linhas/IDs/astrometria, percorre hierarquia e gera manifesto/hashes. Dados volumosos Norder* e READY ficam fora do Git; codigo, propriedades e manifesto sao versionados.
+- Staging no Pi: ~/astro-catalog-build-20261118; geracao em processo manual, nao servico, com cache original preservado. Comando corrente: python3 -u tools/build-gaia16.py --cache cache/gaia-v1 --workers 24 --max-download-mib 8192. NAO afirmar pacote completo antes de terminar e passar tests/verify-gaia16.py.
+- Cache parcial local criado nesta etapa e preservado: astroberry-pwa/catalog-cache/gaia-v1 e frontend/vendor/stellarium/skydata/gaia16/Norder*. Nao continuar baixando no Windows. Nao copiar o pacote completo para a previa Windows.
+- Teste Edge/CDP passou com tiles reais do Pi lidos somente em memoria: selecionou Gaia 16428250739584, G=15.9375, mesma magnitude retornada pelo motor. Fixture regional explicita nao simula cobertura global completa; precisa verificacao integral separada. Relogio do motor congelado somente no teste de hit preciso para evitar deriva terrestre durante carregamento.
+- Fallback, navegacao, mosaico, GoTo mock e sensores sinteticos passaram. Verificador do marcador rejeita pacote ausente/invalido. Teste fisico no Redmi ainda pendente.
+- Resolucao DSS atual corrigida na documentacao: nivel 3 ~52 arcsec/pixel, nao 26; nivel 4 ~26, 5 ~13, 6 ~6.4, 7 ~3.2, 9 ~0.8. Nenhuma imagem DSS adicional nesta etapa. Melhoria exige tiles mais finos, preferencialmente regionais.
+- Ao terminar: verificar cobertura/hashes no Pi, backup datado do repo remoto antes da sincronizacao, salvar GitHub e metadados sem levar binarios Gaia ao historico Git. Publicacao /pwa/ pelo AP ainda NAO autorizada nesta etapa; nao modificar Caddy, rede, servicos ou hardware.
+
+---
+
 # Iteracao de planejamento e catalogos offline - 18/11/2026
 
 - Retomada autorizada pelo usuario. Implementado rotulo CAMPO com focal da sessao em mm; removida soma automatica da orientacao do ceu ao angulo visual do campo.
