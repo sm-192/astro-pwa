@@ -67,3 +67,6 @@ html,body{overflow:hidden;overscroll-behavior:none}
 #stellarium-canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}#planetarium-canvas{z-index:1}.planetarium-mode .image-plane{z-index:2}.planetarium-mode.stellarium-ready #planetarium-canvas{background:transparent}
 
 #sky-sensors.selected{color:#6ee69b;border-color:#00993388}#sensor-status{color:#d8b77c;font-size:10px;line-height:1.5}#sensor-observer{margin-top:10px}
+
+/* Resultados fora da faixa rolavel: overflow-x tambem recorta o eixo vertical. */
+.sky-toolbar{overflow:visible}.sky-toolbar-scroll{display:flex;align-items:center;gap:4px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:thin}#sky-search-results{position:absolute;z-index:1;top:100%;left:4px;width:min(340px,calc(100% - 8px));max-height:min(45dvh,240px);overflow:auto;overscroll-behavior:contain;padding:4px;background:#111f}#sky-search-results button{display:block;width:100%;min-height:44px;text-align:left;white-space:normal}#sky-search-results p{margin:8px;font-size:12px}@media(max-width:760px){.sky-toolbar-scroll{gap:2px}}

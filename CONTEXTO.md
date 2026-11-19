@@ -1,3 +1,13 @@
+# Busca do planetario corrigida - 18/11/2026
+
+- Falha reproduzida diretamente na PWA do Pi: resultados existiam, mas overflow-x:auto da barra recortava a lista no eixo vertical, impedindo visualizacao/toque.
+- Resultados movidos para fora da faixa rolavel interna, mantendo rolagem horizontal dos controles e lista sobreposta com rolagem propria. CSS versionado para atualizar cache.
+- Backup Pi verificado: backups/busca-objetos-20261119-024851. Backup local: backups/busca-20261118-234852.
+- verify-assets passou; novo verify-search-browser.cjs reproduziu falha anterior e passou apos correcao em Edge/CDP touch, 900x410 e 720x410, densidade 2.75. M42, NGC7000, Sirius, busca sem resultados e limpeza verificados; inspecao nao altera sessao/apontamento. Validacao fisica no Redmi ainda pendente.
+- Frontend atualizado diretamente no Pi, sem recarga de servicos, alteracao de catalogos, backend, rede ou hardware. Continua MockBridge e sem registro de SW. Acessar /pwa/?v=busca.
+
+---
+
 # Publicacao no Pi autorizada e ativa - 18/11/2026
 
 - Usuario autorizou concentrar a PWA no Pi: acesso direto em /pwa/ pelo Caddy, HTTP/HTTPS existentes, sem dependencia do Windows.
