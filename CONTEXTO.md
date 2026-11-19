@@ -1,3 +1,12 @@
+# Proxima iteracao: melhorar imagens de nebulosas - 18/11/2026
+
+- Usuario considera a resolucao das nebulosas ainda muito ruim; priorizar melhoria visivel dos detalhes fotograficos do planetario na proxima sessao.
+- Ampliar dados/tiles fotograficos locais de maior resolucao (DSS/levantamento compativel), distinguindo resolucao de texturas, densidade do canvas e catalogos estelares. Catalogos adicionais sozinhos nao melhoram fotografias.
+- Dados volumosos somente no Pi, uso integralmente offline via STA/AP, carregamento progressivo e desempenho adequado ao Redmi. Validar comparacao visual no celular e armazenamento antes de ampliar cobertura.
+- Registro apenas: nenhuma imagem baixada, nenhum frontend, servico ou equipamento alterado nesta etapa.
+
+---
+
 # Busca do planetario corrigida - 18/11/2026
 
 - Falha reproduzida diretamente na PWA do Pi: resultados existiam, mas overflow-x:auto da barra recortava a lista no eixo vertical, impedindo visualizacao/toque.
