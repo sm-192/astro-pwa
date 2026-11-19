@@ -1,3 +1,14 @@
+# Gaia G<=16 concluido no Pi - 18/11/2026
+
+- Pacote completo: 84675941 estrelas, 44780 tiles, 1536.65 MiB, niveis 3 a 8. READY e manifesto SHA-256 verificados no staging e no destino.
+- Local: frontend/vendor/stellarium/skydata/gaia16/. Dados volumosos somente no Pi, conforme pedido. Windows continua na base ate magnitude 12; nao copiar o pacote completo para o Windows.
+- Codigo, metadados, manifesto e testes no Git; tiles e READY ignorados de proposito. Reproducao manual com tools/build-gaia16.py; uso do mapa nao consulta internet.
+- Edge/CDP selecionou estrela Gaia real G=15.9375; eventos sinteticos de sensores e regressoes de navegacao/mosaico/GoTo mock passaram. Catalogo nao implementa guiagem real.
+- DSS permanece nivel 3 (~52 arcsec/pixel). Mais detalhes exigem tiles fotograficos superiores; niveis 6-7 fornecem escala nominal ~6.4-3.2 arcsec/pixel. Nenhuma textura nova nesta etapa.
+- Sem publicacao /pwa/ no Pi, sem SW registrado, instalacao, backend, Caddy, servicos, rede ou hardware alterados. Validacao fisica no Redmi e HTTPS/gpsd continuam futuros.
+
+---
+
 # Gaia G<=16 em preparacao no Pi - 18/11/2026
 
 - Usuario pediu catalogo ate magnitude 16 e esclareceu manter o catalogo completo somente no Pi. Windows quase sem espaco; nao apagar backups ou arquivos existentes para liberar disco.
