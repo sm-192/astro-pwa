@@ -74,7 +74,8 @@ def run():
     if response.status!=200:raise RuntimeError('HTTP '+str(response.status)+' para '+rel)
     assert len(blob)<=4*1024*1024
     cached.parent.mkdir(parents=True,exist_ok=True);cached.write_bytes(blob);return blob
-   except Exception:
+   except Exception as error:
+    print('RETRY',rel,attempt+1,type(error).__name__,str(error),flush=True)
     if getattr(connections,'conn',None):connections.conn.close();connections.conn=None
     if attempt==2:raise
  props=fetch('properties');(dst/'properties.upstream.txt').write_bytes(props)
