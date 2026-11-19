@@ -27,12 +27,14 @@ Nenhum nível DSS adicional foi baixado nesta etapa: o pedido de implementação
 - EPH v3 processado com biblioteca padrão Python: preserva IDs inteiros de 64 bits, posições, paralaxe e movimentos próprios das linhas mantidas. Não inventa estrelas nem duplica o catálogo em uma camada de pontos da PWA.
 - A hierarquia é percorrida dos tiles de nível 3 até os níveis necessários em cada região, incluindo a borda G=16. Os nós originais agrupam fontes mais brilhantes no pai; filhos são mais fracos. Ramos além do limite são encerrados com children_mask explícito; o manifesto registra todos os tiles e a cobertura dos filhos necessários.
 - Carga nativa adicional com chave `gaia`, preservando a base brilhante já existente. O motor evita sobreposição com a base até 12. Somente tiles visíveis são carregados, por HTTP local sob `/pwa/`. A profundidade visual continua condicionada por zoom e adaptação de brilho.
-- Visual > Gaia G <= 16 offline permite usar a camada profunda ou limitar a visualização à base até 12. O renderer limita sua magnitude efetiva a 16 quando a camada está ativa.
+- Visual informa se o pacote Gaia G <= 16 está disponível. O recorte é aplicado aos dados G do pacote, preservando a adaptação visual nativa e o brilho do DSS. Não aplicar um limite global que também ocultaria objetos de céu profundo.
 - Somente um pacote completo e verificado ganha `READY.json`. Se o marcador não existir ou for inválido, não adicionar a fonte Gaia: manter a base até 12 e informar a limitação no painel Visual. Não consultar internet como fallback.
 
 ## Armazenamento e reprodução
 
-Os tiles são dados locais volumosos, preservados no Windows e no Pi. O GitHub versiona o gerador, metadados, manifesto de tamanhos/SHA-256 e testes, sem incorporar os binários Gaia ao histórico Git. O pacote básico anterior permanece versionado.
+Os tiles são dados locais volumosos. O GitHub versiona o gerador, metadados, manifesto de tamanhos/SHA-256 e testes, sem incorporar os binários Gaia ao histórico Git. O pacote básico anterior permanece versionado.
+
+Decisão do usuário nesta etapa: o pacote completo fica **somente no Pi**. A cópia Windows mantém a base até 12; arquivos parciais produzidos antes dessa decisão foram preservados e não devem ser tratados como pacote completo. Não continuar o download ou copiar o conjunto completo para o Windows sem nova orientação.
 
 Para reproduzir o pacote num checkout novo, durante preparação com internet:
 

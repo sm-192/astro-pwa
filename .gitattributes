@@ -5,3 +5,4 @@ frontend/vendor/stellarium/skydata/**/properties text eol=lf
 frontend/vendor/stellarium/skydata/**/*.upstream.txt text eol=lf
 frontend/vendor/stellarium/skydata/**/*.eph binary
 frontend/vendor/stellarium/skydata/**/*.webp binary
+frontend/vendor/stellarium/skydata/gaia16/*.json text eol=lf
