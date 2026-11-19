@@ -1,6 +1,6 @@
 /* Céu de catálogo em tela cheia. Gestos de navegação e seleção não comandam hardware. */
 'use strict';
-const planetariumState={active:false,view:new AstroPlanetarium.SkyView(),preview:null,lines:true,names:true,milkyWay:true,grid:false,art:false,bounds:false,atmosphere:false,landscape:false,points:new Map(),frame:null,hitObjects:[],photoField:false,lastSelected:null};
+const planetariumState={active:false,view:new AstroPlanetarium.SkyView(),preview:null,lines:true,names:true,milkyWay:true,grid:false,art:false,bounds:false,atmosphere:false,landscape:false,dss:true,points:new Map(),frame:null,hitObjects:[],photoField:false,lastSelected:null};
 const skyStars=AstroSkyData.stars.map(s=>({id:s[0],v:AstroPlanetarium.vector(s[1],s[2]),mag:s[3],color:s[4]<.2?'#bfd8ff':s[4]>1?'#ffd3a2':'#f1f3ff'}));
 const skyObjects=atlasCatalog.records.filter(r=>r.type!=='star').map(r=>({record:r,v:AstroPlanetarium.vector(r.ra,r.dec)}));
 const skyLabels=AstroSkyData.constellations.map(r=>({...r,v:AstroPlanetarium.vector(r.ra,r.dec)}));
@@ -20,11 +20,12 @@ function showPlanetarium(record){
  resizePlanetarium();renderSkyObject();if(typeof startStellarium==='function'){startStellarium();if(stellariumState.active)$('#stellarium-canvas').hidden=false;}requestSkyDraw();
 }
 function leavePlanetarium(){
+ if(typeof planningState!=='undefined'&&planningState.mode)finishPlanning(false);
  if(!planetariumState.active)return;
  if(typeof stopSkySensors==='function')stopSkySensors('Desativado ao sair do planetário.');planetariumState.active=false;$('#stellarium-canvas').hidden=true;clearSkyPointers();closeFraming();
  $('#stage').classList.remove('planetarium-mode');$('#planetarium-canvas').hidden=true;$('#sky-toolbar').hidden=true;$('#sky-readout').hidden=true;$('#sky-object').hidden=true;$('#sky-search-results').hidden=true;
  $('#image-source').textContent='Via Láctea · JPEG local';$('#demo-label').hidden=false;$('#histogram-button').disabled=false;$('#solve-button').disabled=false;
- $('#fov-caption').textContent=planetariumState.photoCaption;$('#sensor-note').textContent=planetariumState.photoNote;
+ $('#fov-caption').textContent='CAMPO · '+state.focal.toLocaleString('pt-BR')+' mm';$('#sensor-note').textContent=planetariumState.photoNote;
  $('#fov-frame').hidden=!planetariumState.photoField;state.framing=planetariumState.photoField;
  if(!state.framing)$('#stage').classList.remove('framing-active');if(typeof mosaicVisibility==='function')mosaicVisibility();positionImage();
 }
@@ -116,8 +117,9 @@ function skySearch(){
  if(!result.records.length){const p=document.createElement('p');p.textContent='Nenhum alvo encontrado no catálogo local.';list.append(p);}
 }
 function openSkySettings(){
- utility('Camadas do planetário','<p class="hint">Visualização nativa do Stellarium. Hora provisória do navegador; posição do Pi aguardando gpsd. O céu não é uma leitura da montagem.</p><label><input id="sky-lines-option" type="checkbox"> Linhas das constelações</label><label><input id="sky-names-option" type="checkbox"> Nomes e designações</label><label><input id="sky-mw-option" type="checkbox"> Via Láctea</label><label><input id="sky-grid-option" type="checkbox"> Grade equatorial</label><label><input id="sky-art-option" type="checkbox"> Figuras das constelações</label><label><input id="sky-bounds-option" type="checkbox"> Limites das constelações</label><label><input id="sky-atmosphere-option" type="checkbox"> Atmosfera</label><label><input id="sky-landscape-option" type="checkbox"> Horizonte e pontos cardeais</label><p class="hint">Arraste com um dedo e use pinça para aproximar ou afastar. Toque na borda do campo para editar a rotação com dois dedos; Navegar sai da edição.</p>',()=>{
-  for(const [id,key] of [['#sky-lines-option','lines'],['#sky-names-option','names'],['#sky-mw-option','milkyWay'],['#sky-grid-option','grid'],['#sky-art-option','art'],['#sky-bounds-option','bounds'],['#sky-atmosphere-option','atmosphere'],['#sky-landscape-option','landscape']]){$(id).checked=planetariumState[key];$(id).addEventListener('change',e=>{planetariumState[key]=e.target.checked;requestSkyDraw();});}
+ // A imagem fotográfica tem resolução finita, distinta do catálogo de objetos.
+ utility('Camadas do planetário','<p class="hint">Visualização nativa do Stellarium. Hora provisória do navegador; posição do Pi aguardando gpsd. O céu não é uma leitura da montagem.</p><label><input id="sky-lines-option" type="checkbox"> Linhas das constelações</label><label><input id="sky-names-option" type="checkbox"> Nomes e designações</label><label><input id="sky-mw-option" type="checkbox"> Via Láctea</label><label><input id="sky-grid-option" type="checkbox"> Grade equatorial</label><label><input id="sky-art-option" type="checkbox"> Figuras das constelações</label><label><input id="sky-bounds-option" type="checkbox"> Limites das constelações</label><label><input id="sky-atmosphere-option" type="checkbox"> Atmosfera</label><label><input id="sky-dss-option" type="checkbox"> Imagens DSS locais</label><label><input id="sky-landscape-option" type="checkbox"> Horizonte e pontos cardeais</label><p class="hint">DSS local: detalhes ao aproximar abaixo de 20 graus; imagem com resolucao limitada. Estrelas ate magnitude 12, conforme zoom e brilho. Arraste com um dedo e use pinça para aproximar ou afastar. Toque na borda do campo para editar a rotação com dois dedos; Navegar sai da edição.</p>',()=>{
+  for(const [id,key] of [['#sky-lines-option','lines'],['#sky-names-option','names'],['#sky-mw-option','milkyWay'],['#sky-grid-option','grid'],['#sky-art-option','art'],['#sky-bounds-option','bounds'],['#sky-atmosphere-option','atmosphere'],['#sky-landscape-option','landscape'],['#sky-dss-option','dss']]){$(id).checked=planetariumState[key];$(id).addEventListener('change',e=>{planetariumState[key]=e.target.checked;requestSkyDraw();});}
  });
 }
 const skyCanvas=$('#planetarium-canvas');let skyGesture=null,lastSkyTap=null;
@@ -125,6 +127,7 @@ function clearSkyPointers(){if(typeof stellariumState!=='undefined'&&stellariumS
 function tapSkyFieldBorder(point){
  if(typeof mosaicState!=='undefined'&&mosaicState.visible)return false;
  const view=planetariumState.view,size=planetariumFrameSize(),a=-displayFieldAngle()*Math.PI/180,dx=point.x-view.width/2,dy=point.y-view.height/2;
+ if(typeof planningState!=='undefined'&&planningState.field)return false;
  const x=Math.abs(dx*Math.cos(a)-dy*Math.sin(a)),y=Math.abs(dx*Math.sin(a)+dy*Math.cos(a));
  return x<=size.width/2+12&&y<=size.height/2+12&&(Math.abs(x-size.width/2)<=12||Math.abs(y-size.height/2)<=12);
 }

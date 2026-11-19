@@ -1,3 +1,16 @@
+# Iteracao de planejamento e catalogos offline - 18/11/2026
+
+- Retomada autorizada pelo usuario. Implementado rotulo CAMPO com focal da sessao em mm; removida soma automatica da orientacao do ceu ao angulo visual do campo.
+- Novo modo Posicionar para arrastar o campo; Posicionar grade para transladar e girar o mosaico completo com dois dedos. Confirmar/Cancelar explicitos, coordenadas pelo motor e regeneracao esferica dos paineis. Gestos nao acionam hardware.
+- GoTo separado e exclusivamente simulado para campo livre, centro do mosaico ou painel escolhido. Operacoes pendentes bloqueiam planejamento; captura/perfil/sensores/GoTo bloqueados durante edicao aberta.
+- Catalogo estelar oficial local ate magnitude 12 (niveis 0-3), substituindo a fonte renderizada ate magnitude 7; dados antigos preservados. DSS colorido local nivel 3 com cobertura do ceu, 1789 novos assets, cerca de 37,71 MiB no total. Detalhes fotograficos aparecem ao aproximar, com resolucao limitada; catalogo DSO permanece anterior.
+- Creditos, properties originais, hashes/tamanhos e ferramenta manual de reproducao preservados. Nenhuma requisicao externa em runtime; motor binario inalterado.
+- Detalhes, uso e plano concreto do AP em docs/PLANEJAMENTO-E-CATALOGOS.md. Publicacao em /pwa/ no Pi, HTTPS confiavel, instalacao/SW, gpsd e hardware continuam pendentes de etapas proprias. Nao executar install.sh ou alterar Caddy/rede/servicos.
+- Backup local verificado: backups/planejamento-catalogos-20261118-204916. Backup remoto verificado: backups/planejamento-catalogos-20261119-000103 (nome no relogio UTC do Pi). Previa anterior: TEMP/astroberry-preview-before-planning-20261118-205852.
+- Previa Windows atualizada em /pwa/, IP 192.168.18.8 porta 8766, sem backend/registro de SW. Novo servidor temporario iniciado conforme autorizacao permanente; firewall inalterado. Validacao fisica no Redmi ainda necessaria; nao confundir Edge/CDP com teste no aparelho.
+
+---
+
 # Proxima iteracao: rotulo do campo com distancia focal - 18/11/2026
 
 - No enquadramento, substituir a resolucao do sensor exibida ao lado de Campo pela distancia focal da lente configurada, em milimetros (exemplo: Campo - 200 mm).

@@ -1,0 +1,9 @@
+hips_order_min           = 0
+max_vmag                 = 12.0
+type                     = stars
+hips_tile_format         = eph
+skysource_sha256         = a2aaaca7b89b86cb9eb413c23a43b8ae6cfb489c3f987b8d5684ac780b01d4c9
+
+hips_order = 3
+
+hips_order_min = 0

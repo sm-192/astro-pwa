@@ -1,1 +1,7 @@
 frontend/vendor/stellarium/stellarium-web-engine.js text eol=lf
+
+frontend/vendor/stellarium/skydata/**/*.md text eol=lf
+frontend/vendor/stellarium/skydata/**/properties text eol=lf
+frontend/vendor/stellarium/skydata/**/*.upstream.txt text eol=lf
+frontend/vendor/stellarium/skydata/**/*.eph binary
+frontend/vendor/stellarium/skydata/**/*.webp binary

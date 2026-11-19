@@ -19,6 +19,7 @@ function onSkyOrientation(event){
  const renderer=stellariumState.renderer;renderer.applyPose(skySensors.tracker.sample(pose,renderer.getPose()));skySensors.message='Orientação relativa ativa · sem alinhamento ou comando de montagem.';renderSensorStatus();requestSkyDraw();
 }
 async function startSkySensors(){
+ if(typeof planningState!=='undefined'&&planningState.mode){skySensors.message='Confirme ou cancele o posicionamento antes de ativar sensores.';renderSensorStatus();return;}
  if(skySensors.enabled){stopSkySensors();return;}
  if(!window.isSecureContext){skySensors.message='O navegador exige HTTPS confiável para sensores. A prévia HTTP não permite ativá-los.';renderSensorStatus();return;}
  if(typeof DeviceOrientationEvent==='undefined'){skySensors.message='Este navegador não oferece orientação do dispositivo.';renderSensorStatus();return;}

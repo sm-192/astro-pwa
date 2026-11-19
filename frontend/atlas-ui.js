@@ -22,6 +22,7 @@ function selectSessionTarget(id){
  catch(error){toast(error.message);return false;}
 }
 async function simulateTargetGoto(id=targetSession.selected?.id){
+ if(typeof planningState!=='undefined'&&planningState.mode){toast('Confirme ou cancele o posicionamento primeiro.');return false;}
  if(!id){toast('Selecione um alvo no Atlas primeiro.');return false;}
  if(targetSession.selected?.id!==id&&!selectSessionTarget(id))return false;
  try{

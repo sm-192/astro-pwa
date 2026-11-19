@@ -18,7 +18,8 @@
       try{
        this.module=m;const c=m.core,o=m.observer;c.time_speed=1;o.utc=m.date2MJD(Date.now());o.latitude=0;o.longitude=0;o.elevation=0;
        c.projection=2;c.mount_frame=m.FRAME_OBSERVED;c.atmosphere.visible=false;c.landscapes.visible=false;c.cardinals.visible=false;c.dss.visible=false;
-       c.skycultures.addDataSource({url:base+'skydata/skycultures/western',key:'western'});c.stars.addDataSource({url:base+'skydata/stars'});c.dsos.addDataSource({url:base+'skydata/dso'});c.milkyway.addDataSource({url:base+'skydata/surveys/milkyway'});
+       c.skycultures.addDataSource({url:base+'skydata/skycultures/western',key:'western'});c.stars.addDataSource({url:base+'skydata/stars-deep'});c.dsos.addDataSource({url:base+'skydata/dso'});c.milkyway.addDataSource({url:base+'skydata/surveys/milkyway'});
+       c.dss.addDataSource({url:base+'skydata/surveys/dss'});c.dss.visible=true;
        c.landscapes.addDataSource({url:base+'skydata/landscapes/guereins',key:'guereins'});c.constellations.images_visible=false;c.constellations.bounds_visible=false;
        this.status='ready';clearTimeout(timer);resolve(this);
       }catch(error){fail(error);}
@@ -37,7 +38,7 @@
   render(view,layers){
    const m=this.module,c=m.core,ratio=this.scale(view.width,view.height);
    const w=Math.round(view.width*ratio),h=Math.round(view.height*ratio);if(this.canvas.width!==w)this.canvas.width=w;if(this.canvas.height!==h)this.canvas.height=h;
-   c.constellations.lines_visible=layers.lines;c.constellations.labels_visible=layers.names;c.stars.hints_visible=layers.names;c.dsos.hints_visible=layers.names;c.constellations.images_visible=!!layers.art;c.constellations.bounds_visible=!!layers.bounds;c.atmosphere.visible=!!layers.atmosphere;c.landscapes.visible=!!layers.landscape;c.cardinals.visible=!!layers.landscape;c.milkyway.visible=layers.milkyWay;c.lines.equatorial.visible=layers.grid;
+   c.dss.visible=layers.dss!==false;c.constellations.lines_visible=layers.lines;c.constellations.labels_visible=layers.names;c.stars.hints_visible=layers.names;c.dsos.hints_visible=layers.names;c.constellations.images_visible=!!layers.art;c.constellations.bounds_visible=!!layers.bounds;c.atmosphere.visible=!!layers.atmosphere;c.landscapes.visible=!!layers.landscape;c.cardinals.visible=!!layers.landscape;c.milkyway.visible=layers.milkyWay;c.lines.equatorial.visible=layers.grid;
    m._core_update();view.readNative();m._core_render(view.width,view.height,ratio);this.frames++;
   }
   scale(width,height){if(!this.maxRenderSize){const gl=this.canvas.getContext('webgl');this.maxRenderSize=gl?Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),...gl.getParameter(gl.MAX_VIEWPORT_DIMS)):16384;}return renderScale(width,height,root.devicePixelRatio,this.maxRenderSize);}

@@ -6,6 +6,7 @@ const profiles = new AstroProfiles.ProfileStore(profileStorage);
 const profileRotations = new Map();
 let activeProfile;
 function applyProfile(profile) {
+  if(typeof planningState!=='undefined'&&planningState.mode)throw Error('Confirme ou cancele o posicionamento primeiro.');
   if(bridge.sequence.active||(typeof targetSession!=='undefined'&&targetSession.pending))throw Error('Conclua ou cancele a sequência simulada antes de trocar de perfil.');
   if (rotation.pending || state.drag) throw new Error('Conclua o gesto ou a rotação simulada antes de trocar de perfil.');
   if (activeProfile) profileRotations.set(activeProfile.id, rotation);
@@ -14,7 +15,7 @@ function applyProfile(profile) {
   bridge.rotatorAngle = rotation.reportedAngle;
   state.camera = profile.camera; state.focal = profile.focalLength;
   $('#focal-length').value = profile.focalLength;
-  $('#fov-caption').textContent = 'CAMPO · ' + profile.camera.width + ' × ' + profile.camera.height;
+  $('#fov-caption').textContent = 'CAMPO · ' + state.focal.toLocaleString('pt-BR') + ' mm';
   $('#frame-ratio').textContent = (profile.camera.width / profile.camera.height).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) + ':1';
   $('#sensor-note').textContent = 'Retângulo ilustrativo: imagem sem calibração astrométrica. Sensor do perfil: ' + profile.camera.sensorWidthMm.toLocaleString('pt-BR') + ' × ' + profile.camera.sensorHeightMm.toLocaleString('pt-BR') + ' mm.';
   $('#camera-button').title = 'Câmera do perfil simulado: ' + profile.camera.model;

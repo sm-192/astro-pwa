@@ -51,6 +51,7 @@ function toggleMount() {
   setExpanded('#mount-button', show);
 }
 function openFraming() {
+  if(typeof planningState!=='undefined'&&planningState.mode)finishPlanning(false);
   if(typeof stopSkySensors==='function')stopSkySensors('Pausado para editar o campo.');
   if(typeof mosaicState!=='undefined'&&mosaicState.visible){mosaicState.visible=false;mosaicVisibility();}
   hideMount(); $('#utility-panel').hidden = true;
@@ -78,9 +79,10 @@ function setFrameVisible(visible) {
     state.framing = false; $('#stage').classList.remove('framing-active'); positionImage();
   }
 }
-function displayFieldAngle(){return rotation.desiredAngle+(typeof stellariumState!=='undefined'&&stellariumState.active&&typeof planetariumState.view.frameOrientation==='function'?planetariumState.view.frameOrientation():0);}
+function displayFieldAngle(){return rotation.desiredAngle;}
 function refreshRotation() {
   const value = rotation.desiredAngle;
+  $('#fov-caption').textContent = 'CAMPO · ' + state.focal.toLocaleString('pt-BR') + ' mm';
   $('#fov-frame').style.setProperty('--angle', displayFieldAngle() + 'deg');
   $('#fov-frame').setAttribute('aria-valuenow', value.toFixed(1));
   $('#fov-frame').setAttribute('aria-valuetext', degrees(value) + ' desejado, ' + degrees(rotation.reportedAngle) + ' informado simulado');
@@ -112,6 +114,7 @@ function positionImage() {
   const size = inSky ? planetariumFrameSize() : F.overlaySize(rect.width, rect.height, state.focal, state.camera);
   $('#fov-frame').style.setProperty('--angle',displayFieldAngle()+'deg');
   Object.assign($('#fov-frame').style, { width: size.width + 'px', height: size.height + 'px' });
+  if(typeof positionPlannedField==='function')positionPlannedField();
   if(typeof positionSessionCounter==='function')positionSessionCounter();
 }
 const gesture = new F.TwoFingerRotation();

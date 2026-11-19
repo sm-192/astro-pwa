@@ -6,13 +6,13 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'astroberry-touch-cdp-'));
 const proc=spawn('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',['--headless','--disable-gpu','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-first-run','--disable-background-networking','--allow-file-access-from-files','--remote-debugging-port=0','--window-size=1000,500','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:'ignore'});
-let ws,send,errors=[],requests=[];
+let ws,send,errors=[],requests=[],consoleMessages=[];
 try{
  let port;for(let i=0;i<100;i++){try{port=fs.readFileSync(path.join(profile,'DevToolsActivePort'),'utf8').split('\n')[0];break;}catch{}await wait(100);}
  assert(port,'Edge nao iniciou');const pages=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();
  ws=new WebSocket(pages.find(x=>x.type==='page').webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});
  let id=0;const pending=new Map();
- ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const [r,j]=pending.get(m.id);pending.delete(m.id);m.error?j(Error(JSON.stringify(m.error))):r(m.result);}else if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.text+' '+(m.params.exceptionDetails.exception?.description||''));else if(m.method==='Network.requestWillBeSent')requests.push(m.params.request.url);};
+ ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const [r,j]=pending.get(m.id);pending.delete(m.id);m.error?j(Error(JSON.stringify(m.error))):r(m.result);}else if(m.method==='Runtime.consoleAPICalled')consoleMessages.push(m.params.args.map(a=>a.value||a.description).join(' '));else if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.text+' '+(m.params.exceptionDetails.exception?.description||''));else if(m.method==='Network.requestWillBeSent')requests.push(m.params.request.url);};
  send=(method,params={})=>new Promise((r,j)=>{const n=++id;pending.set(n,[r,j]);ws.send(JSON.stringify({id:n,method,params}));});
  const value=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||expression);return r.result.value;};
  await send('Runtime.enable');await send('Network.enable');await send('Emulation.setDeviceMetricsOverride',{width:900,height:410,deviceScaleFactor:2.75,mobile:true,screenOrientation:{type:'landscapePrimary',angle:90}});await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
@@ -71,6 +71,29 @@ try{
  await value("previewSkyObject(atlasCatalog.get(targetSession.selected.id))");assert.equal(await value("getComputedStyle(document.querySelector('#sky-object')).visibility"),'visible','Grade escondeu informacoes do objeto');await value("document.querySelector('#sky-object-close').click()");
  await touch('touchStart',[[0,450,170]]);await touch('touchMove',[[0,480,180]]);await touch('touchEnd',[]);assert.equal(await value('JSON.stringify(mosaicState.plan.anchor)'),anchorBefore,'Navegar alterou plano');
  await value('fitMosaic()');await wait(100);let shot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../docs/stellarium-mosaic-qa.png'),Buffer.from(shot.data,'base64'));
+ // Dados fotometricos e imagens reais sao carregados localmente.
+ await value("centerPlanetariumTarget(atlasCatalog.resolve('M42'));planetariumState.view.fitField(F.fieldOfView(state.focal,state.camera).width,state.camera.width/state.camera.height);requestSkyDraw()");
+ for(let i=0;i<100&&!requests.some(u=>u.includes('/surveys/dss/Norder3/'));i++)await wait(100);
+ assert(requests.some(u=>u.includes('/stars-deep/Norder')),'Catalogo profundo nao carregou');
+ assert(requests.some(u=>u.includes('/surveys/dss/Norder3/')),'Imagens DSS nao carregaram');
+ let faint=[];for(let i=0;i<60&&!faint.length;i++){faint=await value("(()=>{const m=stellariumState.renderer.module,found=[],samples=[],info=m.cwrap('obj_get_info_json','number',['number','number','string']);const cb=m.addFunction((user,obj)=>{const ptr=info(obj,m.observer.v,'vmag');if(ptr){const raw=JSON.parse(m.UTF8ToString(ptr)),n=raw?.swe_?raw.v:raw;m._free(ptr);if(samples.length<8)samples.push(n);if(typeof n==='number'&&n>7.1)found.push(n);}return found.length>=3?1:0;},'iii');try{m._module_list_objs2(m.core.stars.v,m.observer.v,8.5,0,cb);}finally{m.removeFunction(cb);}window.__starSamples=samples;return found})()");if(!faint.length)await wait(100);}
+ if(!faint.length)console.log('RAW STAR SAMPLES',await value('window.__starSamples'),consoleMessages.slice(-5));
+ assert(faint.length>0,'Nenhuma estrela alem de magnitude 7 no motor');
+ console.log('Estrelas nativas mais fracas:',faint);
+ await wait(600);const dssShot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(__dirname,'../docs/stellarium-dss-qa.png'),Buffer.from(dssShot.data,'base64'));await value('fitMosaic()');
+ // Posicionamento explicito: campo e grade, cancelamento e GoTo livre.
+ const planOriginal=await value('JSON.stringify(mosaicState.plan)'),pointedOriginal=await value('JSON.stringify(targetSession.pointed)');
+ await value("beginPlanning('mosaic')");await touch('touchStart',[[0,420,220]]);await touch('touchMove',[[0,470,240]]);await touch('touchEnd',[]);
+ assert.notEqual(await value('JSON.stringify(mosaicState.plan)'),planOriginal,'Arraste nao moveu grade');assert.equal(await value('JSON.stringify(targetSession.pointed)'),pointedOriginal,'Arraste acionou GoTo');
+ await value('finishPlanning(false)');assert.equal(await value('JSON.stringify(mosaicState.plan)'),planOriginal,'Cancelar nao restaurou grade');
+ await value("beginPlanning('mosaic')");await touch('touchStart',[[0,400,200],[1,500,200]]);await touch('touchMove',[[0,410,180],[1,510,240]]);await touch('touchEnd',[]);
+ assert(Math.abs(await value('mosaicState.plan.angle')-15)>5,'Rotacao global nao aplicada');assert.equal(await value('mosaicState.plan.panels.length'),6);assert.equal(await value('mosaicState.plan.overlap'),20);await value('finishPlanning(true)');
+ await value("beginPlanning('field')");const fieldStart=await value('JSON.stringify(planningState.field)');await touch('touchStart',[[0,450,220]]);await touch('touchMove',[[0,500,245]]);await touch('touchEnd',[]);
+ assert.notEqual(await value('JSON.stringify(planningState.field)'),fieldStart,'Campo nao foi arrastado');assert.equal(await value('JSON.stringify(targetSession.pointed)'),pointedOriginal);
+ const destination=await value('({...planningState.field})');await value('finishPlanning(true)');await value("document.querySelector('#sky-plan-goto').click()");await wait(700);
+ const arrived=await value('({...targetSession.pointed})');assert(Math.abs(arrived.ra-destination.ra)<1e-8&&Math.abs(arrived.dec-destination.dec)<1e-8,'GoTo nao usou regiao livre');assert.equal(await value('planningState.field'),null);
+ const screenAngle=await value('displayFieldAngle()');await touch('touchStart',[[0,450,220]]);await touch('touchMove',[[0,500,245]]);await touch('touchEnd',[]);assert.equal(await value('displayFieldAngle()'),screenAngle,'Navegar girou campo');
+ assert((await value("document.querySelector('#fov-caption').textContent")).includes('200 mm'),'Rotulo nao usa focal da sessao');
  await value("document.querySelector('#mosaic-edit').click();applyProfile({...activeProfile,focalLength:300})");assert(await value('mosaicStale()'),'Mudanca de focal nao invalidou rascunho');
  await value("document.querySelector('#desktop-button').click()");assert(!await value("document.querySelector('#utility-panel').classList.contains('mosaic-panel')"),'Painel mosaico vazou no desktop');
  assert(await value("document.querySelector('#desktop-open').href.startsWith('http')"));await value("document.querySelector('#desktop-url').value='javascript:alert(1)';document.querySelector('#desktop-url').dispatchEvent(new Event('input'))");assert(!await value("document.querySelector('#desktop-open').hasAttribute('href')"));

@@ -5,6 +5,7 @@ function stellariumCatalogRecord(record){if(!record)return null;for(const name o
 function pickStellariumObject(point,alreadyPicked=false){if(!stellariumState.active)return false;const record=stellariumCatalogRecord(alreadyPicked?stellariumState.renderer.objectRecord(stellariumState.renderer.module.core.selection):stellariumState.renderer.pick(point.x,point.y));if(record)previewSkyObject(record,true);else{planetariumState.preview=null;$('#sky-object').hidden=true;requestSkyDraw();}return true;}
 function searchStellariumObject(query){if(!stellariumState.active)return null;return stellariumCatalogRecord(stellariumState.renderer.find(query));}
 function stellariumFallback(error){
+ if(typeof planningState!=='undefined'&&planningState.mode)finishPlanning(false);
  if(typeof stopSkySensors==='function')stopSkySensors('Stellarium indisponível.');stellariumState.failed=true;stellariumState.active=false;stellariumState.renderer.status='failed';
  const old=planetariumState.view;planetariumState.view=new AstroPlanetarium.SkyView({ra:old.ra,dec:old.dec,fov:old.fov,width:old.width,height:old.height});
  $('#stellarium-canvas').hidden=true;$('#stage').classList.remove('stellarium-ready');$('#image-source').textContent='Planetário de contingência · Stellarium indisponível';
