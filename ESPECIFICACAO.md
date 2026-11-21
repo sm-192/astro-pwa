@@ -1,3 +1,12 @@
+# Backups Windows removidos com preservacao no Pi - 20/11/2026
+
+- Usuario autorizou explicitamente apagar tambem os backups Windows e depender do Pi/GitHub. Esta orientacao substitui a preservacao de backups Windows das etapas anteriores.
+- 48 conjuntos, 6842 arquivos, 224.02 MiB removidos do Windows apos verificacao SHA-256 do arquivo e de cada conteudo no Pi. Historicos preservados em ~/astro-pwa/backups/windows-20261120/backups-windows.tar.gz, com manifesto e VERIFICADO.json, acesso privado. Arquivo temporario de transferencia Windows tambem removido.
+- Codigo/clone local e documentos ativos preservados; GitHub guarda codigo versionado. Dados volumosos e historicos nao versionados ficam no Pi. Nenhuma alteracao de frontend, servicos, rede ou hardware nesta etapa.
+- Daqui em diante, fazer backups datados/verificados somente no Pi antes de editar. Nao recriar backups, catalogos completos ou previa servida no Windows sem nova orientacao. Manter codigo e progresso no GitHub.
+
+---
+
 # DSS regional e limpeza Windows concluidos - 20/11/2026
 
 - Usuario autorizou retomar implementacoes e apagar arquivos Windows desnecessarios para liberar espaco.
