@@ -1,3 +1,17 @@
+# DSS regional e limpeza Windows concluidos - 20/11/2026
+
+- Usuario autorizou retomar implementacoes e apagar arquivos Windows desnecessarios para liberar espaco.
+- Publicadas 8162 texturas DSS originais adicionais, niveis 4-7, 550.74 MiB, em 13 regioes. Escala nominal maxima ~3.2 arcsec/pixel, contra ~52 da base geral nivel3, preservada fora dessas areas. Ver docs/DSS-REGIONAL-OFFLINE.md para cobertura, limitacoes e reproducao.
+- Dados detalhados somente no Pi, em frontend/vendor/stellarium/skydata/surveys/dss/. regions.json versiona metadados/hashes; tiles novos e REGIONS-READY ignorados pelo Git. Staging preservado em ~/astro-dss-build-20261120. Sem dependencias instaladas ou recompilacao do motor.
+- Gerador verifica selecao conservadora HEALPix, ancestrais, RIFF/WebP e SHA-256. Publicacao verifica tudo, recusa sobrescrever tiles diferentes, preserva nivel3 e ativa hips_order7 por ultimo. Backups verificados: backups/dss-regional-20261121-015720 e backups/dss-publication-20261121-020619 (relogio UTC do Pi).
+- Testes puros de geometria/cobertura e verify-assets/verify-published-static passaram. Edge/CDP movel 900x410, DPR2.75 e FOV0.75 graus recebeu texturas ordem7 de M42, IC4604 e M31; sem recursos externos, erros JS ou GoTo. Capturas inspecionadas em E:/Astroberry-QA/DSS-20261120. Referencias anteriores em FOV4 graus; nao sao comparacao pixel a pixel no mesmo zoom. Fluidez/gestos no Redmi fisico ainda pendentes.
+- Busca por toque novamente verificada em 900x410 e 720x410. Equipamentos continuam exclusivamente MockBridge, sem backend/captura/INDI/KStars/Ekos reais; sem Caddy, rede, servicos ou SW alterados. AP fisico ainda precisa teste manual sem desconectar a sessao STA em uso.
+- Limpeza Windows: 3.192 GiB de SDKs reproduziveis/perfis QA encerrados +2.145 GiB de cache Gaia duplicado/tiles filtrados parciais; total ~5.34 GiB liberados, C com cerca de5.7 GiB livres na verificacao. 17988 arquivos de origem conferidos por hash com cache integral no Pi, zero divergencias. Amostras filtradas tinham compressao diferente, mas registros descomprimidos identicos; derivados reproduziveis removidos apos verificacao da origem. Nenhum arquivo do Pi foi apagado.
+- Codigo, .git, fontes/receitas do Stellarium, propriedades, documentos, backups, testes e resultados preservados. Detalhes da limpeza em astroberry-pwa/limpeza-ferramentas-20261120.json, limpeza-catalogos-verificacao-20261120.json e limpeza-catalogos-removidos-20261120.json no Windows. Nao recriar catalogos/servidor Windows automaticamente.
+- Link atual: http://192.168.18.18/pwa/?v=dss-regional . Aproxime os alvos das regioes incluidas para carregar detalhes; fora delas usa base geral. Melhorias futuras: avaliar qualidade no Redmi, ampliar regioes conforme necessidade e validar operacao exclusivamente pelo AP.
+
+---
+
 # Proxima iteracao: melhorar imagens de nebulosas - 18/11/2026
 
 - Usuario considera a resolucao das nebulosas ainda muito ruim; priorizar melhoria visivel dos detalhes fotograficos do planetario na proxima sessao.

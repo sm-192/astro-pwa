@@ -95,3 +95,7 @@ status-output.txt
 # tiles e marcador sao reproduzidos localmente, nunca baixados pela PWA.
 /frontend/vendor/stellarium/skydata/gaia16/Norder*/
 /frontend/vendor/stellarium/skydata/gaia16/READY.json
+
+# Regional DSS textures stay only on the Pi; reproducible metadata is versioned.
+/frontend/vendor/stellarium/skydata/surveys/dss/Norder[4-9]/
+/frontend/vendor/stellarium/skydata/surveys/dss/REGIONS-READY.json
