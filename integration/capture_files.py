@@ -96,9 +96,9 @@ class CaptureFiles:
         return dict(path=path, root='Astroberry-Capturas', available=True,
                     entries=sorted(entries, key=lambda x: (x['kind'] != 'directory', x['name'].casefold())))
 
-    def open_file(self, path):
+    def open_file(self, path, allow_completed=False):
         parts = self.parts(path)
-        if not parts or self.busy(path):
+        if not parts or self.busy(path) and not allow_completed:
             raise FileError('capture-writing', 409)
         fd = self.directory('/'.join(parts[:-1]))
         file_fd = None

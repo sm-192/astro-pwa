@@ -13,6 +13,7 @@ $('#image-plane').addEventListener('wheel',event=>{
 $('#sky-image').textContent='Demo local';
 const previousShowPlanetarium=showPlanetarium;
 showPlanetarium=function(...args){
+ globalThis.imagePreviewUI?.clear();
  if($('#stage').classList.contains('live-mode')){
   globalThis.liveViewUI?.clear();
   if(cameraControl.data?.live?.owned)cameraControl.command('live-stop').catch(()=>{});

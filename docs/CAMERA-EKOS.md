@@ -25,8 +25,9 @@ executado nesta entrega; a câmera não estava disponível no Ekos.
 A indicação CÂMERA EKOS · OUTROS SIM permanece visível. Montagem, GoTo,
 rotador, foco e bateria seguem simulados/indisponíveis. A home agora é o
 planetário. Live View usa streaming nativo quando disponível; arquivos podem
-ser baixados pelo botão Arquivos. Preview de exposições FITS/RAW na tela
-continua pendente. Ver [planetário, Live View e arquivos](PLANETARIO-LIVE-ARQUIVOS.md).
+ser baixados pelo botão Arquivos. Preview FITS/RAW, histograma e auto-stretch
+agora estão implementados; ver [câmera e alinhamento polar](ALINHAMENTO-POLAR.md)
+e [planetário, Live View e arquivos](PLANETARIO-LIVE-ARQUIVOS.md).
 
 ## Drivers e capacidades
 
@@ -36,8 +37,9 @@ de frame, lista de ISO, modo do sensor e codificação são lidos das definiçõ
 INDI locais. Câmeras dedicadas sem ISO não recebem uma lista fictícia de ISO.
 FITS e formato nativo só aparecem se informados pelo driver. Nativo preserva
 a extensão gerada pelo equipamento; não significa converter qualquer câmera
-para RAW ou JPEG. Ganho/offset permanecem com o valor já configurado no
-driver, sem controles novos nesta primeira entrega. Binning não é configurável
+para RAW ou JPEG. Ganho/offset agora são opcionais quando o driver informa
+propriedades graváveis reconhecidas; campos vazios preservam o driver e
+valores escolhidos entram na ESQ da exposição. Binning não é configurável
 na interface; a fila nativa usa o padrão 1×1. ROI não é alterada.
 
 Não prometer compatibilidade física validada com todas as câmeras. O código
@@ -127,7 +129,10 @@ Comandos de teste no navegador foram inteiramente interceptados, incluindo
 
 Pendente: primeira exposição curta e streaming com a câmera presente,
 conferência do arquivo/nome/extensão no Pi e teste físico no Redmi. Depois,
-preview de exposições e configuração de perfil, antes da integração da montagem.
+validar preview FITS/RAW e configurar perfis pela PWA, antes da integração da
+montagem. O assistente polar de três soluções e rotação manual de AR está
+documentado em [ALINHAMENTO-POLAR.md](ALINHAMENTO-POLAR.md), ainda sem
+validação física ou movimentos automáticos.
 
 Referências: [Capture D-Bus](https://api.kde.org/legacy/kstars/html/group__CaptureDBusInterface.html),
 [salvamento e tipos](https://kstars-docs.kde.org/en/user_manual/ekos-capture.html),

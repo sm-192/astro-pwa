@@ -5,11 +5,15 @@ import json,threading,hmac,os,re
 from kstars_catalog import lookup
 from camera_control import CameraController,CameraError
 from capture_files import CaptureFiles,FileError
+from image_preview import ImagePreview
+from polar_alignment import PolarAlignment,PolarError
 
 SLOTS=threading.BoundedSemaphore(2)
 CAMERA=CameraController()
 FILES=CaptureFiles(CAMERA.root,lambda: CAMERA.run['relative'] if CAMERA.run and not CAMERA.run.get('finished') else None)
 FILE_SLOTS=threading.BoundedSemaphore(2)
+PREVIEW=ImagePreview(FILES,CAMERA.completed_image)
+POLAR=PolarAlignment(FILES,completed=CAMERA.completed_image)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -34,6 +38,9 @@ class Handler(BaseHTTPRequestHandler):
             if path.scheme or path.netloc:return self.reply(400,{'error':'invalid-path'})
         except ValueError:return self.reply(400,{'error':'invalid-url'})
         if path.path.startswith('/pwa/bridge/files'):return self.files(path)
+        if path.path=='/pwa/bridge/polar':
+            if path.query:return self.reply(400,{'error':'invalid-query'})
+            return self.reply(200,dict(POLAR.snapshot(),csrf=CAMERA.csrf))
         if path.path=='/pwa/bridge/camera/live/frame':
             try:
                 params=parse_qs(path.query,strict_parsing=True,max_num_fields=1)
@@ -79,6 +86,15 @@ class Handler(BaseHTTPRequestHandler):
         sent=False
         try:
             params=parse_qs(path.query,keep_blank_values=True,strict_parsing=True,max_num_fields=128)
+            if path.path in ['/pwa/bridge/files/preview','/pwa/bridge/files/image-info']:
+                if set(params)-{'path','stretch'} or len(params.get('path',[]))!=1 or len(params.get('stretch',['auto']))!=1:raise FileError('invalid-query')
+                result=PREVIEW.render(params['path'][0],params.get('stretch',['auto'])[0])
+                if path.path.endswith('image-info'):return self.reply(200,result['meta'])
+                self.send_response(200);self.send_header('Content-Type','image/jpeg');self.send_header('Cache-Control','no-store')
+                self.send_header('X-Content-Type-Options','nosniff');self.send_header('Content-Length',str(len(result['jpeg'])))
+                self.end_headers();sent=True
+                if self.command!='HEAD':self.wfile.write(result['jpeg'])
+                self.close_connection=True;return
             if path.path=='/pwa/bridge/files':
                 if set(params)-{'path'} or len(params.get('path',['']))!=1:raise FileError('invalid-query')
                 return self.reply(200,FILES.listing(params.get('path',[''])[0]))
@@ -129,7 +145,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             path=urlsplit(self.path)
             if path.scheme or path.netloc or path.query:raise ValueError()
-            prefix='/pwa/bridge/camera/'
+            polar=path.path.startswith('/pwa/bridge/polar/')
+            prefix='/pwa/bridge/polar/' if polar else '/pwa/bridge/camera/'
             if not path.path.startswith(prefix):return self.reply(405,{'error':'read-only'})
             origin=urlsplit(self.headers.get('Origin',''))
             if origin.scheme not in ['http','https'] or origin.netloc!=self.headers.get('Host'):
@@ -139,7 +156,8 @@ class Handler(BaseHTTPRequestHandler):
             token=self.headers.get('X-Astroberry-CSRF','')
             if not hmac.compare_digest(token.encode(),CAMERA.csrf.encode()):
                 return self.reply(403,{'error':'session-expired'})
-            if not path.path.startswith(prefix) or path.path[len(prefix):] not in ['arm','release','start','pause','resume','abort','live-start','live-stop']:
+            allowed=['reset','measure','cancel'] if polar else ['arm','release','start','pause','resume','abort','live-start','live-stop']
+            if path.path[len(prefix):] not in allowed:
                 return self.reply(404,{'error':'action-denied'})
             if self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('Transfer-Encoding'):
                 return self.reply(415,{'error':'json-required'})
@@ -150,9 +168,9 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError,UnicodeError,TimeoutError):return self.reply(400,{'error':'invalid-request'})
         if not SLOTS.acquire(blocking=False):return self.reply(429,{'error':'busy'})
         try:
-            result=CAMERA.command(path.path[len(prefix):],body)
+            result=(POLAR if polar else CAMERA).command(path.path[len(prefix):],body)
             return self.reply(200,result)
-        except CameraError as e:return self.reply(e.status,{'error':e.code})
+        except (CameraError,PolarError,FileError) as e:return self.reply(e.status,{'error':e.code})
         except Exception:return self.reply(502,{'error':'command-response-uncertain'})
         finally:SLOTS.release()
     def deny(self):self.reply(405,{'error':'read-only'})

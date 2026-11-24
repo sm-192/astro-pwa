@@ -30,7 +30,7 @@
  const labels={Idle:'Pronta',Running:'Capturando',Paused:'Pausada',PausePending:'Pausa após o frame atual',Complete:'Concluída',Aborted:'Interrompida',Error:'Erro',Waiting:'Aguardando',Suspended:'Suspensa',Invalid:'Indefinida'};
  const kinds=['LIGHT','DARK','FLAT','BIAS'];
  const camera={real:false,busy:false,data:null,failure:null,timer:null,loading:false,
-  settings:{exposure:2,quantity:1,frameType:'LIGHT',target:'',isoIndex:null,formatId:null,encoding:'FITS',separateFolders:true},
+  settings:{exposure:2,quantity:1,frameType:'LIGHT',target:'',isoIndex:null,formatId:null,encoding:'FITS',separateFolders:true,gain:null,offset:null},
   active(){return this.real&&(!this.data||this.failure||this.busy||this.data.pendingCommand||this.data.run&&!['Idle','Complete','Aborted','Error'].includes(this.data.run.state));},
   notify(message){toast(message,'CÂMERA EKOS');},
   async request(path,body){
@@ -56,6 +56,7 @@
      if(!c.encodings.some(e=>e.id===this.settings.encoding))this.settings.encoding=c.encodings[0]?.id||'FITS';
      this.settings.exposure=Math.max(c.exposure.min,Math.min(c.exposure.max,this.settings.exposure));
      if(!c.formats.some(f=>f.id===this.settings.formatId))this.settings.formatId=c.formats.find(f=>f.selected)?.id||null;
+     for(const key of ['gain','offset']){const spec=c.controls?.[key];if(!spec||this.settings[key]!==null&&(this.settings[key]<spec.min||this.settings[key]>spec.max))this.settings[key]=null;}
     }
    }catch(error){this.failure=error.name==='AbortError'?'A ponte não respondeu. Nenhuma repetição de comando foi enviada.':error.message;}
    finally{this.loading=false;this.render();}
@@ -84,11 +85,12 @@
    try{
     const body={requestId,camera:this.data?.camera};
     if(action==='start')body.settings={...this.settings,camera:this.data?.camera};
-    await this.request('/'+action,body);
+    const accepted=await this.request('/'+action,body);
     if(action==='start'){
      hideMount();closeFraming();$('#utility-panel').hidden=true;
      state.framing=true;$('#stage').classList.add('framing-active');$('#fov-frame').hidden=false;positionImage();
     }
+    return accepted;
    }catch(error){this.notify(error.name==='AbortError'?'Resposta não confirmada. Confira o Ekos antes de repetir.':error.message);throw error;}
    finally{
     // A poll that began before the command must not re-enable a stale shutter.
@@ -149,6 +151,11 @@
     el.value=current===null?'':String(current);
    };
    if(c){
+    for(const key of ['gain','offset']){
+     const spec=c.controls?.[key],input=$('#real-camera-'+key);
+     $('#real-camera-'+key+'-label').hidden=!spec;
+     if(spec){input.min=spec.min;input.max=spec.max;input.step='any';input.placeholder='Atual: '+spec.value;if(document.activeElement!==input)input.value=this.settings[key]??'';}else input.value='';
+    }
     optionList('#real-camera-iso',c.iso.map((e,i)=>({id:i,label:e.label})),this.settings.isoIndex,'Manter no driver');
     optionList('#real-camera-format',c.formats,this.settings.formatId,'Manter no driver');
     optionList('#real-camera-encoding',c.encodings,this.settings.encoding);
@@ -166,7 +173,7 @@
     '<p id="real-camera-name"></p><p id="real-camera-status" role="status"></p><button class="green" id="real-camera-arm">Habilitar esta câmera</button>'+
     '<form id="real-camera-form"><div class="capture-grid"><label>Exposição · s<input id="real-camera-exposure" type="number" step="any" required></label><label>Quantidade<input id="real-camera-quantity" type="number" min="1" max="999" step="1" required></label>'+
     '<label>Tipo de frame<select id="real-camera-type"></select></label><label>Arquivo<select id="real-camera-encoding"></select></label><label id="real-camera-iso-label">ISO<select id="real-camera-iso"></select></label><label id="real-camera-format-label">Modo do sensor<select id="real-camera-format"></select></label></div>'+
-    '<label>Alvo para o nome do arquivo<input id="real-camera-target" maxlength="120" placeholder="M42, NGC7000 ou sem-alvo"></label><label class="camera-folder-toggle"><input id="real-camera-folders" type="checkbox" checked>Separar pastas por Light / Dark / Flat / Bias</label>'+
+    '<div class="capture-grid"><label id="real-camera-gain-label" hidden>Ganho<input id="real-camera-gain" type="number" step="any"></label><label id="real-camera-offset-label" hidden>Offset<input id="real-camera-offset" type="number" step="any"></label></div><label>Alvo para o nome do arquivo<input id="real-camera-target" maxlength="120" placeholder="M42, NGC7000 ou sem-alvo"></label><label class="camera-folder-toggle"><input id="real-camera-folders" type="checkbox" checked>Separar pastas por Light / Dark / Flat / Bias</label>'+
     '<p class="hint">Trocar o tipo não dispara nem aciona tampas ou iluminação. Prepare Dark/Flat/Bias manualmente. Formato nativo mantém a extensão da câmera.</p><button class="green" id="real-camera-start" type="submit">Capturar e salvar no Pi</button></form>'+
     '<div class="capture-actions"><button id="real-camera-pause">Pausar após frame</button><button id="real-camera-abort">Interromper captura</button></div><p id="real-camera-run"></p><p class="hint camera-path" id="real-camera-files"></p>'+
     '<p class="hint">Usa a câmera principal já conectada no Ekos e INDI local. A PWA não inicia perfis ou outros drivers automaticamente. Não edite a fila simultaneamente no Ekos. Live View depende do suporte de streaming do driver; pare antes de iniciar uma sequência.</p>',()=>{
@@ -180,6 +187,7 @@
       this.settings.target=$('#real-camera-target').value;this.settings.frameType=$('#real-camera-type').value;
       this.settings.encoding=$('#real-camera-encoding').value;this.settings.isoIndex=$('#real-camera-iso').value===''?null:Number($('#real-camera-iso').value);
       this.settings.formatId=$('#real-camera-format').value||null;this.settings.separateFolders=$('#real-camera-folders').checked;this.syncFrame();
+      for(const key of ['gain','offset']){const input=$('#real-camera-'+key);this.settings[key]=input.value!==''&&input.validity.valid?input.valueAsNumber:null;}
      };
      $('#real-camera-form').oninput=read;$('#real-camera-form').onsubmit=e=>{e.preventDefault();if(!e.target.reportValidity())return;read();this.command('start').catch(()=>{});};
      this.render();

@@ -28,6 +28,10 @@
   $('#files-detail-path').textContent='~/Astroberry-Capturas/'+entry.path;
   $('#files-detail-info').textContent=entry.size.toLocaleString('pt-BR')+' bytes · '+new Date(entry.modified).toLocaleString('pt-BR')+(entry.busy?' · Em captura':'');
   const link=$('#files-detail-download');link.href=endpoint('/download',[entry.path]);link.download=entry.name;link.hidden=entry.busy;
+  $('#files-detail-preview').hidden=!/\.(fits?|fts|cr2|cr3|nef|arw|dng|raf|orf|rw2|pef|raw|jpe?g|png|tiff?)$/i.test(entry.name);
+  $('#files-detail-preview').onclick=()=>globalThis.imagePreviewUI?.show(entry.path);
+  $('#files-detail-polar').hidden=!/\.(fits?|fts)$/i.test(entry.name);
+  $('#files-detail-polar').onclick=()=>globalThis.polarAlignmentUI?.useImage(entry.path);
  }
  async function buildTree(){
   const host=$('#files-tree');if(!host)return;host.replaceChildren();
@@ -89,7 +93,7 @@
   utility('Arquivos de captura',
    '<p class="hint">Expanda as pastas para navegar. Toque em um arquivo para ver seus detalhes.</p><div id="files-tree" class="files-tree" aria-label="Estrutura das pastas de captura"></div><p class="camera-path" id="files-path"></p>'+
    '<div class="files-actions"><button id="files-parent">Subir</button><button id="files-refresh">Atualizar</button><button id="files-folder" class="green">Baixar pasta ZIP</button><button id="files-selection" disabled>Baixar selecionados</button></div>'+
-   '<p id="files-status" role="status"></p><div id="files-list" class="files-list"></div><section id="files-detail" class="file-detail" aria-labelledby="files-detail-title" hidden><h4 id="files-detail-title"></h4><p id="files-detail-path" class="camera-path"></p><p id="files-detail-info"></p><a id="files-detail-download" class="green">Baixar arquivo original</a></section><p class="hint">Arquivos da captura ativa ficam fora do ZIP. Somente leitura, sem excluir ou mover capturas.</p>',()=>{
+   '<p id="files-status" role="status"></p><div id="files-list" class="files-list"></div><section id="files-detail" class="file-detail" aria-labelledby="files-detail-title" hidden><h4 id="files-detail-title"></h4><p id="files-detail-path" class="camera-path"></p><p id="files-detail-info"></p><button id="files-detail-preview">Visualizar imagem</button><button id="files-detail-polar">Usar no alinhamento polar</button><a id="files-detail-download" class="green">Baixar arquivo original</a></section><p class="hint">Arquivos da captura ativa ficam fora do ZIP. Somente leitura, sem excluir ou mover capturas.</p>',()=>{
     $('#utility-panel').classList.add('files-panel');
     $('#files-parent').onclick=()=>load(current.split('/').slice(0,-1).join('/'));$('#files-refresh').onclick=()=>{directories.clear();buildTree();};
     $('#files-folder').onclick=()=>download([current]);$('#files-selection').onclick=()=>download([...selected]);buildTree();

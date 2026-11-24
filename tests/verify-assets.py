@@ -16,7 +16,7 @@ class Parser(HTMLParser):
 h=Parser();h.feed((p/'index.html').read_text(encoding='utf-8'))
 assert len(h.ids)==len(set(h.ids))
 assert set(h.uses)<=set(h.ids)
-assert h.scripts==['framing.js','profiles.js','capture-sequence.js','data/atlas-catalog.js','data/planetarium-sky.js','vendor/d3.v3.min.js','planetarium.js','vendor/stellarium/stellarium-web-engine.js','sky-sensors.js','stellarium-renderer.js','atlas.js','mosaic.js','battery.js','app.js','profiles-ui.js','capture-ui.js','camera-ui.js','atlas-ui.js','planetarium-ui.js','stellarium-ui.js','sky-sensors-ui.js','mosaic-ui.js','planning-ui.js','desktop-ui.js','battery-ui.js','ekos-ui.js','kstars-ui.js','files-ui.js','live-ui.js','home-ui.js','landscape.js']
+assert h.scripts==['framing.js','profiles.js','capture-sequence.js','data/atlas-catalog.js','data/planetarium-sky.js','vendor/d3.v3.min.js','planetarium.js','vendor/stellarium/stellarium-web-engine.js','sky-sensors.js','stellarium-renderer.js','atlas.js','mosaic.js','battery.js','app.js','profiles-ui.js','capture-ui.js','camera-ui.js','atlas-ui.js','planetarium-ui.js','stellarium-ui.js','sky-sensors-ui.js','mosaic-ui.js','planning-ui.js','desktop-ui.js','battery-ui.js','ekos-ui.js','kstars-ui.js','files-ui.js','live-ui.js','image-preview-ui.js','polar-ui.js','home-ui.js','landscape.js']
 for ref in h.refs:
     assert not ref.startswith(('http:','https:','//'))
     assert (p/ref.split('?',1)[0]).is_file(),ref
@@ -47,7 +47,7 @@ assert kstars.count('fetch(')==1 and "method:'GET'" in kstars and "bridge/catalo
 assert "url.origin!==location.origin" in kstars
 assert not re.search(r'new\s+WebSocket|serviceWorker\.register',kstars)
 
-for name in ['files-ui.js','live-ui.js']:
+for name in ['files-ui.js','live-ui.js','image-preview-ui.js','polar-ui.js']:
  text=(p/name).read_text(encoding='utf-8')
  assert "url.origin!==location.origin" in text
  assert not re.search(r'new\s+WebSocket|serviceWorker\.register',text)

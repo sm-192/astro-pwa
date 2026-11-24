@@ -114,3 +114,13 @@ Referências oficiais: [streaming CCD1 e propriedades](https://docs.indilib.org/
 - Somente frontend; mesmo escopo readonly de capturas, sem pastas ficticias em producao, backend/rede/servicos/camera alterados. Sem arquivos reais, mostra que ainda nao ha pasta criada.
 - Backup verificado Pi: backups/files-tree-20261124-093557. Teste verify-files-tree-browser.cjs com respostas interceptadas validou arvore alvo/tipo/arquivo, detalhes sem download automatico, cache de leituras e planetario preservado. Sintaxe/assets/publicacao e diff validados; hardware nao utilizado.
 - Link /pwa/?v=files-tree . Preview visual de FITS/RAW continua etapa separada; esta entrega mostra estrutura/lista/detalhes e permite baixar o original.
+
+
+## Preview real e alinhamento polar - 24/11/2026
+
+A etapa anterior foi complementada com preview FITS/RAW/JPEG, histograma e
+auto-stretch preservando originais. Arquivos pode abrir o preview ou enviar
+um FITS ao novo assistente de alinhamento polar de tres solucoes. A home
+continua Stellarium e Live View continua sendo streaming nativo separado.
+Giro de AR e ajustes polares sao manuais; nao ha movimentos da montagem.
+Veja [procedimento, limites e validacao](ALINHAMENTO-POLAR.md).

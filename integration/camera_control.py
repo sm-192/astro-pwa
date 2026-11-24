@@ -25,7 +25,8 @@ GET = 'org.freedesktop.DBus.Properties.Get'
 FRAME_TYPES = {'LIGHT': 'Light', 'DARK': 'Dark', 'FLAT': 'Flat', 'BIAS': 'Bias'}
 FRAME_ENUM = {'LIGHT': 0, 'BIAS': 1, 'DARK': 2, 'FLAT': 3}
 VECTORS = {'CONNECTION', 'CCD_EXPOSURE', 'CCD_INFO', 'CCD_FRAME_TYPE',
-           'CCD_ISO', 'CCD_CAPTURE_FORMAT', 'CCD_TRANSFER_FORMAT','CCD_VIDEO_STREAM'}
+           'CCD_ISO', 'CCD_CAPTURE_FORMAT', 'CCD_TRANSFER_FORMAT','CCD_VIDEO_STREAM',
+           'CCD_GAIN','CCD_OFFSET','CCD_CONTROLS'}
 
 
 class CameraError(Exception):
@@ -171,8 +172,22 @@ def capabilities(vectors):
                     if isinstance(e['name'], str) and re.fullmatch(r'[\w.-]{1,96}', e['name'])]
         frames = options('CCD_FRAME_TYPE')
         live=options('CCD_VIDEO_STREAM')
+        controls={}
+        for key,candidates in {'gain':[('CCD_GAIN','GAIN'),('CCD_CONTROLS','Gain')],
+                               'offset':[('CCD_OFFSET','OFFSET'),('CCD_CONTROLS','Offset')]}.items():
+            for prop,element in candidates:
+                vector=vectors.get(prop,{})
+                item=next((e for e in vector.get('elements',[]) if e['name']==element),None)
+                if vector.get('permission')=='rw' and item:
+                    try:
+                        lo=finite(item['min'],-1e6,1e9);hi=finite(item['max'],lo,1e9)
+                        controls[key]=dict(property=prop,element=element,min=lo,max=hi,
+                                           step=finite(item.get('step') or 0,0,1e9),value=finite(item['value'],lo,hi))
+                    except (ValueError,TypeError):continue
+                    break
         return dict(liveView=(vectors.get('CCD_VIDEO_STREAM',{}).get('permission')=='rw' and
                              {'STREAM_ON','STREAM_OFF'} <= {e['id'] for e in live}),
+                    controls=controls,
                     exposure=dict(min=max(lo, .000001), max=min(hi, 3600)),
                     frameTypes=[k for k in FRAME_TYPES if any(e['id'] == 'FRAME_' + k for e in frames)],
                     iso=options('CCD_ISO'), formats=options('CCD_CAPTURE_FORMAT'),
@@ -184,7 +199,7 @@ def capabilities(vectors):
 
 def configuration(data, caps):
     allowed = {'camera', 'exposure', 'quantity', 'frameType', 'target', 'isoIndex', 'formatId', 'encoding', 'separateFolders'}
-    if not isinstance(data, dict) or set(data) != allowed:
+    if not isinstance(data, dict) or set(data)-{'gain','offset'} != allowed:
         raise CameraError('invalid-settings', 400)
     try:
         exposure = finite(data['exposure'], caps['exposure']['min'], caps['exposure']['max'])
@@ -204,8 +219,14 @@ def configuration(data, caps):
             fmt = next((e for e in formats if e['selected']), None)
             if fmt is None:
                 raise ValueError()
+        extra={}
+        for key in ['gain','offset']:
+            if data.get(key) is not None:
+                spec=caps.get('controls',{}).get(key)
+                if not spec:raise ValueError()
+                extra[key]=dict(spec,value=finite(data[key],spec['min'],spec['max']))
         return dict(data, exposure=exposure, target=slug(data['target']),
-                    formatLabel=fmt['label'] if fmt else '')
+                    formatLabel=fmt['label'] if fmt else '',driverControls=extra)
     except (ValueError, TypeError, KeyError):
         raise CameraError('invalid-settings', 400) from None
 
@@ -229,6 +250,11 @@ def sequence_xml(settings, directory, date):
         fields['ISOIndex'] = str(settings['isoIndex'])
     for key, value in fields.items():
         ET.SubElement(job, key).text = value
+    if settings.get('driverControls'):
+        properties=ET.SubElement(job,'Properties');vectors={}
+        for spec in settings['driverControls'].values():
+            if spec['property'] not in vectors:vectors[spec['property']]=ET.SubElement(properties,'PropertyVector',name=spec['property'])
+            ET.SubElement(vectors[spec['property']],'OneElement',name=spec['element']).text=str(spec['value'])
     calibration = ET.SubElement(job, 'Calibration')
     ET.SubElement(ET.SubElement(calibration, 'PreAction'), 'Type').text = '0'
     ET.SubElement(ET.SubElement(calibration, 'FlatDuration', dark='false'), 'Type').text = 'Manual'
@@ -333,6 +359,21 @@ class CameraController:
             self.bus.capture('getJobPlaceholderFormat') != r['placeholder']):
             raise CameraError('capture-ownership-lost')
 
+    def completed_image(self,path):
+        r=self.run
+        if not r or not isinstance(path,str) or '/' not in path:return False
+        folder,name=path.rsplit('/',1)
+        match=re.fullmatch(re.escape(r['prefix'])+r'-(\d+)\.(?:fits?|fts|cr2|cr3|nef|arw|dng|raf|orf|rw2|pef|raw|jpe?g|png|tiff?)',name,re.I)
+        return bool(folder==r['relative'] and match and 0<int(match[1])<=r.get('observed_completed',0))
+
+    def latest_image(self):
+        if not self.run or not self.run.get('observed_completed'):return None
+        from capture_files import CaptureFiles,FileError
+        try:entries=CaptureFiles(self.root).listing(self.run['relative'])['entries']
+        except FileError:return None
+        images=[e for e in entries if e['kind']=='file' and self.completed_image(e['path'])]
+        return max(images,key=lambda e:int(re.search(r'-(\d+)\.[^.]+$',e['name'])[1]))['path'] if images else None
+
     def snapshot(self):
         with self.lock:
             data = dict(schemaVersion=1, source='ekos-camera', simulated=False, csrf=self.csrf,
@@ -364,6 +405,7 @@ class CameraController:
                     total = self.run['settings']['quantity']
                     if not 0 <= completed <= total:
                         raise CameraError('capture-data-invalid', 502)
+                    self.run['observed_completed']=completed
                     try:
                         remaining = finite(self.bus.capture('getJobExposureProgress', 0), 0, self.run['settings']['exposure'])
                     except ValueError:
@@ -372,6 +414,7 @@ class CameraController:
                         exposure=self.run['settings']['exposure'], remaining=remaining,
                         frameType=self.run['settings']['frameType'], prefix=self.run['prefix'],
                         directory=self.run['relative'], date=self.run['date'])
+                    data['run']['latestImage']=self.latest_image()
                     data['pendingCommand'] = self.pending[0] if self.pending else None
             except CameraError as e:
                 data['error'] = e.code
