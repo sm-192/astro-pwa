@@ -503,3 +503,10 @@ Sem commit, publicação, instalação ou inicialização de servidor nesta etap
 - Backup: backups/rotation-180-20261124-032904.
 - Testes: verify-v2, verify-two-fingers, verify-mosaic, verify-assets e sintaxe JS. Edge/CDP touch: limite +90, reversao +85, atalho -90, confirmacao negativa e cancelar; sem erros JS. Teste fisico no Redmi pendente.
 - Interface: http://192.168.18.18/pwa/?v=rotation-180
+
+
+## Estrutura expansivel das capturas - 24/11/2026
+- Usuario pediu abrir a estrutura de pastas para visualizar arquivos. Adicionada arvore de diretorios expansivel, com carregamento sob demanda, mantendo lista de arquivos da pasta selecionada. Toque no arquivo abre nome/caminho/tamanho/data; download agora exige o botao Baixar arquivo original. ZIP e selecionados preservados.
+- Somente frontend; mesmo escopo readonly de capturas, sem pastas ficticias em producao, backend/rede/servicos/camera alterados. Sem arquivos reais, mostra que ainda nao ha pasta criada.
+- Backup verificado Pi: backups/files-tree-20261124-093557. Teste verify-files-tree-browser.cjs com respostas interceptadas validou arvore alvo/tipo/arquivo, detalhes sem download automatico, cache de leituras e planetario preservado. Sintaxe/assets/publicacao e diff validados; hardware nao utilizado.
+- Link /pwa/?v=files-tree . Preview visual de FITS/RAW continua etapa separada; esta entrega mostra estrutura/lista/detalhes e permite baixar o original.
