@@ -3,9 +3,10 @@
   'use strict';
   const CAMERA = Object.freeze({ width: 4752, height: 3168, sensorWidthMm: 22.3, sensorHeightMm: 14.9 });
   const normalize = angle => ((Number(angle) % 360) + 360) % 360;
+  const ROTATION_MIN = -90, ROTATION_MAX = 90;
   function validateAngle(angle) {
     if (!Number.isFinite(Number(angle))) throw new RangeError('Ângulo inválido.');
-    return Math.round(normalize(angle) * 10) % 3600 / 10;
+    return Math.round(Math.max(ROTATION_MIN, Math.min(ROTATION_MAX, Number(angle))) * 10) / 10 || 0;
   }
   function fieldOfView(focalLength, camera = CAMERA) {
     const focal = Number(focalLength);
@@ -39,8 +40,9 @@
     return {x:width/2*Math.cos(a)+height/2*Math.sin(a),y:width/2*Math.sin(a)-height/2*Math.cos(a)};
   }
   function gestureAngle(startDesired, startPointer, currentPointer) {
-    let delta = (currentPointer - startPointer) * 180 / Math.PI;
-    return validateAngle(startDesired + delta);
+    const difference = currentPointer - startPointer;
+    const delta = Math.atan2(Math.sin(difference), Math.cos(difference)) * 180 / Math.PI;
+    return validateAngle(validateAngle(startDesired) + delta);
   }
   class TwoFingerRotation {
     constructor() { this.points = new Map(); this.active = false; this.initialAngle = null; }
@@ -69,8 +71,11 @@
       let delta = angle - this.lastAngle;
       if (delta > Math.PI) delta -= 2 * Math.PI;
       if (delta < -Math.PI) delta += 2 * Math.PI;
-      this.accumulated += delta; this.lastAngle = angle;
-      return validateAngle(this.initialAngle + this.accumulated * 180 / Math.PI);
+      const next = validateAngle(this.initialAngle + (this.accumulated + delta) * 180 / Math.PI);
+      // Discard excess at the stop: reversing fingers must respond immediately.
+      this.accumulated = (next - this.initialAngle) * Math.PI / 180;
+      this.lastAngle = angle;
+      return next;
     }
     pointerUp(id) { this.points.delete(id); this.active = false; }
     reset() { this.points.clear(); this.active = false; this.initialAngle = null; }
@@ -103,6 +108,7 @@
         if (!result || result.simulated !== true || !Number.isFinite(result.angle)) {
           throw new Error('Resposta simulada inválida.');
         }
+        if (result.angle < ROTATION_MIN || result.angle > ROTATION_MAX) throw new RangeError('Resposta de rotação fora de −90° a +90°.');
         this.reportedAngle = validateAngle(result.angle);
         return this.reportedAngle;
       } finally {
@@ -110,7 +116,7 @@
       }
     }
   }
-  const api = Object.freeze({ CAMERA, normalize, fieldOfView, containedRect, overlaySize, fieldCorner, gestureAngle, TwoFingerRotation, RotationModel });
+  const api = Object.freeze({ CAMERA, normalize, rotationAngle:validateAngle, ROTATION_MIN, ROTATION_MAX, fieldOfView, containedRect, overlaySize, fieldCorner, gestureAngle, TwoFingerRotation, RotationModel });
   root.AstroFraming = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(globalThis);

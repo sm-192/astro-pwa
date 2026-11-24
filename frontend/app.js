@@ -15,7 +15,7 @@ class MockBridge {
   setBatteryDemo(percent,charging) { this.battery.setDemo(percent,charging); }
   async rotateTo(angle) {
     await new Promise(resolve => setTimeout(resolve, 650));
-    this.rotatorAngle = F.normalize(angle);
+    this.rotatorAngle = F.rotationAngle(angle);
     return { simulated: true, angle: this.rotatorAngle };
   }
   async gotoTarget(target) {
@@ -28,6 +28,7 @@ const bridge = new MockBridge();
 let rotation = new F.RotationModel(bridge.rotatorAngle);
 const state = { target:null, camera: F.CAMERA, focal: 50, iso: 800, exposure: 2, quantity: 5, mode: 'Única', format:'FITS', frameType:'LIGHT', framing: false, drag: null, toastTimer: null };
 const degrees = n => n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '°';
+const rotationDegrees = n => n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: 'exceptZero' }) + '°';
 function toast(message) {
   $('#toast').textContent = 'SIMULAÇÃO · ' + message;
   $('#toast').hidden = false;
@@ -85,15 +86,18 @@ function refreshRotation() {
   $('#fov-caption').textContent = 'CAMPO · ' + state.focal.toLocaleString('pt-BR') + ' mm';
   $('#fov-frame').style.setProperty('--angle', displayFieldAngle() + 'deg');
   $('#fov-frame').setAttribute('aria-valuenow', value.toFixed(1));
-  $('#fov-frame').setAttribute('aria-valuetext', degrees(value) + ' desejado, ' + degrees(rotation.reportedAngle) + ' informado simulado');
-  $('#fov-angle').textContent = degrees(value);
-  $('#desired-readout').textContent = degrees(value);
-  $('#reported-readout').textContent = degrees(rotation.reportedAngle);
+  $('#fov-frame').setAttribute('aria-valuetext', rotationDegrees(value) + ' desejado, ' + rotationDegrees(rotation.reportedAngle) + ' informado simulado');
+  $('#fov-angle').textContent = rotationDegrees(value);
+  $('#desired-readout').textContent = rotationDegrees(value);
+  $('#reported-readout').textContent = rotationDegrees(rotation.reportedAngle);
   // Não sobrescrever o campo enquanto o usuário estiver digitando.
   if (document.activeElement !== $('#angle-input')) $('#angle-input').value = value.toFixed(1);
   $('#fov-frame').classList.toggle('busy', rotation.pending);
   const busy = rotation.pending || Boolean(state.drag);
   ['#rotation-confirm', '#rotation-cancel', '#angle-input', '#angle-minus', '#angle-plus', '#focal-length'].forEach(id => { $(id).disabled = busy; });
+  document.querySelectorAll('[data-rotation-preset]').forEach(button => { button.disabled = busy; });
+  $('#angle-minus').disabled = busy || value <= F.ROTATION_MIN;
+  $('#angle-plus').disabled = busy || value >= F.ROTATION_MAX;
   $('#rotation-confirm').textContent = rotation.pending ? 'Simulando rotação…' : 'Confirmar rotação';
   if(typeof positionSessionCounter==='function')positionSessionCounter();
   $('#field-readout').textContent = degrees(F.fieldOfView(state.focal, state.camera).width) + ' × ' + degrees(F.fieldOfView(state.focal, state.camera).height);
@@ -170,11 +174,12 @@ $('#angle-input').addEventListener('input', event => {
 $('#angle-input').addEventListener('change', event => {
   if (event.target.value === '' || !event.target.validity.valid) {
     event.target.value = rotation.desiredAngle.toFixed(1);
-    toast('Use um ângulo entre 0 e 359,9 graus.');
+    toast('Use um ângulo entre −90° e +90°.');
   }
 });
 $('#angle-minus').addEventListener('click', () => desired(rotation.desiredAngle - .1));
 $('#angle-plus').addEventListener('click', () => desired(rotation.desiredAngle + .1));
+document.querySelectorAll('[data-rotation-preset]').forEach(button => button.addEventListener('click', () => desired(Number(button.dataset.rotationPreset))));
 $('#focal-length').addEventListener('change', event => {
   try {
     F.fieldOfView(event.target.value, state.camera);

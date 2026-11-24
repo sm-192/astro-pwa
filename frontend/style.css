@@ -73,3 +73,5 @@ html,body{overflow:hidden;overscroll-behavior:none}
 
 /* Supplied Astroberry icons: geometry in the inline sprite, inherited colour. */
 .icon{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.equipment-nav .ellipsis{letter-spacing:0}#mount-close .icon{transform:rotate(180deg)}.mount-peek .icon{width:20px;height:20px}.exposure-button>span{display:flex;align-items:center;justify-content:center;gap:3px}.exposure-button .icon{width:14px;height:14px}.shutter>.obturador{stroke-width:1.75}.shutter .shutter-core{fill:currentColor;stroke:none}.shutter:hover .shutter-core{fill:#b7ebc8}.shutter:not(.sequence-running):not(.sequence-paused)>span{display:none}.shutter.sequence-running .shutter-core,.shutter.sequence-paused .shutter-core{opacity:0}.shutter-progress{stroke-dasharray:100;stroke-dashoffset:calc(100 - var(--exposure-percent,0));stroke-linecap:round;opacity:clamp(0,var(--exposure-percent,0),1)}
+
+.rotation-presets{display:flex;gap:5px;margin:8px 0}.rotation-presets button{flex:1;min-height:44px;padding:4px;font-size:12px;border:1px solid #ffffff30}

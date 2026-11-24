@@ -6,7 +6,8 @@ const F = require('../frontend/framing.js');
 async function main() {
   assert.equal(F.normalize(-90), 270);
   assert.equal(F.normalize(720), 0);
-  assert.equal(new F.RotationModel(359.99).desiredAngle, 0);
+  assert.equal(new F.RotationModel(359.99).desiredAngle, 90);
+  assert.equal(new F.RotationModel(-359.99).desiredAngle, -90);
   assert.throws(() => F.fieldOfView(0), RangeError);
   assert.throws(() => F.fieldOfView('abc'), RangeError);
   assert.throws(() => F.fieldOfView(4001), RangeError);
@@ -25,13 +26,14 @@ async function main() {
     }
   }
   assert.equal(F.gestureAngle(0,0,Math.PI/2),90);
-  assert.equal(F.gestureAngle(350,0,Math.PI/6),20);
+  assert.equal(F.gestureAngle(80,0,Math.PI/6),90);
+  assert.equal(F.gestureAngle(0,0,-Math.PI/2),-90);
   assert.equal(F.gestureAngle(0,Math.PI,-Math.PI/2),90);
   const model = new F.RotationModel(12.3);
   let calls=0;
   const adapter={simulated:true,rotateTo:async angle=>{calls++;return {simulated:true,angle};}};
   model.setDesired(F.gestureAngle(model.desiredAngle,0,Math.PI/2));
-  assert.equal(model.desiredAngle,102.3);
+  assert.equal(model.desiredAngle,90);
   assert.equal(model.reportedAngle,12.3);
   assert.equal(calls,0,'gesto nao pode invocar o adaptador');
   model.cancel();assert.equal(model.desiredAngle,12.3);assert.equal(calls,0);
@@ -49,8 +51,13 @@ async function main() {
   model.setDesired(70);
   await assert.rejects(model.confirm({simulated:true,rotateTo:async()=>{throw Error('falha simulada');}}));
   assert.equal(model.pending,false);assert.equal(model.reportedAngle,42.7);
+  await assert.rejects(model.confirm({simulated:true,rotateTo:async()=>({simulated:true,angle:270})}));
+  assert.equal(model.reportedAngle,42.7);assert.equal(model.pending,false);
+  model.setDesired(-45.2);assert.equal(model.reportedAngle,42.7);await model.confirm(adapter);
+  assert.equal(model.reportedAngle,-45.2);model.setDesired(-1000);assert.equal(model.desiredAngle,-90);
+  model.cancel();assert.equal(model.desiredAngle,-45.2);
   await assert.rejects(model.confirm({simulated:true,rotateTo:async()=>({simulated:true,angle:NaN})}));
-  assert.equal(model.pending,false);assert.equal(model.reportedAngle,42.7);
+  assert.equal(model.pending,false);assert.equal(model.reportedAngle,-45.2);
   const source=fs.readFileSync(__dirname+'/../frontend/app.js','utf8');
   assert(!/fetch\s*\(|new\s+WebSocket|serviceWorker\.register/.test(source));
   assert(!/https?:\/\/|['"]\/api|['"]\/ws/.test(source));

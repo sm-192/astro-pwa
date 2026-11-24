@@ -33,7 +33,7 @@ function finishPlanning(commit){
 function planningGestureStart(){
  const pts=[...planningState.points.values()],c=planningState.mode==='field'?planningCenter():mosaicState.plan.anchor,screen=planetariumState.view.project(c.ra,c.dec);
  if(!screen)return;const p=pts.reduce((s,p)=>({x:s.x+p.x/pts.length,y:s.y+p.y/pts.length}),{x:0,y:0});
- planningState.gesture={origin:p,screen,center:{...c},field:planningState.field?{...planningState.field}:null,plan:mosaicState.plan,rotation:rotation.desiredAngle,angle:pts.length===2?Math.atan2(pts[1].y-pts[0].y,pts[1].x-pts[0].x):null,north:northAt(planetariumState.view,c)};
+ planningState.gesture={origin:p,screen,center:{...c},field:planningState.field?{...planningState.field}:null,plan:mosaicState.plan,rotation:rotation.desiredAngle,angle:pts.length===2?Math.atan2(pts[1].y-pts[0].y,pts[1].x-pts[0].x):null,lastAngle:pts.length===2?Math.atan2(pts[1].y-pts[0].y,pts[1].x-pts[0].x):null,north:northAt(planetariumState.view,c)};
 }
 function planningEvent(e){
  if(!planningState.mode)return;
@@ -52,9 +52,9 @@ function planningEvent(e){
  planningState.points.set(e.pointerId,point);const g=planningState.gesture,pts=[...planningState.points.values()],mid=pts.reduce((s,p)=>({x:s.x+p.x/pts.length,y:s.y+p.y/pts.length}),{x:0,y:0});
  const center=planetariumState.view.unproject(g.screen.x+mid.x-g.origin.x,g.screen.y+mid.y-g.origin.y);
  if(!center||!Number.isFinite(center.ra)||!Number.isFinite(center.dec))return;
- let delta=0;if(pts.length===2&&g.angle!==null){delta=(Math.atan2(pts[1].y-pts[0].y,pts[1].x-pts[0].x)-g.angle)*180/Math.PI;delta=((delta+540)%360)-180;}
+ let delta=0;if(pts.length===2&&g.angle!==null){const angle=Math.atan2(pts[1].y-pts[0].y,pts[1].x-pts[0].x);delta=(angle-(planningState.mode==='field'?g.lastAngle:g.angle))*180/Math.PI;delta=((delta+540)%360)-180;if(planningState.mode==='field')g.lastAngle=angle;}
  try{
-  if(planningState.mode==='field'){planningState.field={ra:center.ra,dec:center.dec};rotation.setDesired(normalizePlanAngle(g.rotation+delta));}
+  if(planningState.mode==='field'){planningState.field={ra:center.ra,dec:center.dec};rotation.setDesired(rotation.desiredAngle+delta);}
   else mosaicState.plan=regeneratePlan(g.plan,center,g.plan.angle+g.north+delta-northAt(planetariumState.view,center));
   planningStatus('AR '+AstroAtlas.formatRA(center.ra)+' · DEC '+AstroAtlas.formatDec(center.dec)+' · '+(planningState.mode==='field'?rotation.desiredAngle:mosaicState.plan.angle).toFixed(1)+'° · SIM');refreshRotation();positionImage();requestSkyDraw();
  }catch(error){planningStatus(error.message);}

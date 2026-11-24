@@ -676,3 +676,13 @@ systemctl --user status astro-pwa-backend  # FastAPI :8765
 - Remover a bateria da barra superior e integrar icone, porcentagem e SIM na faixa de metadados inferior existente, junto da origem da imagem. Sem nova barra de navegacao; indicador compacto e acionavel para abrir a demonstracao.
 - Preservar carga desconhecida sem sensor, atualizacao por MockBridge e cores graduais. Nenhuma leitura real de bateria/celular.
 - Corrigir captura de eventos do botao dentro da faixa de metadados, que originalmente nao recebia eventos. Validar posicao, hit-testing e demais gestos no navegador.
+
+
+## Rotacao de campo limitada - 24/11/2026
+- Enquadramento: ajuste continuo de -90 a +90 graus (180 graus totais), precisao de 0,1 grau e atalhos -90/0/+90.
+- Gestos respeitam os limites e permitem inverter imediatamente, sem dar a volta, inclusive ao posicionar o campo no planetario.
+- Angulos desejado e confirmado separados, com sinal. Confirmacao exclusivamente MockBridge; nenhum limite de motor configurado ou comando fisico enviado.
+- Mosaico conserva rotacao independente de 360 graus.
+- Backup: backups/rotation-180-20261124-032904.
+- Testes: verify-v2, verify-two-fingers, verify-mosaic, verify-assets e sintaxe JS. Edge/CDP touch: limite +90, reversao +85, atalho -90, confirmacao negativa e cancelar; sem erros JS. Teste fisico no Redmi pendente.
+- Interface: http://192.168.18.18/pwa/?v=rotation-180

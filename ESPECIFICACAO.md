@@ -461,3 +461,13 @@ Sem commit, publicação, instalação ou inicialização de servidor nesta etap
 - Testes puros: matrizes de pose em paisagem, ortogonalidade, giro relativo/360°, recalibração, validação do observador e avanço de UTC. Edge/CDP validou projeção=2, ausência de lookAt artificial durante arraste, pinça, seleção, rotação, mosaico e bloqueio com aviso em HTTP. Fixture HTTP somente em loopback (contexto seguro padrão) validou movimento com eventos sintéticos de orientação e desligamento, sem mudar apontamento. Teste físico do giroscópio no Redmi permanece pendente.
 - Sem recompilar ou modificar o binário do Stellarium; hardware permanece em MockBridge. Sem backend, scripts de captura, instalação, serviços, firewall ou rede alterados. Prévia estática pode continuar ativa conforme autorização permanente.
 - Backup Windows anterior verificado: TEMP/astroberry-before-native-sky-sensors-20261118-050357-987014. Salvar commit/estado e encerrar implementação nesta etapa, conforme pedido do usuário. Retomar lendo AGENTS.md e contexto, preservando todos os backups/arquivos.
+
+
+## Rotacao de campo limitada - 24/11/2026
+- Enquadramento: ajuste continuo de -90 a +90 graus (180 graus totais), precisao de 0,1 grau e atalhos -90/0/+90.
+- Gestos respeitam os limites e permitem inverter imediatamente, sem dar a volta, inclusive ao posicionar o campo no planetario.
+- Angulos desejado e confirmado separados, com sinal. Confirmacao exclusivamente MockBridge; nenhum limite de motor configurado ou comando fisico enviado.
+- Mosaico conserva rotacao independente de 360 graus.
+- Backup: backups/rotation-180-20261124-032904.
+- Testes: verify-v2, verify-two-fingers, verify-mosaic, verify-assets e sintaxe JS. Edge/CDP touch: limite +90, reversao +85, atalho -90, confirmacao negativa e cancelar; sem erros JS. Teste fisico no Redmi pendente.
+- Interface: http://192.168.18.18/pwa/?v=rotation-180
