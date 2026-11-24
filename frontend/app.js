@@ -29,8 +29,8 @@ let rotation = new F.RotationModel(bridge.rotatorAngle);
 const state = { target:null, camera: F.CAMERA, focal: 50, iso: 800, exposure: 2, quantity: 5, mode: 'Única', format:'FITS', frameType:'LIGHT', framing: false, drag: null, toastTimer: null };
 const degrees = n => n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '°';
 const rotationDegrees = n => n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: 'exceptZero' }) + '°';
-function toast(message) {
-  $('#toast').textContent = 'SIMULAÇÃO · ' + message;
+function toast(message, context = 'SIMULAÇÃO') {
+  $('#toast').textContent = context + ' · ' + message;
   $('#toast').hidden = false;
   clearTimeout(state.toastTimer);
   state.toastTimer = setTimeout(() => { $('#toast').hidden = true; }, 3600);
@@ -262,12 +262,13 @@ function options() {
 }
 $('#options-button').addEventListener('click', options); $('#settings-button').addEventListener('click', options);
 $('#iso-button').addEventListener('click', () => {
+  if(globalThis.cameraControl?.real){globalThis.cameraControl.open();return;}
   if(bridge.sequence.active)return;
   const values = [100, 200, 400, 800, 1600, 3200];
   state.iso = values[(values.indexOf(state.iso) + 1) % values.length]; $('#iso-value').textContent = state.iso;
   toast('ISO fictício ' + state.iso + '.');
 });
-$('#exposure-button').addEventListener('click', () => utility('Exposição fictícia', '<label>Tempo · segundos<input id="exposure-input" type="number" min="0.001" max="3600" step="any" value="' + state.exposure + '"></label><button id="exposure-save" class="green">Aplicar no protótipo</button><small>Sem comunicação com a câmera.</small>', () => {
+$('#exposure-button').addEventListener('click', () => globalThis.cameraControl?.real ? globalThis.cameraControl.open() : utility('Exposição fictícia', '<label>Tempo · segundos<input id="exposure-input" type="number" min="0.001" max="3600" step="any" value="' + state.exposure + '"></label><button id="exposure-save" class="green">Aplicar no protótipo</button><small>Sem comunicação com a câmera.</small>', () => {
   $('#exposure-save').addEventListener('click', () => {
     const input = $('#exposure-input');
     if (!input.reportValidity()) return;
@@ -278,7 +279,7 @@ $('#exposure-button').addEventListener('click', () => utility('Exposição fict�
     $('#utility-panel').hidden = true; toast('Exposição fictícia ajustada.');
   });
 }));
-$('#download-button').addEventListener('click', () => toast('Não existem capturas para salvar. A imagem exibida é uma demonstração local.'));
+$('#download-button').addEventListener('click', () => globalThis.cameraControl?.real ? globalThis.cameraControl.open() : toast('Não existem capturas para salvar. A imagem exibida é uma demonstração local.'));
 async function fullscreen() {
   try {
     if (document.fullscreenElement) await document.exitFullscreen();

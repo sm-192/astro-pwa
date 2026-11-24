@@ -5,6 +5,7 @@ const sequenceLabels={idle:'Pronta',running:'Em andamento',paused:'Pausada',comp
 let sequenceTimer=null,lastSequenceStatus='idle';
 const seconds=value=>value.toLocaleString('pt-BR',{maximumFractionDigits:1})+' s';
 function startSequence(){
+  if(globalThis.cameraControl?.real)return globalThis.cameraControl.shutter();
   if(typeof planningState!=='undefined'&&planningState.mode){toast('Confirme ou cancele o posicionamento primeiro.');return;}
   if(sequence.active)return;
   if(typeof targetSession!=='undefined'&&targetSession.pending){toast('Aguarde o GoTo simulado terminar.');return;}
@@ -18,14 +19,18 @@ function startSequence(){
   }catch(error){toast(error.message);}
 }
 function pauseOrResume(){
+  if(globalThis.cameraControl?.real)return globalThis.cameraControl.shutter();
   if(sequence.status==='running')sequence.pause();else if(sequence.status==='paused')sequence.resume();
   renderSequence();
 }
 function cancelSequence(){
+  if(globalThis.cameraControl?.real)return globalThis.cameraControl.command('abort');
   const result=sequence.cancel();renderSequence();
   if(result.status==='cancelled')toast('Sequência fictícia cancelada. Metadados das imagens simuladas concluídas preservados.');
 }
 function renderSequence(){
+  if(globalThis.cameraControl?.real){globalThis.cameraControl.render();return;}
+  globalThis.cameraControl?.syncFrame();
   const snap=sequence.tick();
   if(snap.status==='completed'&&lastSequenceStatus!=='completed')toast('Sequência fictícia concluída. Nenhum arquivo de imagem foi gerado.');
   lastSequenceStatus=snap.status;
@@ -78,7 +83,8 @@ function renderSequence(){
   }
 }
 function openCapturePanel(){
-  utility('Configuração da câmera','<p class="profile-notice">SIMULAÇÃO · sem conexão com KStars ou câmera.</p><p id="capture-camera-info"></p><p id="capture-session-target" class="hint"></p>'+ 
+  if(globalThis.cameraControl?.real)return globalThis.cameraControl.open();
+  utility('Configuração da câmera','<p class="profile-notice">SIMULAÇÃO · sem conexão com KStars ou câmera.</p><button type="button" id="camera-integration-button">Usar câmera real · Ekos</button><p id="capture-camera-info"></p><p id="capture-session-target" class="hint"></p>'+
     '<form id="capture-form"><div class="capture-grid"><label>Modo<select id="capture-kind"><option>Única</option><option>Sequência</option></select></label><label>Quantidade<input id="capture-quantity" type="number" min="1" max="999" step="1" required></label>'+ 
     '<label>Exposição · s<input id="capture-exposure" type="number" min="0.001" max="3600" step="any" required></label><label>ISO<select id="capture-iso"><option>100</option><option>200</option><option>400</option><option>800</option><option>1600</option><option>3200</option></select></label>'+ 
     '<label>Formato<select id="capture-format"><option>FITS</option><option>RAW</option><option>JPEG</option></select></label><label>Tipo de quadro<select id="capture-frame-type"><option value="LIGHT">Light</option><option value="DARK">Dark</option><option value="FLAT">Flat</option><option value="BIAS">Bias</option></select></label></div>'+ 
@@ -89,6 +95,7 @@ function openCapturePanel(){
     '<details class="capture-history-details"><summary>Histórico simulado · últimas 30</summary><ol id="capture-history"></ol></details>'+ 
     '<p class="hint">Sensor, óptica e perfis em Equipamentos. Recarregar encerra a simulação.</p>',()=>{
       $('#utility-panel').classList.add('capture-panel');
+      $('#camera-integration-button').addEventListener('click',()=>globalThis.cameraControl?.enter());
       $('#capture-camera-info').textContent=activeProfile.camera.model+' · perfil '+activeProfile.name;
       $('#capture-session-target').textContent=state.target?'Alvo da sessão: '+state.target.designation+' · '+state.target.name:'Alvo da sessão: não definido.';
       const configure=()=>{
@@ -106,10 +113,12 @@ function openCapturePanel(){
       $('#capture-pause').addEventListener('click',pauseOrResume);
       $('#capture-cancel').addEventListener('click',cancelSequence);
       renderSequence();
+      globalThis.cameraControl?.syncFrame();
     });
 }
 $('#shutter').addEventListener('click',()=>sequence.active?pauseOrResume():startSequence());
 $('#capture-mode').addEventListener('click',()=>{
+  if(globalThis.cameraControl?.real){globalThis.cameraControl.open();return;}
   if(sequence.active)return;
   state.mode=state.mode==='Sequência'?'Única':'Sequência';$('#capture-mode').textContent=state.mode==='Única'?'Preview':'Sequência';
 });

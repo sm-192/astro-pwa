@@ -8,16 +8,18 @@ import readonly_api as api
 server=api.ThreadingHTTPServer(('127.0.0.1',0),api.Handler)
 thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
 base='http://127.0.0.1:'+str(server.server_port)
-def request(path,method='GET',headers=None):
+def request(path,method='GET',headers=None,body=None):
     try:
-        with urllib.request.urlopen(urllib.request.Request(base+path,method=method,headers=headers or {}),timeout=3) as response:return response.status,json.loads(response.read())
+        with urllib.request.urlopen(urllib.request.Request(base+path,method=method,headers=headers or {},data=body),timeout=3) as response:return response.status,json.loads(response.read())
     except urllib.error.HTTPError as error:return error.code,json.loads(error.read())
 try:
     with patch.object(api,'lookup',return_value=None) as lookup:
-        assert request('/pwa/bridge/health')[1]['commandsEnabled'] is False
+        assert request('/pwa/bridge/health')[1]['commandsEnabled']==['camera']
+        assert request('/pwa/bridge/health')[1]['mountCommandsEnabled'] is False
         assert request('/pwa/bridge/catalog?q=M42')[0]==200;lookup.assert_called_once_with('M42')
-        for method in ['POST','PUT','DELETE','PATCH','OPTIONS']:
+        for method in ['PUT','DELETE','PATCH','OPTIONS']:
             assert request('/pwa/bridge/catalog?q=M42',method)[0]==405
+        assert request('/pwa/bridge/catalog','POST')[0]==405
         assert request('/pwa/bridge/catalog?q=M42&q=M31')[0]==400
         assert request('/pwa/bridge/catalog?method=start')[0]==400
         assert request('/pwa/bridge/command')[0]==404
@@ -28,5 +30,18 @@ try:
         finally:api.SLOTS.release();api.SLOTS.release()
         lookup.side_effect=ConnectionError('private diagnostic must not leak')
         status,data=request('/pwa/bridge/catalog?q=M42');assert status==503 and 'private' not in str(data)
-    print('PASS: read-only methods, isolated paths, query/origin validation, bounded concurrency and sanitized failures')
+    headers={'Origin':base,'Content-Type':'application/json','X-Astroberry-CSRF':api.CAMERA.csrf}
+    body=json.dumps(dict(requestId='request-fixture-000001',camera='Fake Camera')).encode()
+    with patch.object(api.CAMERA,'command',return_value={'ok':True}) as command:
+        assert request('/pwa/bridge/camera/arm','POST',headers,body)[0]==200
+        command.assert_called_once()
+        command.reset_mock()
+        for extra in [{'Origin':'https://foreign.invalid'},{'X-Astroberry-CSRF':'wrong'},
+                      {'Sec-Fetch-Site':'cross-site'},{'Content-Type':'text/plain'}]:
+            assert request('/pwa/bridge/camera/start','POST',dict(headers,**extra),body)[0] in [403,415]
+        assert request('/pwa/bridge/camera/start','POST',headers,b'{broken')[0]==400
+        assert request('/pwa/bridge/camera/goto','POST',headers,body)[0]==404
+        assert request('/pwa/bridge/camera/start','POST',headers,b'x'*8193)[0]==413
+        command.assert_not_called()
+    print('PASS: catalog remains read-only; camera allowlist, origin/CSRF/JSON validation, bounded concurrency, sanitized errors')
 finally:server.shutdown();server.server_close();thread.join()

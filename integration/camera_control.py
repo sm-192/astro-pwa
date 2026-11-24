@@ -1,0 +1,454 @@
+"""Camera-only Ekos command adapter. No mount/focus/rotator or generic RPC.
+
+Definitions are read from the local INDI server; images are saved by Ekos,
+not by the HTTP handler. Merely opening/refreshing this adapter is read-only.
+"""
+from pathlib import Path
+from datetime import datetime
+import hashlib
+import json
+import math
+import re
+import secrets
+import shutil
+import socket
+import subprocess
+import threading
+import time
+import unicodedata
+import xml.etree.ElementTree as ET
+
+SERVICE = 'org.kde.kstars'
+CAPTURE = 'org.kde.kstars.Ekos.Capture'
+GET = 'org.freedesktop.DBus.Properties.Get'
+FRAME_TYPES = {'LIGHT': 'Light', 'DARK': 'Dark', 'FLAT': 'Flat', 'BIAS': 'Bias'}
+FRAME_ENUM = {'LIGHT': 0, 'BIAS': 1, 'DARK': 2, 'FLAT': 3}
+VECTORS = {'CONNECTION', 'CCD_EXPOSURE', 'CCD_INFO', 'CCD_FRAME_TYPE',
+           'CCD_ISO', 'CCD_CAPTURE_FORMAT', 'CCD_TRANSFER_FORMAT'}
+
+
+class CameraError(Exception):
+    def __init__(self, code, status=409):
+        super().__init__(code)
+        self.code, self.status = code, status
+
+
+def slug(value, fallback='sem-alvo'):
+    if not isinstance(value, str) or len(value) > 120 or any(ord(c) < 32 for c in value):
+        raise CameraError('invalid-target', 400)
+    value = unicodedata.normalize('NFKD', value).encode('ascii', 'ignore').decode().lower()
+    designation = re.fullmatch(r'(m|ngc|ic)[\s_-]*(\d+)', value.strip())
+    if designation:
+        return (designation[1] + str(int(designation[2])))[:64]
+    return re.sub(r'[^a-z0-9]+', '-', value).strip('-')[:64] or fallback
+
+
+def finite(value, lo, hi):
+    if isinstance(value, bool):
+        raise ValueError()
+    n = float(value)
+    if not math.isfinite(n) or not lo <= n <= hi:
+        raise ValueError()
+    return n
+
+
+class Bus:
+    def __init__(self):
+        self.executable = shutil.which('qdbus6')
+        self.owner = None
+        self.deadline = None
+
+    def _run(self, args):
+        if not self.executable:
+            raise CameraError('dbus-unavailable', 503)
+        remaining = 3 if self.deadline is None else min(3, self.deadline - time.monotonic())
+        if remaining <= .05:
+            raise CameraError('ekos-response-uncertain', 503)
+        try:
+            r = subprocess.run([self.executable, '--session', *args], capture_output=True,
+                               text=True, timeout=remaining, check=False)
+            if r.returncode or len(r.stdout) > 262144:
+                raise CameraError('ekos-unavailable', 503)
+            return r.stdout.strip()
+        except (OSError, subprocess.TimeoutExpired, UnicodeError):
+            raise CameraError('ekos-response-uncertain', 503) from None
+
+    def bind(self):
+        # Never address the activatable name with a hardware call.
+        self.deadline = time.monotonic() + 8
+        if self._run(['org.freedesktop.DBus', '/', 'org.freedesktop.DBus.NameHasOwner', SERVICE]) != 'true':
+            raise CameraError('kstars-unavailable', 503)
+        owner = self._run(['org.freedesktop.DBus', '/', 'org.freedesktop.DBus.GetNameOwner', SERVICE])
+        if not re.fullmatch(r':\d+\.\d+', owner):
+            raise CameraError('kstars-unavailable', 503)
+        self.owner = owner
+
+    def prop(self, module, interface, name):
+        return self._run([self.owner, module, GET, interface, name])
+
+    def indi(self, method, *args):
+        if method not in ['getDevices', 'getProperties', 'getSwitch']:
+            raise CameraError('method-denied', 400)
+        return self._run([self.owner, '/KStars/INDI', 'org.kde.kstars.INDI.' + method, *map(str, args)])
+
+    def capture(self, method, *args):
+        if method not in ['camera', 'getJobCount', 'getActiveJobID', 'getJobImageCount',
+                          'getJobImageProgress', 'getJobExposureDuration', 'getJobExposureProgress',
+                          'getJobFrameType', 'getJobPlaceholderFormat', 'getSequenceQueueStatus',
+                          'loadSequenceQueue', 'start', 'pause', 'abort', 'toggleSequence']:
+            raise CameraError('method-denied', 400)
+        return self._run([self.owner, '/KStars/Ekos/Capture', CAPTURE + '.' + method, *map(str, args)])
+
+    def contract(self):
+        raw = self._run([self.owner, '/KStars/Ekos/Capture', 'org.freedesktop.DBus.Introspectable.Introspect'])
+        root = ET.fromstring(raw)
+        required = {'camera': '', 'loadSequenceQueue': 'ssbs', 'start': 's', 'abort': 's',
+                    'pause': '', 'toggleSequence': '', 'getJobCount': '', 'getJobImageCount': 'i',
+                    'getJobImageProgress': 'i', 'getJobExposureDuration': 'i',
+                    'getJobExposureProgress': 'i', 'getJobFrameType': 'i',
+                    'getJobPlaceholderFormat': '', 'getSequenceQueueStatus': ''}
+        # Qt exports overloads for default arguments; accept only the full signature.
+        for name, signature in required.items():
+            if not any(m.get('name') == name and ''.join(a.get('type', '') for a in m.findall('arg')
+                       if a.get('direction', 'in') == 'in') == signature
+                       for i in root.findall('interface') if i.get('name') == CAPTURE for m in i.findall('method')):
+                raise CameraError('capture-contract-unsupported', 503)
+
+
+def read_definitions(device):
+    """Read-only XML, local server only. Never subscribes to images/BLOBs."""
+    parser = ET.XMLPullParser(['end'])
+    parser.feed('<stream>')
+    request = ET.tostring(ET.Element('getProperties', version='1.7', device=device))
+    vectors, total, tail = {}, 0, b''
+    deadline = time.monotonic() + 2
+    try:
+        with socket.create_connection(('127.0.0.1', 7624), timeout=1) as conn:
+            conn.settimeout(.25)
+            conn.sendall(request)
+            while time.monotonic() < deadline:
+                try:
+                    chunk = conn.recv(32768)
+                except socket.timeout:
+                    if 'CCD_EXPOSURE' in vectors:
+                        break
+                    continue
+                if not chunk:
+                    break
+                total += len(chunk)
+                probe = tail + chunk
+                if total > 2 * 1024 * 1024 or b'<!DOCTYPE' in probe.upper() or b'<!ENTITY' in probe.upper():
+                    raise CameraError('indi-definitions-invalid', 502)
+                tail = probe[-16:]
+                parser.feed(chunk)
+                for _, el in parser.read_events():
+                    if el.tag in ['defNumberVector', 'defSwitchVector']:
+                        if el.get('device') == device and el.get('name') in VECTORS:
+                            vectors[el.get('name')] = dict(permission=el.get('perm'),
+                                elements=[dict(name=c.get('name'), label=c.get('label', c.get('name', '')),
+                                               value=(c.text or '').strip(), min=c.get('min'), max=c.get('max'),
+                                               step=c.get('step')) for c in el])
+                        el.clear()
+    except (OSError, ET.ParseError):
+        raise CameraError('local-indi-unavailable', 503) from None
+    return capabilities(vectors)
+
+
+def capabilities(vectors):
+    try:
+        v = vectors['CCD_EXPOSURE']
+        if v['permission'] not in ['rw', 'wo']:
+            raise ValueError()
+        exp = next(e for e in v['elements'] if e['name'] == 'CCD_EXPOSURE_VALUE')
+        lo, hi = finite(exp['min'], 0, 86400), finite(exp['max'], 0, 86400)
+        if hi <= 0 or hi < lo:
+            raise ValueError()
+        def options(name):
+            return [dict(id=e['name'], label=e['label'][:96], selected=e['value'] == 'On')
+                    for e in vectors.get(name, {}).get('elements', [])[:128]
+                    if isinstance(e['name'], str) and re.fullmatch(r'[\w.-]{1,96}', e['name'])]
+        frames = options('CCD_FRAME_TYPE')
+        return dict(exposure=dict(min=max(lo, .000001), max=min(hi, 3600)),
+                    frameTypes=[k for k in FRAME_TYPES if any(e['id'] == 'FRAME_' + k for e in frames)],
+                    iso=options('CCD_ISO'), formats=options('CCD_CAPTURE_FORMAT'),
+                    encodings=[dict(id=('FITS' if e['id'] == 'FORMAT_FITS' else 'Native'), label=e['label'])
+                               for e in options('CCD_TRANSFER_FORMAT') if e['id'] in ['FORMAT_FITS', 'FORMAT_NATIVE']])
+    except (KeyError, ValueError, TypeError, StopIteration):
+        raise CameraError('camera-capabilities-unavailable', 503) from None
+
+
+def configuration(data, caps):
+    allowed = {'camera', 'exposure', 'quantity', 'frameType', 'target', 'isoIndex', 'formatId', 'encoding', 'separateFolders'}
+    if not isinstance(data, dict) or set(data) != allowed:
+        raise CameraError('invalid-settings', 400)
+    try:
+        exposure = finite(data['exposure'], caps['exposure']['min'], caps['exposure']['max'])
+        qty = data['quantity']
+        if type(qty) is not int or not 1 <= qty <= 999 or data['frameType'] not in caps['frameTypes']:
+            raise ValueError()
+        if data['encoding'] not in [e['id'] for e in caps['encodings']] or type(data['separateFolders']) is not bool:
+            raise ValueError()
+        iso = data['isoIndex']
+        if iso is not None and (type(iso) is not int or not 0 <= iso < len(caps['iso'])):
+            raise ValueError()
+        formats = caps['formats']
+        fmt = next((e for e in formats if e['id'] == data['formatId']), None)
+        if data['formatId'] is not None and fmt is None:
+            raise ValueError()
+        if formats and fmt is None:
+            fmt = next((e for e in formats if e['selected']), None)
+            if fmt is None:
+                raise ValueError()
+        return dict(data, exposure=exposure, target=slug(data['target']),
+                    formatLabel=fmt['label'] if fmt else '')
+    except (ValueError, TypeError, KeyError):
+        raise CameraError('invalid-settings', 400) from None
+
+
+def sequence_xml(settings, directory, date):
+    """Minimal native ESQ. Intentionally no scripts/filter/rotation/cooling/ADU."""
+    root = ET.Element('SequenceQueue', version='2.6')
+    for tag in ['GuideDeviation', 'GuideStartDeviation', 'RefocusOnTemperatureDelta', 'RefocusEveryN', 'RefocusOnMeridianFlip']:
+        ET.SubElement(root, tag, enabled='false').text = '0'
+    ET.SubElement(root, 'HFRCheck', enabled='false')
+    job = ET.SubElement(root, 'Job')
+    prefix = f"{settings['frameType'].lower()}-{settings['target']}-{date}"
+    fields = {'Exposure': str(settings['exposure']), 'Encoding': settings['encoding'],
+              'Type': FRAME_TYPES[settings['frameType']], 'Count': str(settings['quantity']),
+              'Delay': '0', 'TargetName': settings['target'], 'GuideDitherPerJob': '-1',
+              'FITSDirectory': str(directory), 'PlaceholderFormat': '/' + prefix + '-%s4',
+              'PlaceholderSuffix': '1', 'UploadMode': '0'}
+    if settings['formatLabel']:
+        fields['Format'] = settings['formatLabel']
+    if settings['isoIndex'] is not None:
+        fields['ISOIndex'] = str(settings['isoIndex'])
+    for key, value in fields.items():
+        ET.SubElement(job, key).text = value
+    calibration = ET.SubElement(job, 'Calibration')
+    ET.SubElement(ET.SubElement(calibration, 'PreAction'), 'Type').text = '0'
+    ET.SubElement(ET.SubElement(calibration, 'FlatDuration', dark='false'), 'Type').text = 'Manual'
+    return ET.tostring(root, encoding='utf-8', xml_declaration=True), prefix
+
+
+class CameraController:
+    def __init__(self, root=None, bus=None, definitions=read_definitions, clock=None):
+        self.root = Path(root or Path.home() / 'Astroberry-Capturas')
+        self.bus = bus or Bus()
+        self.definitions = definitions
+        self.clock = clock or (lambda: datetime.now().astimezone())
+        self.lock = threading.Lock()
+        self.csrf = secrets.token_urlsafe(32)
+        self.arm = None
+        self.run = None
+        self.results = {}
+        self.pending = None
+
+    def queue_state(self):
+        # Queue summary alone never reports Paused in KStars 3.8.
+        status = self.bus.prop('/KStars/Ekos/Capture', CAPTURE, 'status')
+        state = self.bus.capture('getSequenceQueueStatus')
+        if status == '4':
+            return 'Paused'
+        if status == '3':
+            return 'PausePending'
+        if state not in ['Invalid', 'Idle', 'Complete', 'Aborted', 'Error', 'Running', 'Waiting', 'Suspended']:
+            raise CameraError('capture-data-invalid', 502)
+        return state
+
+    def ready(self, selected=None):
+        self.bus.bind()
+        if self.bus.prop('/KStars/Ekos', 'org.kde.kstars.Ekos', 'ekosStatus') != '2' or self.bus.prop('/KStars/Ekos', 'org.kde.kstars.Ekos', 'indiStatus') != '2':
+            raise CameraError('ekos-not-ready')
+        self.bus.contract()
+        names = self.bus.indi('getDevices').splitlines()
+        if len(names) > 64 or any(len(n) > 96 or any(ord(c) < 32 for c in n) for n in names):
+            raise CameraError('inventory-unavailable', 503)
+        cameras = []
+        for name in names:
+            props = self.bus.indi('getProperties', name).splitlines()
+            connected = self.bus.indi('getSwitch', name, 'CONNECTION', 'CONNECT') == 'On'
+            camera = name + '.CCD_EXPOSURE.CCD_EXPOSURE_VALUE' in props
+            if connected and not camera:
+                raise CameraError('camera-only-required')
+            if connected and camera:
+                cameras.append(name)
+        current = self.bus.capture('camera')
+        if current not in cameras or selected is not None and current != selected:
+            raise CameraError('select-ekos-camera')
+        # Capture can otherwise start other subsystems via an existing train.
+        try:
+            if self.bus.prop('/KStars/Ekos/Scheduler', 'org.kde.kstars.Ekos.Scheduler', 'status') != '0':
+                raise CameraError('scheduler-active')
+        except CameraError:
+            raise CameraError('scheduler-not-idle') from None
+        return cameras, current
+
+    def owned(self):
+        r = self.run
+        if not r or self.bus.owner != r['owner'] or self.bus.capture('camera') != r['camera']:
+            raise CameraError('capture-ownership-lost')
+        if self.bus.capture('getJobCount') != '1':
+            raise CameraError('capture-ownership-lost')
+        s = r['settings']
+        if (self.bus.capture('getJobImageCount', 0) != str(s['quantity']) or
+            self.bus.capture('getJobFrameType', 0) != str(FRAME_ENUM[s['frameType']]) or
+            abs(float(self.bus.capture('getJobExposureDuration', 0)) - s['exposure']) > 1e-7 or
+            self.bus.capture('getJobPlaceholderFormat') != r['placeholder']):
+            raise CameraError('capture-ownership-lost')
+
+    def snapshot(self):
+        with self.lock:
+            data = dict(schemaVersion=1, source='ekos-camera', simulated=False, csrf=self.csrf,
+                        ready=False, armed=False, cameras=[], camera=None, capabilities=None,
+                        run=None, error=None, observedAt=int(time.time() * 1000))
+            try:
+                cameras, current = self.ready()
+                data.update(ready=True, cameras=cameras, camera=current)
+                data['capabilities'] = self.definitions(current)
+                if self.arm and (self.arm['owner'] != self.bus.owner or self.arm['camera'] != current):
+                    self.arm = None
+                data['armed'] = self.arm is not None
+                if self.run:
+                    self.owned()
+                    state = self.queue_state()
+                    if self.pending:
+                        action, since = self.pending
+                        acknowledged = (state in ['Running', 'Complete', 'Error', 'Aborted'] if action in ['start', 'resume']
+                                        else state in ['PausePending', 'Paused', 'Complete', 'Error', 'Aborted'] if action == 'pause'
+                                        else state in ['Aborted', 'Idle', 'Complete', 'Error'])
+                        if acknowledged:
+                            self.pending = None
+                        elif time.monotonic() - since > 25:
+                            raise CameraError('command-response-uncertain')
+                    completed = int(self.bus.capture('getJobImageProgress', 0))
+                    total = self.run['settings']['quantity']
+                    if not 0 <= completed <= total:
+                        raise CameraError('capture-data-invalid', 502)
+                    try:
+                        remaining = finite(self.bus.capture('getJobExposureProgress', 0), 0, self.run['settings']['exposure'])
+                    except ValueError:
+                        remaining = None
+                    data['run'] = dict(id=self.run['id'], state=state, completed=completed, total=total,
+                        exposure=self.run['settings']['exposure'], remaining=remaining,
+                        frameType=self.run['settings']['frameType'], prefix=self.run['prefix'],
+                        directory=self.run['relative'], date=self.run['date'])
+                    data['pendingCommand'] = self.pending[0] if self.pending else None
+            except CameraError as e:
+                data['error'] = e.code
+                data['ready'] = False
+                data['armed'] = False
+            except (ValueError, TypeError, ET.ParseError):
+                data['error'] = 'capture-data-invalid'
+                data['ready'] = False
+                data['armed'] = False
+            return data
+
+    def command(self, action, body):
+        if action not in ['arm', 'release', 'start', 'pause', 'resume', 'abort']:
+            raise CameraError('action-denied', 404)
+        if not isinstance(body, dict) or not re.fullmatch(r'[a-zA-Z0-9-]{16,80}', str(body.get('requestId', ''))):
+            raise CameraError('invalid-request', 400)
+        key = body['requestId']
+        fingerprint = hashlib.sha256(json.dumps([action, body], sort_keys=True).encode()).hexdigest()
+        with self.lock:
+            if key in self.results:
+                old, result = self.results[key]
+                if old != fingerprint:
+                    raise CameraError('request-id-reused', 409)
+                if 'error' in result:
+                    raise CameraError(result['error'], result['status'])
+                return result
+            # Reserve before any physical call: never retry an ambiguous exposure.
+            self.results[key] = fingerprint, dict(error='command-response-uncertain', status=409)
+            if len(self.results) > 128:
+                del self.results[next(iter(self.results))]
+            try:
+                result = self._command(action, body)
+            except CameraError as e:
+                self.results[key] = fingerprint, dict(error=e.code, status=e.status)
+                raise
+            self.results[key] = fingerprint, result
+            return result
+
+    def _command(self, action, body):
+        if self.pending and action != 'abort':
+            raise CameraError('command-pending')
+        if action == 'release':
+            if self.run and self.queue_state() not in ['Idle', 'Complete', 'Aborted', 'Error']:
+                raise CameraError('capture-active')
+            self.arm = None
+            return dict(ok=True)
+        camera = body.get('camera')
+        if not isinstance(camera, str):
+            raise CameraError('invalid-camera', 400)
+        _, current = self.ready(camera)
+        if action == 'arm':
+            if self.queue_state() not in ['Invalid', 'Idle', 'Complete', 'Aborted', 'Error']:
+                raise CameraError('capture-active')
+            if self.bus.capture('getJobCount') != '0':
+                if not self.run:
+                    raise CameraError('existing-ekos-queue')
+                self.owned()
+            self.definitions(current)
+            self.arm = dict(owner=self.bus.owner, camera=current)
+            return dict(ok=True)
+        if not self.arm or self.arm != dict(owner=self.bus.owner, camera=current):
+            raise CameraError('camera-not-armed')
+        if action != 'start':
+            self.owned()
+            status = self.queue_state()
+            if action == 'pause' and status == 'Running':
+                self.pending = action, time.monotonic()
+                self.bus.capture('pause')
+            elif action == 'resume' and status == 'Paused':
+                self.pending = action, time.monotonic()
+                # start() starts a pending job; it does NOT resume its paused continuation.
+                self.bus.capture('toggleSequence')
+            elif action == 'abort' and (self.pending or status in ['Running', 'Paused', 'PausePending', 'Waiting', 'Suspended']):
+                train = self.run.get('train')
+                if not train:
+                    # abort("") would abort ALL camera trains in KStars.
+                    raise CameraError('capture-train-unavailable')
+                self.pending = action, time.monotonic()
+                self.bus.capture('abort', train)
+            else:
+                raise CameraError('capture-state-changed')
+            return dict(ok=True, accepted=True)
+        if self.queue_state() not in ['Invalid', 'Idle', 'Complete', 'Aborted', 'Error']:
+            raise CameraError('capture-active')
+        if self.run:
+            self.owned()
+        elif self.bus.capture('getJobCount') != '0':
+            raise CameraError('existing-ekos-queue')
+        caps = self.definitions(current)
+        settings = configuration(body.get('settings'), caps)
+        if settings['camera'] != current:
+            raise CameraError('invalid-camera', 400)
+        now = self.clock()
+        date = now.strftime('%d%m%Y')
+        run_id = now.strftime('%Y%m%d-%H%M%S') + '-' + secrets.token_hex(3)
+        # Each run gets an exclusive directory; never overwrite old files.
+        directory = self.root / date / settings['target']
+        if settings['separateFolders']:
+            directory /= settings['frameType'].lower()
+        directory /= run_id
+        directory.mkdir(parents=True, exist_ok=False)
+        xml, prefix = sequence_xml(settings, directory, date)
+        queue = directory / 'sequence.esq'
+        queue.write_bytes(xml)
+        (directory / 'session.json').write_text(json.dumps(dict(settings=settings, date=date,
+            dateSource='Pi local timezone at sequence start', id=run_id), ensure_ascii=True, indent=2))
+        if self.bus.capture('loadSequenceQueue', str(queue), '', 'true', settings['target']) != 'true':
+            raise CameraError('queue-load-failed', 502)
+        self.run = dict(owner=self.bus.owner, camera=current, id=run_id, settings=settings,
+                        placeholder='/' + prefix + '-%s4', prefix=prefix, date=date,
+                        relative=str(directory.relative_to(self.root)))
+        self.owned()
+        # Check again after loading: settings can change outside the PWA.
+        self.ready(current)
+        self.pending = 'start', time.monotonic()
+        train = self.bus.capture('start', '')
+        if not train or len(train) > 96 or any(ord(c) < 32 for c in train):
+            raise CameraError('capture-train-unavailable')
+        self.run['train'] = train
+        return dict(ok=True, accepted=True, id=run_id)
