@@ -11,7 +11,6 @@ function startSequence(){
   if(typeof targetSession!=='undefined'&&targetSession.pending){toast('Aguarde o GoTo simulado terminar.');return;}
   if(rotation.pending){toast('Aguarde a rotação simulada terminar.');return;}
   try{
-    if(typeof leavePlanetarium==='function')leavePlanetarium();
     sequence.start({exposure:state.exposure,quantity:state.mode==='Única'?1:state.quantity,iso:state.iso,format:state.format,frameType:state.frameType,target:state.target,profile:activeProfile.name,camera:activeProfile.camera.model});
     $('#utility-panel').hidden=true;hideMount();closeFraming();
     state.framing=true;$('#stage').classList.add('framing-active');$('#fov-frame').hidden=false;positionImage();
@@ -85,14 +84,14 @@ function renderSequence(){
 function openCapturePanel(){
   if(globalThis.cameraControl?.real)return globalThis.cameraControl.open();
   utility('Configuração da câmera','<p class="profile-notice">SIMULAÇÃO · sem conexão com KStars ou câmera.</p><button type="button" id="camera-integration-button">Usar câmera real · Ekos</button><p id="capture-camera-info"></p><p id="capture-session-target" class="hint"></p>'+
-    '<form id="capture-form"><div class="capture-grid"><label>Modo<select id="capture-kind"><option>Única</option><option>Sequência</option></select></label><label>Quantidade<input id="capture-quantity" type="number" min="1" max="999" step="1" required></label>'+ 
-    '<label>Exposição · s<input id="capture-exposure" type="number" min="0.001" max="3600" step="any" required></label><label>ISO<select id="capture-iso"><option>100</option><option>200</option><option>400</option><option>800</option><option>1600</option><option>3200</option></select></label>'+ 
-    '<label>Formato<select id="capture-format"><option>FITS</option><option>RAW</option><option>JPEG</option></select></label><label>Tipo de quadro<select id="capture-frame-type"><option value="LIGHT">Light</option><option value="DARK">Dark</option><option value="FLAT">Flat</option><option value="BIAS">Bias</option></select></label></div>'+ 
-    '<button id="capture-start" class="green" type="submit">Aplicar e iniciar simulação</button></form>'+ 
-    '<div class="capture-actions" id="capture-actions"><button id="capture-pause" type="button">Pausar</button><button id="capture-cancel" type="button">Cancelar</button></div>'+ 
-    '<h3 id="capture-state"></h3><progress id="capture-progress" max="100" value="0" aria-label="Progresso da sequência simulada"></progress>'+ 
-    '<p id="capture-total"></p><p id="capture-frame" class="hint"></p>'+ 
-    '<details class="capture-history-details"><summary>Histórico simulado · últimas 30</summary><ol id="capture-history"></ol></details>'+ 
+    '<form id="capture-form"><div class="capture-grid"><label>Modo<select id="capture-kind"><option>Única</option><option>Sequência</option></select></label><label>Quantidade<input id="capture-quantity" type="number" min="1" max="999" step="1" required></label>'+
+    '<label>Exposição · s<input id="capture-exposure" type="number" min="0.001" max="3600" step="any" required></label><label>ISO<select id="capture-iso"><option>100</option><option>200</option><option>400</option><option>800</option><option>1600</option><option>3200</option></select></label>'+
+    '<label>Formato<select id="capture-format"><option>FITS</option><option>RAW</option><option>JPEG</option></select></label><label>Tipo de quadro<select id="capture-frame-type"><option value="LIGHT">Light</option><option value="DARK">Dark</option><option value="FLAT">Flat</option><option value="BIAS">Bias</option></select></label></div>'+
+    '<button id="capture-start" class="green" type="submit">Aplicar e iniciar simulação</button></form>'+
+    '<div class="capture-actions" id="capture-actions"><button id="capture-pause" type="button">Pausar</button><button id="capture-cancel" type="button">Cancelar</button></div>'+
+    '<h3 id="capture-state"></h3><progress id="capture-progress" max="100" value="0" aria-label="Progresso da sequência simulada"></progress>'+
+    '<p id="capture-total"></p><p id="capture-frame" class="hint"></p>'+
+    '<details class="capture-history-details"><summary>Histórico simulado · últimas 30</summary><ol id="capture-history"></ol></details>'+
     '<p class="hint">Sensor, óptica e perfis em Equipamentos. Recarregar encerra a simulação.</p>',()=>{
       $('#utility-panel').classList.add('capture-panel');
       $('#camera-integration-button').addEventListener('click',()=>globalThis.cameraControl?.enter());

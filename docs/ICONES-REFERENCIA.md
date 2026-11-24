@@ -17,7 +17,6 @@ Traço 1.75, viewBox 24×24, cor via `currentColor`. Clique em um ícone para co
 
 - `i-histograma`: eixos X/Y com linha serrilhada (estilo do print).
 - `i-histograma-barras`: versão alternativa em barras.
-
 ## Alterando a cor
 
 Todos os ícones usam `currentColor`, então seguem a propriedade `color` do CSS:
@@ -43,11 +42,7 @@ Para mudar a espessura do traço, ajuste `stroke-width` no `.icon` (`1.5` mais f
 O símbolo `i-obturador` do sprite é a versão estática. Para animar o progresso da captura, use o SVG **inline** abaixo: dentro do sprite, o CSS externo não alcança as partes internas do ícone.
 
 ```html
-<svg class="obturador" viewBox="0 0 24 24" fill="none" stroke-width="1.75" stroke-linecap="round">
-  <circle class="trilho" cx="12" cy="12" r="9"/>
-  <circle class="progresso" cx="12" cy="12" r="9" pathLength="100"/>
-  <circle class="miolo" cx="12" cy="12" r="5.5"/>
-</svg>
+<svg class="obturador" viewBox="0 0 60 60" aria-hidden="true"><circle class="trilho" cx="30" cy="30" r="27" pathLength="100"/><circle class="progresso" cx="30" cy="30" r="27" pathLength="100"/><circle class="miolo" cx="30" cy="30" r="22"/></svg>
 ```
 
 ```css
@@ -115,10 +110,11 @@ progresso.style.strokeDashoffset = 100 - pct;   // pct de 0 a 100
 <symbol id="i-enquadrar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/></symbol>
 <symbol id="i-mosaico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></symbol>
 <symbol id="i-desktop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+<symbol id="i-ftp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 16v-5M7 13l2-2 2 2M15 11v5M13 14l2 2 2-2"/></symbol>
 <symbol id="i-ajustes" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M10.08 4.85L10.30 2.35L13.70 2.35L13.92 4.85A7.4 7.4 0 0 1 17.23 6.77L19.51 5.70L21.21 8.65L19.15 10.08A7.4 7.4 0 0 1 19.15 13.92L21.21 15.35L19.51 18.30L17.23 17.23A7.4 7.4 0 0 1 13.92 19.15L13.70 21.65L10.30 21.65L10.08 19.15A7.4 7.4 0 0 1 6.77 17.23L4.49 18.30L2.79 15.35L4.85 13.92A7.4 7.4 0 0 1 4.85 10.08L2.79 8.65L4.49 5.70L6.77 6.77A7.4 7.4 0 0 1 10.08 4.85z"/></symbol>
 <symbol id="i-tela-cheia" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
 <symbol id="i-recolher" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6l-6 6 6 6M19 6l-6 6 6 6"/></symbol>
-<symbol id="i-obturador" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.5" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-obturador" viewBox="0 0 60 60" fill="none" stroke="currentColor" stroke-width="2"><circle cx="30" cy="30" r="27"/><circle cx="30" cy="30" r="22" fill="currentColor" stroke="none"/></symbol>
 <symbol id="i-parametros" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
 <symbol id="i-exposicao" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5M9.5 3h5"/></symbol>
 <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M4 19h16"/></symbol>

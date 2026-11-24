@@ -23,16 +23,22 @@ try{
 
 
  // Intercept EVERY camera request before entering real mode. No physical POST can escape.
- let fixture={schemaVersion:1,source:'ekos-camera',simulated:false,csrf:'fixture-token',ready:true,armed:false,cameras:['Dedicated CCD'],camera:'Dedicated CCD',error:null,run:null,pendingCommand:null,capabilities:{exposure:{min:.0001,max:3600},frameTypes:['LIGHT','DARK','FLAT','BIAS'],iso:[],formats:[],encodings:[{id:'FITS',label:'FITS'},{id:'Native',label:'Native'}]}};
+ let fixture={schemaVersion:1,source:'ekos-camera',simulated:false,csrf:'fixture-token',ready:true,armed:false,cameras:['Dedicated CCD'],camera:'Dedicated CCD',error:null,run:null,pendingCommand:null,live:{supported:true,active:false,owned:false,sequence:0,error:null},capabilities:{liveView:true,exposure:{min:.0001,max:3600},frameTypes:['LIGHT','DARK','FLAT','BIAS'],iso:[],formats:[],encodings:[{id:'FITS',label:'FITS'},{id:'Native',label:'Native'}]}};
+ const fixtureJPEG="/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAgADADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCnRRRXzJ8EFFFFABRRRQAUUUUAFFFFABRRRQB//9k=";let liveSequence=0;
+ const waitCamera=async()=>{for(let i=0;i<150;i++){if(await value('!cameraControl.busy&&!cameraControl.loading'))return;await wait(100);}throw Error('Camera fixture did not settle');};
  const writes=[];
  await send('Fetch.enable',{patterns:[{urlPattern:'*/pwa/bridge/camera*',requestStage:'Request'}]});
  const original=ws.onmessage;
  ws.onmessage=async e=>{
   const m=JSON.parse(e.data);if(m.method!=='Fetch.requestPaused')return original(e);
   const {requestId,request}=m.params;let result=fixture;
+  if(new URL(request.url).pathname.endsWith('/live/frame')){
+   await send('Fetch.fulfillRequest',{requestId,responseCode:fixture.live.active?200:204,responseHeaders:[{name:'Content-Type',value:'image/jpeg'},{name:'X-Frame-Sequence',value:String(++liveSequence)},{name:'X-Frame-Time',value:String(Date.now())}],body:fixture.live.active?fixtureJPEG:''});return;
+  }
   if(request.method==='POST'){
    const action=new URL(request.url).pathname.split('/').pop(),body=JSON.parse(request.postData);writes.push({action,body});
    assert.equal(request.headers['X-Astroberry-CSRF']||request.headers['x-astroberry-csrf'],'fixture-token');
+   if(action==='live-start'){fixture.live.active=true;fixture.live.owned=true;}if(action==='live-stop'){fixture.live.active=false;fixture.live.owned=false;}
    if(action==='arm')fixture.armed=true;if(action==='release')fixture.armed=false;
    if(action==='start')fixture.run={id:'fixture-run',state:'Running',completed:0,total:body.settings.quantity,exposure:body.settings.exposure,remaining:body.settings.exposure,frameType:body.settings.frameType,prefix:'dark-m42-24112026',directory:'24112026/m42/dark/fixture-run',date:'24112026'};
    if(action==='pause')fixture.run.state='Paused';if(action==='resume')fixture.run.state='Running';if(action==='abort')fixture.run.state='Aborted';result={ok:true};
@@ -46,25 +52,35 @@ try{
  assert.equal(await value("document.querySelector('#real-camera-iso-label').hidden"),true);
  assert.equal(await value("document.querySelector('#iso-button').hidden"),true);
  assert.equal(await value("document.querySelector('#shutter').disabled"),true);
- await value("document.querySelector('#real-camera-arm').click()");await wait(500);
+ await value("document.querySelector('#real-camera-arm').click()");await waitCamera();
  assert.equal(await value('cameraControl.data.armed'),true);
  await value("cameraControl.settings.exposure=2;cameraControl.settings.quantity=3;cameraControl.settings.target='M42';cameraControl.settings.frameType='DARK';cameraControl.render()");
  assert.equal(writes.length,1,'Settings unexpectedly sent a command');
- await value("document.querySelector('#shutter').click()");await wait(500);
+ await value("document.querySelector('#shutter').click()");await waitCamera();
  assert.equal(writes[1].action,'start');assert.equal(writes[1].body.settings.frameType,'DARK');
  assert.equal(await value("document.querySelector('#fov-frame').hidden"),false);
- fixture.run.remaining=1;fixture.run.completed=1;await value('cameraControl.refresh()');
+ fixture.run.remaining=1;fixture.run.completed=1;await value('(async()=>{while(cameraControl.loading)await new Promise(r=>setTimeout(r,50));await cameraControl.refresh()})()');
  assert.equal(await value("document.querySelector('#shutter').style.getPropertyValue('--exposure-percent')"),'50.00');
  assert.equal(await value("document.querySelector('#sequence-badge').textContent"),'EKOS '+String.fromCharCode(183)+' 1/3');
- await value("document.querySelector('#shutter').click()");await wait(500);assert.equal(fixture.run.state,'Paused');
- await value("document.querySelector('#shutter').click()");await wait(500);assert.equal(fixture.run.state,'Running');
- await value('cameraControl.command("abort");cameraControl.open()');
+ await value("document.querySelector('#shutter').click()");await waitCamera();assert.equal(fixture.run.state,'Paused');
+ await value("document.querySelector('#shutter').click()");await waitCamera();assert.equal(fixture.run.state,'Running');
+ await value('(async()=>{await cameraControl.command("abort");cameraControl.open()})()');
  assert.equal(fixture.run.state,'Aborted');
+ await value("document.querySelector('#real-camera-live').click()");
+ for(let i=0;i<100;i++){if(await value("document.querySelector('#live-image').naturalWidth===48&&!document.querySelector('#live-image').hidden"))break;await wait(100);}
+ assert.equal(await value("document.querySelector('#live-image').naturalWidth"),48,'Native stream fixture not displayed');
+ assert.equal(await value("document.querySelector('#stage').classList.contains('live-mode')"),true);
+ assert.equal(await value("document.querySelector('#shutter').disabled"),true,'Exposure allowed during live stream');
+ assert.equal(writes.at(-1).action,'live-start');
+ await value("document.querySelector('#live-sky').click()");await waitCamera();
+ assert.equal(fixture.live.active,false);assert.equal(await value('planetariumState.active'),true);
+ assert.equal(writes.at(-1).action,'live-stop');
+
  await send('Page.captureScreenshot',{format:'png'}).then(r=>fs.writeFileSync(path.join(os.tmpdir(),'camera-real-qa.png'),Buffer.from(r.data,'base64')));
  await value('cameraControl.exit()');assert.equal(await value('cameraControl.real'),false);
  assert.equal(await value('bridge.simulated'),true);assert.equal(await value('sequence.active'),false);
  assert.equal(await value("document.querySelector('#iso-button').hidden"),false);
  assert(!requests.some(u=>/^https?:/.test(u)&&new URL(u).origin!==previewOrigin));assert.equal(errors.length,0,errors.join('\n'));
- console.log('PASS: fully intercepted camera commands, dedicated camera without fictional ISO, driver formats, frame settings without commands, arm/start/pause/resume/abort, observed 50% ring and1/3 counter, simulation restored');
+ console.log('PASS: fully intercepted camera and Live View commands, actual JPEG fixture displayed, native exposure blocked during stream, dedicated camera without fictional ISO, driver formats, frame settings without commands, arm/start/pause/resume/abort, observed 50% ring and1/3 counter, simulation restored');
 }finally{if(ws&&ws.readyState===1){try{await Promise.race([send('Browser.close'),wait(3000)]);}catch{}ws.close();}proc.kill();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

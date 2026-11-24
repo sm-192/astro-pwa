@@ -17,6 +17,7 @@ import threading
 import time
 import unicodedata
 import xml.etree.ElementTree as ET
+from camera_live import LiveReceiver
 
 SERVICE = 'org.kde.kstars'
 CAPTURE = 'org.kde.kstars.Ekos.Capture'
@@ -24,7 +25,7 @@ GET = 'org.freedesktop.DBus.Properties.Get'
 FRAME_TYPES = {'LIGHT': 'Light', 'DARK': 'Dark', 'FLAT': 'Flat', 'BIAS': 'Bias'}
 FRAME_ENUM = {'LIGHT': 0, 'BIAS': 1, 'DARK': 2, 'FLAT': 3}
 VECTORS = {'CONNECTION', 'CCD_EXPOSURE', 'CCD_INFO', 'CCD_FRAME_TYPE',
-           'CCD_ISO', 'CCD_CAPTURE_FORMAT', 'CCD_TRANSFER_FORMAT'}
+           'CCD_ISO', 'CCD_CAPTURE_FORMAT', 'CCD_TRANSFER_FORMAT','CCD_VIDEO_STREAM'}
 
 
 class CameraError(Exception):
@@ -95,11 +96,11 @@ class Bus:
         if method not in ['camera', 'getJobCount', 'getActiveJobID', 'getJobImageCount',
                           'getJobImageProgress', 'getJobExposureDuration', 'getJobExposureProgress',
                           'getJobFrameType', 'getJobPlaceholderFormat', 'getSequenceQueueStatus',
-                          'loadSequenceQueue', 'start', 'pause', 'abort', 'toggleSequence']:
+                          'loadSequenceQueue', 'start', 'pause', 'abort', 'toggleSequence','toggleVideo']:
             raise CameraError('method-denied', 400)
         return self._run([self.owner, '/KStars/Ekos/Capture', CAPTURE + '.' + method, *map(str, args)])
 
-    def contract(self):
+    def contract(self, live=False):
         raw = self._run([self.owner, '/KStars/Ekos/Capture', 'org.freedesktop.DBus.Introspectable.Introspect'])
         root = ET.fromstring(raw)
         required = {'camera': '', 'loadSequenceQueue': 'ssbs', 'start': 's', 'abort': 's',
@@ -107,6 +108,7 @@ class Bus:
                     'getJobImageProgress': 'i', 'getJobExposureDuration': 'i',
                     'getJobExposureProgress': 'i', 'getJobFrameType': 'i',
                     'getJobPlaceholderFormat': '', 'getSequenceQueueStatus': ''}
+        if live:required['toggleVideo']='b'
         # Qt exports overloads for default arguments; accept only the full signature.
         for name, signature in required.items():
             if not any(m.get('name') == name and ''.join(a.get('type', '') for a in m.findall('arg')
@@ -168,7 +170,10 @@ def capabilities(vectors):
                     for e in vectors.get(name, {}).get('elements', [])[:128]
                     if isinstance(e['name'], str) and re.fullmatch(r'[\w.-]{1,96}', e['name'])]
         frames = options('CCD_FRAME_TYPE')
-        return dict(exposure=dict(min=max(lo, .000001), max=min(hi, 3600)),
+        live=options('CCD_VIDEO_STREAM')
+        return dict(liveView=(vectors.get('CCD_VIDEO_STREAM',{}).get('permission')=='rw' and
+                             {'STREAM_ON','STREAM_OFF'} <= {e['id'] for e in live}),
+                    exposure=dict(min=max(lo, .000001), max=min(hi, 3600)),
                     frameTypes=[k for k in FRAME_TYPES if any(e['id'] == 'FRAME_' + k for e in frames)],
                     iso=options('CCD_ISO'), formats=options('CCD_CAPTURE_FORMAT'),
                     encodings=[dict(id=('FITS' if e['id'] == 'FORMAT_FITS' else 'Native'), label=e['label'])
@@ -242,6 +247,38 @@ class CameraController:
         self.run = None
         self.results = {}
         self.pending = None
+        self.live = None
+        self.live_owner = None
+        self.live_error = None
+
+    def stop_live(self):
+        if not self.live:return dict(ok=True)
+        receiver=self.live
+        try:
+            self.bus.bind()
+            if self.live_owner != (self.bus.owner,self.bus.capture('camera')):
+                raise CameraError('live-camera-changed')
+            self.bus.capture('toggleVideo','false')
+        finally:
+            receiver.close()
+            self.live=None
+            self.live_owner=None
+        return dict(ok=True)
+
+    def watch_live(self,receiver):
+        while receiver.active and time.monotonic()-receiver.accessed<15:
+            time.sleep(1)
+        with self.lock:
+            if self.live is receiver:
+                self.live_error=receiver.error or 'live-expired'
+                try:self.stop_live()
+                except CameraError:self.live_error='live-camera-changed'
+
+    def live_snapshot(self,camera,caps):
+        observed=self.bus.indi('getSwitch',camera,'CCD_VIDEO_STREAM','STREAM_ON') if caps['liveView'] else 'Off'
+        return dict(supported=caps['liveView'],active=True if observed=='On' else False if observed=='Off' else None,
+                    owned=self.live is not None and self.live_owner==(self.bus.owner,camera),
+                    sequence=self.live.sequence if self.live else 0,error=self.live_error)
 
     def queue_state(self):
         # Queue summary alone never reports Paused in KStars 3.8.
@@ -301,16 +338,19 @@ class CameraController:
             data = dict(schemaVersion=1, source='ekos-camera', simulated=False, csrf=self.csrf,
                         ready=False, armed=False, cameras=[], camera=None, capabilities=None,
                         run=None, error=None, observedAt=int(time.time() * 1000))
+            data['live']=dict(supported=False,active=None,owned=False,sequence=0,error=self.live_error)
             try:
                 cameras, current = self.ready()
                 data.update(ready=True, cameras=cameras, camera=current)
                 data['capabilities'] = self.definitions(current)
+                data['live']=self.live_snapshot(current,data['capabilities'])
                 if self.arm and (self.arm['owner'] != self.bus.owner or self.arm['camera'] != current):
                     self.arm = None
                 data['armed'] = self.arm is not None
                 if self.run:
                     self.owned()
                     state = self.queue_state()
+                    self.run['finished'] = state in ['Complete', 'Aborted', 'Error', 'Idle'] and not self.pending
                     if self.pending:
                         action, since = self.pending
                         acknowledged = (state in ['Running', 'Complete', 'Error', 'Aborted'] if action in ['start', 'resume']
@@ -344,7 +384,7 @@ class CameraController:
             return data
 
     def command(self, action, body):
-        if action not in ['arm', 'release', 'start', 'pause', 'resume', 'abort']:
+        if action not in ['arm', 'release', 'start', 'pause', 'resume', 'abort','live-start','live-stop']:
             raise CameraError('action-denied', 404)
         if not isinstance(body, dict) or not re.fullmatch(r'[a-zA-Z0-9-]{16,80}', str(body.get('requestId', ''))):
             raise CameraError('invalid-request', 400)
@@ -371,9 +411,11 @@ class CameraController:
             return result
 
     def _command(self, action, body):
-        if self.pending and action != 'abort':
+        if self.pending and action not in ['abort','live-stop']:
             raise CameraError('command-pending')
+        if action=='live-stop':return self.stop_live()
         if action == 'release':
+            if self.live:raise CameraError('live-view-active')
             if self.run and self.queue_state() not in ['Idle', 'Complete', 'Aborted', 'Error']:
                 raise CameraError('capture-active')
             self.arm = None
@@ -394,6 +436,29 @@ class CameraController:
             return dict(ok=True)
         if not self.arm or self.arm != dict(owner=self.bus.owner, camera=current):
             raise CameraError('camera-not-armed')
+        if action=='live-start':
+            if self.queue_state() not in ['Invalid','Idle','Complete','Aborted','Error']:
+                raise CameraError('capture-active')
+            if self.run:self.owned()
+            elif self.bus.capture('getJobCount')!='0':raise CameraError('existing-ekos-queue')
+            caps=self.definitions(current)
+            if not caps['liveView']:raise CameraError('live-unsupported')
+            if self.live or self.bus.indi('getSwitch',current,'CCD_VIDEO_STREAM','STREAM_ON')!='Off':
+                raise CameraError('live-view-active')
+            self.bus.contract(live=True)
+            try:from PIL import Image
+            except ImportError:raise CameraError('live-decoder-unavailable',503) from None
+            receiver=LiveReceiver(current)
+            try:receiver.start()
+            except ConnectionError:raise CameraError('live-stream-unavailable',503) from None
+            self.live=receiver;self.live_owner=(self.bus.owner,current);self.live_error=None
+            try:self.bus.capture('toggleVideo','true')
+            except CameraError:
+                try:self.stop_live()
+                except CameraError:pass
+                raise
+            threading.Thread(target=self.watch_live,args=(receiver,),daemon=True).start()
+            return dict(ok=True,accepted=True)
         if action != 'start':
             self.owned()
             status = self.queue_state()
@@ -421,6 +486,8 @@ class CameraController:
         elif self.bus.capture('getJobCount') != '0':
             raise CameraError('existing-ekos-queue')
         caps = self.definitions(current)
+        if self.live or caps['liveView'] and self.bus.indi('getSwitch',current,'CCD_VIDEO_STREAM','STREAM_ON')!='Off':
+            raise CameraError('live-view-active')
         settings = configuration(body.get('settings'), caps)
         if settings['camera'] != current:
             raise CameraError('invalid-camera', 400)
@@ -428,7 +495,7 @@ class CameraController:
         date = now.strftime('%d%m%Y')
         run_id = now.strftime('%Y%m%d-%H%M%S') + '-' + secrets.token_hex(3)
         # Each run gets an exclusive directory; never overwrite old files.
-        directory = self.root / date / settings['target']
+        directory = self.root / (settings['target'] + '_' + date)
         if settings['separateFolders']:
             directory /= settings['frameType'].lower()
         directory /= run_id
@@ -442,7 +509,7 @@ class CameraController:
             raise CameraError('queue-load-failed', 502)
         self.run = dict(owner=self.bus.owner, camera=current, id=run_id, settings=settings,
                         placeholder='/' + prefix + '-%s4', prefix=prefix, date=date,
-                        relative=str(directory.relative_to(self.root)))
+                        relative=directory.relative_to(self.root).as_posix())
         self.owned()
         # Check again after loading: settings can change outside the PWA.
         self.ready(current)

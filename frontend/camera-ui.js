@@ -21,6 +21,11 @@
   'capture-state-changed':'O estado da captura mudou. Atualize antes de tentar novamente.'
   ,'command-pending':'Aguardando o Ekos confirmar o comando anterior.'
   ,'capture-train-unavailable':'O Ekos não confirmou o trem óptico desta captura. Confira e interrompa pelo Ekos, se necessário.'
+  ,'live-view-active':'Pare o Live View antes de iniciar uma captura ou trocar de modo.'
+  ,'live-unsupported':'O driver não informa suporte a streaming de Live View.'
+  ,'live-stream-unavailable':'Não foi possível receber o streaming da câmera.'
+  ,'live-camera-changed':'A câmera no Ekos mudou. Confira o Live View pelo Ekos antes de continuar.'
+  ,'live-decoder-unavailable':'O decodificador de Live View não está disponível nesta instalação.'
  };
  const labels={Idle:'Pronta',Running:'Capturando',Paused:'Pausada',PausePending:'Pausa após o frame atual',Complete:'Concluída',Aborted:'Interrompida',Error:'Erro',Waiting:'Aguardando',Suspended:'Suspensa',Invalid:'Indefinida'};
  const kinds=['LIGHT','DARK','FLAT','BIAS'];
@@ -81,11 +86,15 @@
     if(action==='start')body.settings={...this.settings,camera:this.data?.camera};
     await this.request('/'+action,body);
     if(action==='start'){
-     if(planetariumState.active)leavePlanetarium();hideMount();closeFraming();$('#utility-panel').hidden=true;
+     hideMount();closeFraming();$('#utility-panel').hidden=true;
      state.framing=true;$('#stage').classList.add('framing-active');$('#fov-frame').hidden=false;positionImage();
     }
    }catch(error){this.notify(error.name==='AbortError'?'Resposta não confirmada. Confira o Ekos antes de repetir.':error.message);throw error;}
-   finally{this.busy=false;await this.refresh();this.render();}
+   finally{
+    // A poll that began before the command must not re-enable a stale shutter.
+    while(this.loading)await new Promise(resolve=>setTimeout(resolve,50));
+    await this.refresh();this.busy=false;this.render();
+   }
   },
   shutter(){
    if(this.busy||this.failure||!this.data?.armed||!this.data.ready){this.open();return;}
@@ -160,7 +169,7 @@
     '<label>Alvo para o nome do arquivo<input id="real-camera-target" maxlength="120" placeholder="M42, NGC7000 ou sem-alvo"></label><label class="camera-folder-toggle"><input id="real-camera-folders" type="checkbox" checked>Separar pastas por Light / Dark / Flat / Bias</label>'+
     '<p class="hint">Trocar o tipo não dispara nem aciona tampas ou iluminação. Prepare Dark/Flat/Bias manualmente. Formato nativo mantém a extensão da câmera.</p><button class="green" id="real-camera-start" type="submit">Capturar e salvar no Pi</button></form>'+
     '<div class="capture-actions"><button id="real-camera-pause">Pausar após frame</button><button id="real-camera-abort">Interromper captura</button></div><p id="real-camera-run"></p><p class="hint camera-path" id="real-camera-files"></p>'+
-    '<p class="hint">Usa a câmera principal já conectada no Ekos e INDI local. A PWA não inicia perfis ou outros drivers automaticamente. Não edite a fila simultaneamente no Ekos. Live View e visualização dos arquivos reais ainda não estão habilitados.</p>',()=>{
+    '<p class="hint">Usa a câmera principal já conectada no Ekos e INDI local. A PWA não inicia perfis ou outros drivers automaticamente. Não edite a fila simultaneamente no Ekos. Live View depende do suporte de streaming do driver; pare antes de iniciar uma sequência.</p>',()=>{
      $('#utility-panel').classList.add('capture-panel');
      $('#real-camera-refresh').onclick=()=>this.refresh();$('#real-camera-sim').onclick=()=>this.exit();
      $('#real-camera-arm').onclick=()=>this.command('arm').catch(()=>{});

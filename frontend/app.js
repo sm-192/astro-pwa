@@ -51,13 +51,15 @@ function toggleMount() {
   $('#mount-peek').hidden = show;
   setExpanded('#mount-button', show);
 }
-function openFraming() {
+function openFraming(editField = false) {
   if(typeof planningState!=='undefined'&&planningState.mode)finishPlanning(false);
   if(typeof stopSkySensors==='function')stopSkySensors('Pausado para editar o campo.');
   if(typeof mosaicState!=='undefined'&&mosaicState.visible){mosaicState.visible=false;mosaicVisibility();}
   hideMount(); $('#utility-panel').hidden = true;
   state.framing = true;
   $('#stage').classList.add('framing-active', 'framing-editing');
+  $('#stage').classList.toggle('field-gesture',editField === true);
+  $('#field-gesture-toggle')?.setAttribute('aria-pressed',String(editField === true));
   $('#fov-frame').hidden = false;
   $('#framing-panel').hidden = false;
   setExpanded('#framing-button', true);
@@ -68,7 +70,7 @@ function openFraming() {
 function closeFraming() {
   if (gesture.points.size) endGesture(true);
   $('#framing-panel').hidden = true;
-  $('#stage').classList.remove('framing-editing');
+  $('#stage').classList.remove('framing-editing','field-gesture');
   setExpanded('#framing-button', false);
   setExpanded('#rotator-button', false);
   // O campo permanece visível após recolher o painel.
@@ -240,7 +242,7 @@ $('#coordinates-button').addEventListener('click', () => {
 });
 function utility(title, markup, callback) {
   closeFraming(); hideMount();
-  $('#utility-panel').classList.remove('profile-editor','capture-panel','atlas-panel','mosaic-panel');
+  $('#utility-panel').classList.remove('profile-editor','capture-panel','atlas-panel','mosaic-panel','files-panel');
   $('#utility-title').textContent = title; $('#utility-body').innerHTML = markup;
   $('#utility-panel').hidden = false;
   callback?.();

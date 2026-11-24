@@ -159,7 +159,7 @@ skyCanvas.addEventListener('pointerup',event=>{
  if(typeof stellariumState!=='undefined'&&stellariumState.active)stellariumState.renderer.pointer(event.pointerId,0,p.x,p.y);planetariumState.points.delete(event.pointerId);if(skyCanvas.hasPointerCapture(event.pointerId))skyCanvas.releasePointerCapture(event.pointerId);
  if(!planetariumState.points.size){skyGesture=null;if(gesture&&!gesture.multi&&gesture.travel<7){
   if(lastSkyTap&&event.timeStamp-lastSkyTap.time<300&&Math.hypot(p.x-lastSkyTap.x,p.y-lastSkyTap.y)<20){if(typeof stellariumState!=='undefined'&&stellariumState.active)stellariumState.renderer.zoomAt(.6,p.x,p.y);else planetariumState.view.zoom(.6);lastSkyTap=null;requestSkyDraw();}
-  else{lastSkyTap={...p,time:event.timeStamp};if(tapSkyFieldBorder(p)){clearSkyPointers();openFraming();requestSkyDraw();return;}if(typeof pickStellariumObject==='function'&&pickStellariumObject(p,true))return;let best=null,dist=24;for(const hit of planetariumState.hitObjects){const d=Math.hypot(hit.x-p.x,hit.y-p.y);if(d<dist){best=hit.record;dist=d;}}if(best)previewSkyObject(best);else{$('#sky-object').hidden=true;planetariumState.preview=null;requestSkyDraw();}}
+  else{lastSkyTap={...p,time:event.timeStamp};if(tapSkyFieldBorder(p)){clearSkyPointers();openFraming(true);requestSkyDraw();return;}if(typeof pickStellariumObject==='function'&&pickStellariumObject(p,true))return;let best=null,dist=24;for(const hit of planetariumState.hitObjects){const d=Math.hypot(hit.x-p.x,hit.y-p.y);if(d<dist){best=hit.record;dist=d;}}if(best)previewSkyObject(best);else{$('#sky-object').hidden=true;planetariumState.preview=null;requestSkyDraw();}}
  }}
 });
 skyCanvas.addEventListener('pointercancel',clearSkyPointers);

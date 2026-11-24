@@ -1,12 +1,15 @@
 """Loopback bridge: offline catalog GET and explicit camera-only commands."""
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
-from urllib.parse import urlsplit,parse_qs
-import json,threading,hmac
+from urllib.parse import urlsplit,parse_qs,quote
+import json,threading,hmac,os,re
 from kstars_catalog import lookup
 from camera_control import CameraController,CameraError
+from capture_files import CaptureFiles,FileError
 
 SLOTS=threading.BoundedSemaphore(2)
 CAMERA=CameraController()
+FILES=CaptureFiles(CAMERA.root,lambda: CAMERA.run['relative'] if CAMERA.run and not CAMERA.run.get('finished') else None)
+FILE_SLOTS=threading.BoundedSemaphore(2)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -22,7 +25,7 @@ class Handler(BaseHTTPRequestHandler):
             except (BrokenPipeError,ConnectionResetError):pass
         self.close_connection=True
     def do_GET(self):
-        if len(self.path)>1024:return self.reply(414,{'error':'query-too-long'})
+        if len(self.path)>16384:return self.reply(414,{'error':'query-too-long'})
         origin=self.headers.get('Origin')
         try:
             if origin and (urlsplit(origin).scheme not in ['http','https'] or urlsplit(origin).netloc!=self.headers.get('Host')):
@@ -30,6 +33,25 @@ class Handler(BaseHTTPRequestHandler):
             path=urlsplit(self.path)
             if path.scheme or path.netloc:return self.reply(400,{'error':'invalid-path'})
         except ValueError:return self.reply(400,{'error':'invalid-url'})
+        if path.path.startswith('/pwa/bridge/files'):return self.files(path)
+        if path.path=='/pwa/bridge/camera/live/frame':
+            try:
+                params=parse_qs(path.query,strict_parsing=True,max_num_fields=1)
+                if set(params)-{'after'} or len(params.get('after',['0']))!=1:raise ValueError()
+                after=int(params.get('after',['0'])[0])
+                if not 0<=after<=1000000000:raise ValueError()
+            except ValueError:return self.reply(400,{'error':'invalid-query'})
+            frame=CAMERA.live.frame(after) if CAMERA.live else None
+            self.send_response(200 if frame else 204);self.send_header('Cache-Control','no-store')
+            self.send_header('Content-Type','image/jpeg');self.send_header('X-Content-Type-Options','nosniff')
+            self.send_header('Content-Length',str(len(frame[2]) if frame else 0))
+            if frame:
+                self.send_header('X-Frame-Sequence',str(frame[0]));self.send_header('X-Frame-Time',str(frame[1]))
+            self.end_headers()
+            if frame and self.command!='HEAD':
+                try:self.wfile.write(frame[2])
+                except (BrokenPipeError,ConnectionResetError):pass
+            self.close_connection=True;return
         if path.path=='/pwa/bridge/health':return self.reply(200,{'schemaVersion':1,'readOnly':False,'commandsEnabled':['camera'],'mountCommandsEnabled':False})
         if path.path=='/pwa/bridge/camera':
             if path.query:return self.reply(400,{'error':'invalid-query'})
@@ -51,6 +73,57 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:return self.reply(502,{'error':'catalog-unavailable'})
         finally:SLOTS.release()
     def do_HEAD(self):self.do_GET()
+    def files(self,path):
+        if self.headers.get('Sec-Fetch-Site')=='cross-site':return self.reply(403,{'error':'origin-denied'})
+        if not FILE_SLOTS.acquire(blocking=False):return self.reply(429,{'error':'downloads-busy'})
+        sent=False
+        try:
+            params=parse_qs(path.query,keep_blank_values=True,strict_parsing=True,max_num_fields=128)
+            if path.path=='/pwa/bridge/files':
+                if set(params)-{'path'} or len(params.get('path',['']))!=1:raise FileError('invalid-query')
+                return self.reply(200,FILES.listing(params.get('path',[''])[0]))
+            if path.path=='/pwa/bridge/files/download':
+                if set(params)!={'path'} or len(params['path'])!=1:raise FileError('invalid-query')
+                with FILES.open_file(params['path'][0]) as source:
+                    size=os.fstat(source.fileno()).st_size;start,end=0,size-1
+                    partial=self.headers.get('Range')
+                    if partial:
+                        match=re.fullmatch(r'bytes=(\d*)-(\d*)',partial)
+                        if not match or not any(match.groups()) or not size:raise FileError('invalid-range',416)
+                        start=int(match[1]) if match[1] else max(0,size-int(match[2]))
+                        end=min(size-1,int(match[2])) if match[1] and match[2] else size-1
+                        if start>=size or end<start:raise FileError('invalid-range',416)
+                    self.send_response(206 if partial else 200)
+                    self.send_header('Content-Type','application/octet-stream')
+                    self.send_header('Content-Disposition',"attachment; filename*=UTF-8''"+quote(params['path'][0].rsplit('/',1)[-1],safe=''))
+                    self.send_header('Content-Length',str(max(0,end-start+1)));self.send_header('Accept-Ranges','bytes')
+                    if partial:self.send_header('Content-Range',f'bytes {start}-{end}/{size}')
+                    self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();sent=True
+                    if self.command!='HEAD':
+                        source.seek(start);remaining=end-start+1
+                        while remaining>0:
+                            data=source.read(min(256*1024,remaining))
+                            if not data:break
+                            self.wfile.write(data);remaining-=len(data)
+                self.close_connection=True;return
+            if path.path=='/pwa/bridge/files/archive':
+                if set(params)!={'path'}:raise FileError('invalid-selection')
+                files,skipped=FILES.manifest(params['path'])
+                self.send_response(200);self.send_header('Content-Type','application/zip')
+                self.send_header('Content-Disposition','attachment; filename="astroberry-capturas.zip"')
+                self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff')
+                self.send_header('X-Astroberry-Skipped',str(skipped));self.end_headers();sent=True
+                if self.command!='HEAD':
+                    for data in FILES.archive(files):self.wfile.write(data)
+                self.close_connection=True;return
+            raise FileError('not-found',404)
+        except (FileError,ValueError) as error:
+            if not sent:self.reply(getattr(error,'status',400),{'error':getattr(error,'code','invalid-query')})
+            else:self.close_connection=True
+        except (OSError,TimeoutError):
+            if not sent:self.reply(503,{'error':'files-unavailable'})
+            else:self.close_connection=True
+        finally:FILE_SLOTS.release()
     def do_POST(self):
         # No cross-origin writes, HTML form submissions, or generic method routing.
         try:
@@ -66,7 +139,7 @@ class Handler(BaseHTTPRequestHandler):
             token=self.headers.get('X-Astroberry-CSRF','')
             if not hmac.compare_digest(token.encode(),CAMERA.csrf.encode()):
                 return self.reply(403,{'error':'session-expired'})
-            if not path.path.startswith(prefix) or path.path[len(prefix):] not in ['arm','release','start','pause','resume','abort']:
+            if not path.path.startswith(prefix) or path.path[len(prefix):] not in ['arm','release','start','pause','resume','abort','live-start','live-stop']:
                 return self.reply(404,{'error':'action-denied'})
             if self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('Transfer-Encoding'):
                 return self.reply(415,{'error':'json-required'})

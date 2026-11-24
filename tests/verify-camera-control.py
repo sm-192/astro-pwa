@@ -64,7 +64,7 @@ class FakeBus:
   self.owner=':1.99';self.state='Invalid';self.count=0;self.completed=0;self.writes=[]
   self.camera='Any Camera';self.extra=False;self.connected=True;self.fail_start=False
  def bind(self):pass
- def contract(self):pass
+ def contract(self,live=False):pass
  def prop(self,path,interface,name):
   if path.endswith('/Capture') and name=='status':return '4' if self.state=='Paused' else '3' if self.state=='PausePending' else '0'
   return '0' if name=='status' else '2'
@@ -114,6 +114,7 @@ with tempfile.TemporaryDirectory() as folder:
  data=c.snapshot();assert data['run']['completed']==0 and data['run']['remaining']==.25
  assert data['run']['prefix']=='light-m42-24112026' and data['run']['state']=='Running'
  directory=Path(folder)/data['run']['directory'];assert (directory/'session.json').is_file()
+ assert data['run']['directory'].startswith('m42_24112026/light/')
  c.command('pause',body());b.state='PausePending'
  assert c.snapshot()['run']['state']=='PausePending' and c.pending is None
  expect('capture-state-changed',lambda:c.command('resume',body()))
@@ -137,7 +138,7 @@ with tempfile.TemporaryDirectory() as folder:
  assert len(b.writes)==before
  b.state='Idle';c.pending=('start',time.monotonic()-26)
  assert c.snapshot()['error']=='command-response-uncertain'
- expect('method-denied',lambda:Bus().capture('toggleVideo','true'))
+ expect('method-denied',lambda:Bus().capture('restartCamera','Any Camera'))
  expect('method-denied',lambda:Bus().indi('setSwitch','Mount','GOTO'))
 print('PASS: driver capabilities, all frame types, native ESQ, isolated names/folders, no scripts/motors')
 print('PASS: explicit arm, existing queue preserved, ownership, pause/resume/abort, idempotency and uncertain responses')

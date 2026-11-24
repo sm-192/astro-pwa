@@ -23,9 +23,10 @@ executado nesta entrega; a câmera não estava disponível no Ekos.
    que congela o tempo no meio da exposição, continua separado.
 
 A indicação CÂMERA EKOS · OUTROS SIM permanece visível. Montagem, GoTo,
-rotador, foco e bateria seguem simulados/indisponíveis. A imagem ao fundo
-continua sendo a demonstração, claramente identificada. Não há ainda Live
-View, preview FITS/RAW real ou download das capturas pelo navegador.
+rotador, foco e bateria seguem simulados/indisponíveis. A home agora é o
+planetário. Live View usa streaming nativo quando disponível; arquivos podem
+ser baixados pelo botão Arquivos. Preview de exposições FITS/RAW na tela
+continua pendente. Ver [planetário, Live View e arquivos](PLANETARIO-LIVE-ARQUIVOS.md).
 
 ## Drivers e capacidades
 
@@ -51,14 +52,16 @@ uma instalação completa antes da integração da montagem.
 Destino privado no Pi, não publicado pelo Caddy:
 
 ```text
-~/Astroberry-Capturas/24112026/m42/light/20261124-010203-<id>/
+~/Astroberry-Capturas/m42_24112026/light/20261124-010203-<id>/
   light-m42-24112026-0001.fits
   light-m42-24112026-0002.fits
   sequence.esq
   session.json
 ```
 
-O nome é `tipo-alvo-ddmmaaaa-número.extensão`. A extensão real é definida
+Cada alvo/data cria a raiz `alvo_ddmmaaaa`, com tipos e lotes dentro dela.
+Os diretórios da organização anterior são preservados. O nome do arquivo é
+`tipo-alvo-ddmmaaaa-número.extensão`. A extensão real é definida
 pelo Ekos/driver. Data e fuso vêm do **Pi**, no início do lote, e ficam fixos
 até o lote terminar, inclusive se atravessar meia-noite. Data por frame em
 lotes que atravessam a meia-noite é um refinamento futuro. Sem alvo, usa
@@ -122,9 +125,9 @@ No navegador, o Pi real respondeu Ekos não pronto e bloqueou o disparador.
 Comandos de teste no navegador foram inteiramente interceptados, incluindo
 50% no anel, contador 1/3, câmera dedicada sem ISO e retorno à simulação.
 
-Pendente: primeira exposição curta com a câmera presente, conferência do
-arquivo/nome/extensão no Pi e teste físico no Redmi. Depois disso, evoluir
-preview/Live View e configuração de perfil, antes da integração da montagem.
+Pendente: primeira exposição curta e streaming com a câmera presente,
+conferência do arquivo/nome/extensão no Pi e teste físico no Redmi. Depois,
+preview de exposições e configuração de perfil, antes da integração da montagem.
 
 Referências: [Capture D-Bus](https://api.kde.org/legacy/kstars/html/group__CaptureDBusInterface.html),
 [salvamento e tipos](https://kstars-docs.kde.org/en/user_manual/ekos-capture.html),
