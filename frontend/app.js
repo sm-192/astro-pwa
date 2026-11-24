@@ -241,7 +241,7 @@ function utility(title, markup, callback) {
   callback?.();
 }
 $('#utility-close').addEventListener('click', () => { $('#utility-panel').hidden = true; setExpanded('#options-button', false); });
-$('#connection-button').addEventListener('click', () => utility('Conexão', '<p>Modo local simulado. Nenhum equipamento conectado.</p><p>Configure os perfis em Ajustes → Equipamentos.</p>'));
+$('#connection-button').addEventListener('click', () => openEkosStatus());
 $('#camera-button').addEventListener('click', () => openCamera());
 $('#focus-button').addEventListener('click', () => utility('Foco · demonstração', '<p>HFR indisponível. Assistente de foco real ainda não implementado.</p><label>Ajuste fictício<input type="range" min="0" max="100" value="50"></label><small>Nenhum motor acionado.</small>'));
 $('#atlas-button').addEventListener('click',()=>showPlanetarium());

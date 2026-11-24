@@ -99,3 +99,7 @@ status-output.txt
 # Regional DSS textures stay only on the Pi; reproducible metadata is versioned.
 /frontend/vendor/stellarium/skydata/surveys/dss/Norder[4-9]/
 /frontend/vendor/stellarium/skydata/surveys/dss/REGIONS-READY.json
+
+# Read-only runtime snapshots and collector PID/lock are not source.
+/run/
+/frontend/telemetry/

@@ -1,3 +1,18 @@
+# Primeira integracao Ekos: telemetria somente leitura - 23/11/2026
+
+- Usuario autorizou continuar a integracao e informou que esta longe dos equipamentos; nao e necessario conecta-los para esta etapa. Nenhuma captura, movimento, conexao de driver ou inicializacao do Ekos foi executada.
+- Painel Conexao da barra superior agora mostra estados observados no KStars pelo D-Bus. SIMULACAO permanece visivel; captura/GoTo/foco/rotacao da PWA continuam MockBridge, separados da telemetria.
+- Coletor integration/ekos_readonly.py usa getters fixos, NameHasOwner/GetNameOwner e destino unico do barramento para evitar auto-start do KStars. Publica atomicamente somente frontend/telemetry/ekos.json sob /pwa/. Sem servidor novo, porta, API de comandos, dependencia instalada ou alteracao de Caddy/servicos/rede.
+- Snapshot contem apenas estados, disponibilidade e nomes limitados de dispositivos; nao publica logs, credenciais, seriais, imagens ou caminhos de captura. Dados de runtime e PID/lock ignorados no Git. Nomes sao exibidos como texto; rejeita schema invalido, leituras antigas (>30s) e relogio futuro divergente. GET somente da mesma origem; atualizacao periodica apenas com painel aberto, cancelamento e controle de concorrencia.
+- Observacao atual: KStars 3.8.2 disponivel; Ekos/INDI pelo Ekos Inativo (0), nenhum dispositivo informado; modulos indisponiveis. Nao confundir perfil Simulators do INDI Web Manager com dispositivos fisicos conectados ao Ekos.
+- Coletor iniciado como processo isolado do projeto, PID2734 nesta sessao. Ainda NAO inicia automaticamente apos reboot. A leitura fica explicitamente desatualizada/indisponivel se ele parar; proxima etapa preparar inicializacao automatica com barramento do usuario, preservando servicos originais. Detalhes em docs/EKOS-SOMENTE-LEITURA.md.
+- Backup datado/verificado somente no Pi: backups/ekos-readonly-20261124-015607 (UTC); backups anteriores da preparacao em backups/ekos-readonly-20261121-024731 e -024751 preservados. Instrucoes/estado Windows atuais copiados ao primeiro backup antes de atualizar os registros, sem criar backups Windows.
+- Testes puros passaram: KStars ausente/encerrado, owner unico, timeout, comandos desconhecidos, modulos ausentes, allowlist e dados invalidos/antigos. Edge/CDP movel900x410 confirmou painel, atualizacao real do snapshot, duas atualizacoes concorrentes, polling encerrado ao fechar, nenhum GoTo e recursos somente locais. verify-assets e verify-published-static passaram (31 assets, Gaia por amostra e rotas originais preservadas).
+- Verificacao HTTP: file_server responde com o mesmo tipo de snapshot estatico tambem a POST/PUT/DELETE; nao interpreta comandos nem modifica dados. Nao afirmar rejeicao405. Controle real futuro exige backend proprio revisado, sem converter esse arquivo em RPC arbitrario.
+- Acesso: http://192.168.18.18/pwa/?v=ekos-readonly ; tocar no icone de Conexao/Wi-Fi. Teste fisico no Redmi/equipamentos ainda pendente; nao e necessario hardware para validar ausencia/disponibilidade nesta etapa.
+
+---
+
 # Backups Windows removidos com preservacao no Pi - 20/11/2026
 
 - Usuario autorizou explicitamente apagar tambem os backups Windows e depender do Pi/GitHub. Esta orientacao substitui a preservacao de backups Windows das etapas anteriores.

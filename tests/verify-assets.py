@@ -16,7 +16,7 @@ class Parser(HTMLParser):
 h=Parser();h.feed((p/'index.html').read_text(encoding='utf-8'))
 assert len(h.ids)==len(set(h.ids))
 assert set(h.uses)<=set(h.ids)
-assert h.scripts==['framing.js','profiles.js','capture-sequence.js','data/atlas-catalog.js','data/planetarium-sky.js','vendor/d3.v3.min.js','planetarium.js','vendor/stellarium/stellarium-web-engine.js','sky-sensors.js','stellarium-renderer.js','atlas.js','mosaic.js','battery.js','app.js','profiles-ui.js','capture-ui.js','atlas-ui.js','planetarium-ui.js','stellarium-ui.js','sky-sensors-ui.js','mosaic-ui.js','planning-ui.js','desktop-ui.js','battery-ui.js','landscape.js']
+assert h.scripts==['framing.js','profiles.js','capture-sequence.js','data/atlas-catalog.js','data/planetarium-sky.js','vendor/d3.v3.min.js','planetarium.js','vendor/stellarium/stellarium-web-engine.js','sky-sensors.js','stellarium-renderer.js','atlas.js','mosaic.js','battery.js','app.js','profiles-ui.js','capture-ui.js','atlas-ui.js','planetarium-ui.js','stellarium-ui.js','sky-sensors-ui.js','mosaic-ui.js','planning-ui.js','desktop-ui.js','battery-ui.js','ekos-ui.js','landscape.js']
 for ref in h.refs:
     assert not ref.startswith(('http:','https:','//'))
     assert (p/ref.split('?',1)[0]).is_file(),ref
@@ -28,4 +28,10 @@ for name in ['mount-profile-name','fov-caption','frame-ratio','sensor-note','ful
     assert name in h.ids
 m=json.loads((p/'manifest.json').read_text(encoding='utf-8'))
 assert m['scope']=='/pwa/' and m['orientation']=='landscape'
-print('PASS: assets, SVG, IDs, ordem dos scripts, manifesto, UTF-8 e isolamento sem rede')
+print('PASS: assets, SVG, IDs, ordem dos scripts, manifesto, UTF-8 e isolamento sem comandos de equipamentos')
+
+# Ekos has one fixed same-origin GET for the collector snapshot; no RPC/write API.
+ekos=(p/'ekos-ui.js').read_text(encoding='utf-8')
+assert ekos.count('fetch(')==1 and "method:'GET'" in ekos
+assert "telemetry/ekos.json" in ekos and "url.origin!==location.origin" in ekos
+assert not re.search(r'new\s+WebSocket|serviceWorker\.register',ekos)
