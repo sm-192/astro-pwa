@@ -32,26 +32,32 @@ INDI Web Manager não garante que o Ekos tenha conectado seus módulos.
   substituem valores ausentes por leituras inventadas. JSON, PID e log são
   dados de execução ignorados pelo Git.
 
-## Execução atual e reinicialização
+## Execução automática — atualização de 23/11/2026
 
-O coletor roda como processo isolado do projeto, sem unidade systemd
-instalada. **Ainda não inicia automaticamente após reiniciar o Pi.**
-Se ele parar, a PWA informa leitura indisponível/desatualizada; os controles
-simulados continuam disponíveis. O próximo passo de implantação é preparar
-a inicialização automática do coletor com o barramento D-Bus do usuário,
-sem modificar os serviços originais do Astroberry.
+O coletor agora é a unidade **do usuário** `astro-pwa-telemetry.service`,
+instalada em `~/.config/systemd/user/`, a partir do arquivo versionado em
+`deploy/astro-pwa-telemetry.service`. Está habilitada no `default.target` do
+gerenciador de usuário, com reinício após falha e barramento `%t/bus` explícito.
+O Pi já tinha `Linger=yes`; essa configuração foi preservada.
 
-Execução manual no Pi, sem comandos físicos:
+Assim, o início está configurado para o boot, inclusive antes do KStars:
+na ausência dele, publica indisponibilidade e aguarda sua abertura normal,
+sem iniciá-lo. Se o coletor parar, a interface rejeita dados antigos.
+Foi testada recuperação após falha do próprio coletor; não foi feito reboot
+do Pi. Caddy e os cinco serviços originais mantiveram estados e PIDs.
+
+Operação da unidade do projeto no Pi:
 
 ```sh
-cd ~/astro-pwa
-python3 integration/ekos_readonly.py          # uma leitura
-python3 integration/ekos_readonly.py --watch  # repetição; Ctrl+C para sair
+systemctl --user status astro-pwa-telemetry.service
+journalctl --user -u astro-pwa-telemetry.service -n 30
+systemctl --user restart astro-pwa-telemetry.service
 ```
 
-Consultar o PID em `run/ekos-readonly.pid` e conferir o processo antes de
-encerrar uma instância em segundo plano; não confiar em PID antigo após reboot.
-O lock impede iniciar outra instância enquanto a atual estiver ativa.
+O processo manual anterior foi encerrado após conferir seu comando e usuário.
+O lock continua impedindo duas instâncias. Para depuração manual, parar apenas
+essa unidade e executar o script; não iniciar outro coletor sobre a unidade
+ativa. Não confiar em PID antigo após reboot. Não reinstalar com `install.sh`.
 
 ## Validação e próximos passos
 

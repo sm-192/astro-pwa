@@ -1,0 +1,20 @@
+[Unit]
+Description=Astroberry PWA read-only Ekos telemetry
+Requires=dbus.socket
+After=dbus.socket
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=exec
+WorkingDirectory=%h/astro-pwa
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus
+ExecStart=/usr/bin/python3 %h/astro-pwa/integration/ekos_readonly.py --watch
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=10
+NoNewPrivileges=yes
+UMask=0022
+
+[Install]
+WantedBy=default.target

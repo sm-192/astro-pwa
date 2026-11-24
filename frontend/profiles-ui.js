@@ -44,6 +44,9 @@ function openProfiles() {
     '<p class="hint">Preencha as dimensões conforme a ficha técnica. Não há detecção automática.</p></fieldset>' +
     '<fieldset><legend>Óptica e equipamentos</legend><label>Distância focal · mm<input id="profile-focal" type="number" min="8" max="4000" step="any" required></label>' +
     '<label>Montagem<input id="profile-mount" maxlength="80" placeholder="Não configurada"></label>' +
+    '<label>Conexão da montagem<select id="profile-mount-transport"><option value="unspecified">Não definida</option><option value="bluetooth">Bluetooth</option><option value="usb">USB / serial</option><option value="network">Rede</option></select></label>' +
+    '<label id="profile-bluetooth-label">Tipo de Bluetooth<select id="profile-bluetooth-mode"><option value="unconfirmed">A confirmar no equipamento</option><option value="classic-serial">Clássico / serial</option><option value="ble">BLE</option></select></label>' +
+    '<p class="hint">A montagem deste projeto usa Bluetooth. Este campo só registra o transporte: não faz busca, pareamento ou conexão. A ligação futura será pelo Pi e pelo driver INDI/Ekos.</p>' +
     '<label>Foco<input id="profile-focus" maxlength="80" placeholder="Manual / não configurado"></label>' +
     '<label>Rotador<input id="profile-rotator" maxlength="80" placeholder="Não configurado"></label></fieldset>' +
     '<button class="green" type="submit">Salvar e usar perfil</button><button id="profile-cancel" type="button">Descartar edição</button></form>' +
@@ -62,13 +65,17 @@ function openProfiles() {
     function fill(profile) {
       editingId = profile.id;
       const values = { name: profile.name, type: profile.camera.type, camera: profile.camera.model, width: profile.camera.width, height: profile.camera.height,
-        'sensor-width': profile.camera.sensorWidthMm, 'sensor-height': profile.camera.sensorHeightMm, focal: profile.focalLength, mount: profile.mount, focus: profile.focus, rotator: profile.rotator };
+        'sensor-width': profile.camera.sensorWidthMm, 'sensor-height': profile.camera.sensorHeightMm, focal: profile.focalLength, mount: profile.mount, focus: profile.focus, rotator: profile.rotator,
+        'mount-transport': profile.mountConnection?.transport || 'unspecified', 'bluetooth-mode': profile.mountConnection?.bluetoothMode || 'unconfirmed' };
       for (const [key, value] of Object.entries(values)) $('#profile-' + key).value = value;
+      bluetoothVisibility();
       dirty = false;
     }
     function status(message) { $('#profile-status').textContent = message; }
     function mayDiscard() { return !dirty || window.confirm('Descartar as alterações ainda não salvas deste perfil?'); }
     function selected() { return profiles.list().find(record => record.id === select.value); }
+    function bluetoothVisibility(){const show=$('#profile-mount-transport').value==='bluetooth';$('#profile-bluetooth-label').hidden=!show;$('#profile-bluetooth-mode').disabled=!show;}
+    $('#profile-mount-transport').addEventListener('change',bluetoothVisibility);
     $('#profile-export').addEventListener('click', () => {
       let url;
       try {
@@ -140,7 +147,8 @@ function openProfiles() {
         const num = key => $('#profile-' + key).valueAsNumber;
         const profile = { id: editingId || 'profile-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8), name: value('name'),
           camera: { type: value('type'), model: value('camera'), width: num('width'), height: num('height'), sensorWidthMm: num('sensor-width'), sensorHeightMm: num('sensor-height') },
-          focalLength: num('focal'), mount: value('mount'), focus: value('focus'), rotator: value('rotator') };
+          focalLength: num('focal'), mount: value('mount'), focus: value('focus'), rotator: value('rotator'),
+          mountConnection: { transport: value('mount-transport'), bluetoothMode: value('bluetooth-mode') } };
         if(bridge.sequence.active||(typeof targetSession!=='undefined'&&targetSession.pending))throw Error('Conclua ou cancele a sequência antes de salvar outro perfil ativo.');
         const saved = profiles.save(profile); applyProfile(saved); list(); select.value = saved.id; fill(saved);
         status(profiles.warning || 'Salvo neste navegador e aplicado à simulação.'); toast(profiles.persisted ? 'Perfil salvo neste navegador.' : 'Perfil aplicado somente nesta sessão; armazenamento indisponível.');

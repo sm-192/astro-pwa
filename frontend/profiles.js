@@ -8,7 +8,8 @@
   const DEFAULT = Object.freeze({
     id: 'default-canon', name: 'Meu equipamento · exemplo',
     camera: { type: 'dslr', model: 'Canon EOS 500D', width: 4752, height: 3168, sensorWidthMm: 22.3, sensorHeightMm: 14.9 },
-    mount: 'OnStepX', focus: '', rotator: 'OnStepX · exemplo', focalLength: 50
+    mount: 'OnStepX', mountConnection: { transport: 'bluetooth', bluetoothMode: 'unconfirmed' },
+    focus: '', rotator: 'OnStepX · exemplo', focalLength: 50
   });
   function text(value, name, required = false) {
     if (typeof value !== 'string' || value.length > 80 || (required && !value.trim())) throw new Error('Confira o campo ' + name + '.');
@@ -23,6 +24,8 @@
     if (typeof profile.id !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(profile.id)) throw new Error('Identificador de perfil inválido.');
     const camera = profile.camera;
     if (!['dslr', 'dedicated'].includes(camera.type)) throw new Error('Tipo de câmera inválido.');
+    const connection = profile.mountConnection === undefined ? { transport: 'unspecified', bluetoothMode: 'unconfirmed' } : profile.mountConnection;
+    if (!connection || !['unspecified','bluetooth','usb','network'].includes(connection.transport) || !['unconfirmed','classic-serial','ble'].includes(connection.bluetoothMode)) throw Error('Conexão da montagem inválida.');
     return {
       id: profile.id, name: text(profile.name, 'nome do perfil', true),
       camera: {
@@ -33,6 +36,7 @@
         sensorHeightMm: number(camera.sensorHeightMm, 'altura do sensor', .1, 100)
       },
       mount: text(profile.mount, 'montagem'), focus: text(profile.focus, 'foco'), rotator: text(profile.rotator, 'rotador'),
+      mountConnection: { transport: connection.transport, bluetoothMode: connection.transport === 'bluetooth' ? connection.bluetoothMode : 'unconfirmed' },
       focalLength: number(profile.focalLength, 'distância focal', 8, 4000)
     };
   }

@@ -36,3 +36,15 @@ assert.throws(()=>F.overlaySize(900,368,50,{...F.CAMERA,width:0}));
 console.log('PASS: criar, editar, selecionar e recarregar perfis DSLR/dedicada sem perder outros perfis');
 console.log('PASS: sensor e proporcao personalizados alteram campo de visao');
 console.log('PASS: validacao, dados corrompidos preservados, armazenamento bloqueado e quota');
+const legacy={...initial};delete legacy.mountConnection;
+assert.equal(P.validate(legacy).mountConnection.transport,'unspecified');
+assert.equal(P.DEFAULT.mountConnection.transport,'bluetooth');
+for(const mode of ['unconfirmed','classic-serial','ble']){
+ const profile=P.validate({...initial,mountConnection:{transport:'bluetooth',bluetoothMode:mode}});
+ const saved=new P.ProfileStore(storage);saved.save(profile);
+ assert.equal(new P.ProfileStore(storage).active().mountConnection.bluetoothMode,mode);
+ assert.equal(P.readBundle(saved.exportBundle())[0].mountConnection.transport,'bluetooth');
+}
+for(const connection of [null,{transport:'shell',bluetoothMode:'unconfirmed'},{transport:'bluetooth',bluetoothMode:'unknown'}])assert.throws(()=>P.validate({...initial,mountConnection:connection}));
+assert.equal(P.validate({...initial,mountConnection:{transport:'usb',bluetoothMode:'ble'}}).mountConnection.bluetoothMode,'unconfirmed');
+console.log('PASS: transporte Bluetooth persistido/exportado, legado preservado e tipos invalidos rejeitados');

@@ -1,3 +1,16 @@
+# Coletor automatico e montagem Bluetooth - 23/11/2026
+
+- Usuario autorizou seguir com inicializacao automatica e informou que a montagem conecta por Bluetooth. Nao esta perto dos equipamentos; nao fazer varredura, pareamento, conexao do driver, movimento ou captura para esta etapa.
+- Coletor migrado do processo manual para unidade de USUARIO astro-pwa-telemetry.service, instalada em ~/.config/systemd/user/ e habilitada no default.target. Fonte em deploy/astro-pwa-telemetry.service; barramento %t/bus explicito, Restart=on-failure. Linger=yes ja existente foi preservado. Nao altera servicos originais do Astroberry e nao inicia KStars/Ekos/INDI.
+- Unidade validada por systemd-analyze --user verify; ativa/enabled e snapshot fresco. Teste de falha SIGKILL somente do proprio coletor comprovou recuperacao automatica e atualizacao da telemetria. Caddy e cinco servicos originais mantiveram estado/PID. Nenhum reboot do Pi nesta etapa: boot real ainda requer observacao futura, configuracao persistente esta habilitada.
+- Perfis ganharam mountConnection.transport (unspecified/bluetooth/usb/network) e bluetoothMode (unconfirmed/classic-serial/ble). Novo perfil padrao indica Bluetooth com tipo a confirmar. Legados sem campos continuam validos e nao sao sobrescritos automaticamente; usuario pode selecionar Bluetooth e salvar seu perfil existente. Exportacao/importacao preservam os novos campos.
+- Arquitetura prevista: celular pela rede -> PWA -> Ekos/INDI no Pi -> transporte Bluetooth da montagem. Nao usar Bluetooth do navegador ou conexao concorrente direta. Confirmar Classic serial vs BLE e compatibilidade do controlador presencialmente; sem presumir MAC, PIN, canal, porta/baud ou conexao separada do rotador. Ver docs/MONTAGEM-BLUETOOTH.md.
+- Modelos de perfis/JSON/legados e assets/publicacao passaram. Edge/CDP movel confirmou Bluetooth/tipo pendente, salvar/recarregar, troca USB, preservacao exata do armazenamento legado e controles simulados. Regressao do painel Ekos passou com unidade automatica, atualizacao e polling encerrado ao fechar. Equipamentos fisicos nao testados.
+- Backup somente no Pi: backups/autostart-bluetooth-20261124-020801 (UTC), com arquivos anteriores, estado da unidade ausente e PIDs/estados dos servicos originais. Instrucoes/estado locais preservados no mesmo backup antes de atualizar. Sem novos backups Windows.
+- Interface: /pwa/?v=mount-bluetooth . Ajustes > Equipamentos para registrar o transporte; Conexao para leitura do Pi. Os comandos fisicos permanecem MockBridge. Nao instalar/registrar SW nem executar install.sh.
+
+---
+
 # Primeira integracao Ekos: telemetria somente leitura - 23/11/2026
 
 - Usuario autorizou continuar a integracao e informou que esta longe dos equipamentos; nao e necessario conecta-los para esta etapa. Nenhuma captura, movimento, conexao de driver ou inicializacao do Ekos foi executada.
