@@ -99,7 +99,7 @@ function renderSkyObject(){
  const selected=targetSession.selected?.id===r.id,busy=targetSession.pending||bridge.sequence.active,pointed=targetSession.pointed?.id===r.id&&selected;
  $('#sky-object-name').textContent=r.designation+' · '+r.name;
  $('#sky-object-info').textContent=(AstroAtlas.TYPE_NAMES[r.type]||'Objeto de céu profundo')+' · mag '+(r.magnitude??'—');
- $('#sky-object-coordinates').textContent='AR '+AstroAtlas.formatRA(r.ra)+' · DEC '+AstroAtlas.formatDec(r.dec);
+ $('#sky-object-coordinates').textContent='AR '+AstroAtlas.formatRA(r.ra)+' · DEC '+AstroAtlas.formatDec(r.dec)+(r.frame?' · '+r.frame+' · '+r.source:'');
  $('#sky-use').disabled=busy;$('#sky-use').textContent=selected?'Selecionado':'Selecionar';
  $('#sky-goto').disabled=!selected||busy;$('#sky-goto').textContent=targetSession.pending?'Simulando…':'GoTo sim.';
  $('#sky-frame').disabled=!pointed||busy;
@@ -115,6 +115,14 @@ function skySearch(){
  const result=atlasCatalog.search(query,'',7);if(typeof searchStellariumObject==='function'){const native=searchStellariumObject(query);if(native){result.records=result.records.filter(r=>r.id!==native.id&&AstroAtlas.normalize(r.designation)!==AstroAtlas.normalize(native.designation));result.records.unshift(native);}}list.hidden=false;
  for(const record of result.records){const b=document.createElement('button');b.type='button';b.textContent=record.designation+' · '+record.name;b.addEventListener('click',()=>{previewSkyObject(record);centerPlanetariumTarget(record);});list.append(b);}
  if(!result.records.length){const p=document.createElement('p');p.textContent='Nenhum alvo encontrado no catálogo local.';list.append(p);}
+ if(typeof queryKStars==='function')queryKStars(query,record=>{
+  if(!planetariumState.active||input.value.trim()!==query||list.hidden)return;
+  const native=atlasCatalog.addTransient(record);
+  for(const b of list.querySelectorAll('button'))if(AstroAtlas.normalize(b.textContent.split(' · ')[0])===AstroAtlas.normalize(native.designation))b.remove();
+  if(!list.querySelector('button'))list.replaceChildren();
+  const b=document.createElement('button');b.type='button';b.textContent=native.designation+' · '+native.name+' · KStars';
+  b.addEventListener('click',()=>{previewSkyObject(native);centerPlanetariumTarget(native);});list.prepend(b);
+ });
 }
 function openSkySettings(){
  // A imagem fotográfica tem resolução finita, distinta do catálogo de objetos.

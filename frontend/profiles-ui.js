@@ -29,7 +29,9 @@ function applyProfile(profile) {
 }
 function openCamera() { openCapturePanel(); }
 
-function openProfiles() {
+function openProfiles() { openProfileEditor(null); }
+function openObservedProfile(draft) { openProfileEditor(draft); }
+function openProfileEditor(draft = null) {
   const markup = '<p class="profile-notice">SIMULAÇÃO · perfis guardados somente neste navegador. Nenhuma conexão com equipamentos.</p>' +
     '<label>Perfis salvos<select id="profile-select" aria-label="Selecionar perfil salvo"></select></label>' +
     '<div class="profile-buttons"><button id="profile-use" type="button">Usar selecionado</button><button id="profile-new" type="button">Novo perfil</button></div>' +
@@ -115,7 +117,8 @@ function openProfiles() {
       } finally { input.value = ''; importButton.disabled = false; }
     });
     list(); select.value = profiles.activeId; fill(profiles.active());
-    status(profiles.warning || 'Perfil ativo: ' + profiles.active().name + '. Dados apenas neste navegador.');
+    if(draft){fill(draft);select.value='';dirty=true;status('Rascunho da leitura Ekos: revise tipo de câmera, óptica e equipamentos. Nada foi salvo ou aplicado.');}
+    else status(profiles.warning || 'Perfil ativo: ' + profiles.active().name + '. Dados apenas neste navegador.');
     form.addEventListener('input', () => { dirty = true; });
     form.addEventListener('change', () => { dirty = true; });
     select.addEventListener('change', () => {

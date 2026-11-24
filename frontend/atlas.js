@@ -20,7 +20,7 @@
   const n=Math.round(Math.abs(value)*3600);
   return (value<0?'−':'+')+String(Math.floor(n/3600)).padStart(2,'0')+'° '+String(Math.floor(n/60)%60).padStart(2,'0')+'′ '+String(n%60).padStart(2,'0')+'″';
  }
- function target(record){return {id:record.id,designation:record.designation,name:record.name,ra:record.ra,dec:record.dec,type:record.type,magnitude:record.magnitude,size:record.size};}
+ function target(record){const value={id:record.id,designation:record.designation,name:record.name,ra:record.ra,dec:record.dec,type:record.type,magnitude:record.magnitude,size:record.size};if(record.source&&record.frame){value.source=record.source;value.frame=record.frame;}return value;}
  class Catalog{
   constructor(data){
    this.metadata={...data.metadata};this.records=[];this.byId=new Map();this.aliases=new Map();this.transient=new Map();

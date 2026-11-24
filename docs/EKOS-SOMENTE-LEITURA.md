@@ -75,3 +75,25 @@ ou executar testes físicos para validar somente este painel.
 Referências oficiais: [D-Bus do Ekos](https://api.kde.org/legacy/kstars/html/group__EkosDBusInterface.html)
 e [estados de comunicação](https://api.kde.org/legacy/kstars/html/namespaceEkos.html).
 As assinaturas usadas foram verificadas também na instalação local KStars 3.8.2.
+
+## Leitura ampliada e rascunhos de câmera — 23/11/2026
+
+O snapshot inclui versão do KStars, nomes dos perfis Ekos e estado/perfil do
+agendador. Perfil do agendador não é apresentado como perfil ativo do Ekos.
+Até oito dispositivos têm propriedades padronizadas lidas por allowlist:
+conexão, RA/DEC EOD, rastreamento/park, sensor/pixel/bits, exposição informada,
+foco absoluto e ângulo do rotador. Não publica propriedades arbitrárias,
+seriais, portas, PINs ou logs. Valores não finitos/fora de faixa ficam ausentes;
+posições e exposição só são consultadas com conexão explicitamente On.
+O ciclo tem orçamento total de oito segundos, com indicação de leitura parcial.
+
+Detalhes recolhíveis preservam abertura entre atualizações. Quando o driver
+informa dimensões completas, Revisar câmera em novo perfil abre um rascunho
+local: pixels × tamanho do pixel/1000 fornece dimensão nominal em mm. Tipo de
+câmera, focal e demais equipamentos exigem revisão; não são detectados por
+esse cálculo. Nada é salvo, ativado ou escrito no Ekos até decisão explícita
+do usuário; salvar o perfil continua sendo operação da simulação local.
+
+Testes com fixtures verificaram driver desconectado, NaN, campos sensíveis
+excluídos, unidades, preservação do perfil, nomes como texto e detalhes abertos
+entre polls. Leituras físicas continuam pendentes da etapa presencial.

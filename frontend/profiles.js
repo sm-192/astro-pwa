@@ -121,7 +121,14 @@
       } catch { this.warning = 'Não foi possível salvar neste navegador. Ajustes mantidos apenas nesta sessão.'; }
     }
   }
-  const api = Object.freeze({ KEY, FORMAT, MAX_IMPORT_BYTES, DEFAULT, validate, readBundle, ProfileStore });
+  function fromObservedCamera(base, equipment) {
+    const profile=validate(base),v=equipment?.values;
+    if(!equipment?.propertiesKnown||typeof equipment.name!=='string'||!equipment.name.trim()||!v)throw Error('Câmera observada indisponível.');
+    for(const key of ['sensorWidthPx','sensorHeightPx','pixelWidthUm','pixelHeightUm'])if(typeof v[key]!=='number'||!Number.isFinite(v[key])||v[key]<=0)throw Error('Dimensões completas do sensor não foram informadas pelo driver.');
+    const candidate={...profile,id:'observed-draft',name:(equipment.name.slice(0,55)+' · leitura Ekos').slice(0,80),camera:{...profile.camera,model:equipment.name.slice(0,80),width:v.sensorWidthPx,height:v.sensorHeightPx,sensorWidthMm:v.sensorWidthPx*v.pixelWidthUm/1000,sensorHeightMm:v.sensorHeightPx*v.pixelHeightUm/1000}};
+    const result=validate(candidate);result.id='';return result;
+  }
+  const api = Object.freeze({ KEY, FORMAT, MAX_IMPORT_BYTES, DEFAULT, validate, readBundle, ProfileStore, fromObservedCamera });
   root.AstroProfiles = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(globalThis);

@@ -1,0 +1,10 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict'),A=require('../frontend/atlas.js');
+const ctx={};vm.createContext(ctx);vm.runInContext(fs.readFileSync(path.join(__dirname,'../frontend/kstars-ui.js'),'utf8'),ctx);
+const obj={id:'KSTARS:M 42',designation:'M 42',name:'Orion',aliases:['M 42'],ra:5.588,dec:-5.39,type:'bn',magnitude:4,source:'KStars',frame:'J2000'};
+const data={schemaVersion:1,source:'KStars',frame:'J2000',readOnly:true,commandsEnabled:false,object:obj};
+const r=ctx.kstarsCatalogRecord(data);assert.equal(A.target(r).frame,'J2000');assert.equal(A.target(r).source,'KStars');
+assert.equal(ctx.kstarsCatalogRecord({...data,object:null}),null);
+for(const bad of [{...obj,ra:24},{...obj,dec:91},{...obj,magnitude:Infinity},{...obj,frame:'EOD'},{...obj,aliases:['x'.repeat(161)]}])assert.throws(()=>ctx.kstarsCatalogRecord({...data,object:bad}));
+assert.throws(()=>ctx.kstarsCatalogRecord({...data,commandsEnabled:true}));
+console.log('PASS: KStars object validation, explicit source/J2000 survives session target, invalid ranges and write-enabled payloads rejected');
