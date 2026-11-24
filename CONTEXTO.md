@@ -1,3 +1,14 @@
+# Leitura da fila Capture preparada - 23/11/2026
+
+- Continuidade autorizada pelo usuario apos marco ea2d648 de telemetria ampliada e catalogo offline. Agora ha leitura condicionada da fila Capture: somente Ekos/INDI em Success, modulo Capture disponivel e camera conectada On. Nenhum start/pause/abort, carregamento de fila ou captura executado.
+- Snapshot capture separado dos controles ficticios: estado/quantidade de trabalhos, ID ativo e total/concluido, duracao/restante da exposicao e percentual calculado apenas de dados validos. IDs fora de faixa nunca consultados; mudanca de ID/quantidade durante leitura invalida o resumo. Dados ausentes/inconsistentes nao sao convertidos em zeros ou progresso inventado.
+- Painel Conexao ganhou grupo Fila no Ekos - somente leitura. Sem camera mostra aguardando. Nao altera anel de captura, contador da imagem, exposicao, perfil ou estado de GoTo da simulacao. Mensagem do perfil passou a dizer explicitamente que e simulado e nao enviou comandos, sem afirmar que equipamentos reais globais estao desconectados.
+- Testes puros de getters/validacao/captura e fixtures no navegador passaram: 3/10 e60porcento, ausencia de camera, fila alterada, IDs invalidos, percentuais/tempos impossiveis rejeitados, simulacao preservada. Regressao do painel real confirmou estado inativo/aguardando nesta instalacao. Equipamentos fisicos nao presentes; getters indexados reais ainda exigem verificacao presencial.
+- Backup somente no Pi: backups/ekos-capture-readonly-20261124-024859 (UTC), incluindo estado/instrucoes Windows antes deste registro. Servicos do proprio projeto reiniciados para carregar codigo; Caddy/servicos originais, rede, Bluetooth e equipamentos nao alterados neste segundo marco. Dois servicos readonly enabled/active.
+- Acesso /pwa/?v=ekos-capture . Proxima sessao: observer GPSd com fix/tempo validos e privacidade, associacao explicita de dispositivos reais aos perfis e revisao do protocolo de comandos. Bluetooth ainda tipo a confirmar, sem pareamento. Captura/LiveView/foco/rotador/GoTo fisicos somente com usuario presente e etapa especifica; controles atuais continuamMockBridge. Nao executar install.sh, iniciar drivers automaticamente nem registrar SW.
+
+---
+
 # Integracao ampliada Ekos/KStars e catalogo offline - 23/11/2026
 
 - Usuario autorizou prosseguir com todas as ligacoes necessarias e pediu salvar o trabalho proximo ao limite da sessao. Equipamentos nao presentes: continuamos sem conectar drivers, iniciar Ekos/INDI, parear Bluetooth, capturar ou mover qualquer motor.

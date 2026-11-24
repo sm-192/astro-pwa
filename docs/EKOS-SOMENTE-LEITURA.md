@@ -97,3 +97,27 @@ do usuário; salvar o perfil continua sendo operação da simulação local.
 Testes com fixtures verificaram driver desconectado, NaN, campos sensíveis
 excluídos, unidades, preservação do perfil, nomes como texto e detalhes abertos
 entre polls. Leituras físicas continuam pendentes da etapa presencial.
+
+## Fila de captura observada — 23/11/2026
+
+O coletor está preparado para consultar a fila existente do Ekos somente
+quando Ekos/INDI reportarem prontidão, o módulo Capture estiver disponível e
+uma câmera informar conexão On. Não inicia o módulo nem a captura.
+
+Getters fixos fornecem quantidade de trabalhos, ID ativo, frames previstos e
+concluídos, duração e segundos restantes da exposição. O percentual observado
+é calculado somente com duração/restante válidos; não é um timer inventado.
+IDs são limitados e verificados contra a quantidade de trabalhos antes de
+consultar getters indexados. A troca de ID/quantidade durante a leitura
+invalida o resumo do trabalho, em vez de misturar seus contadores.
+
+Os dados aparecem em detalhes no painel Conexão, identificados como leitura
+do Ekos. Não sobrescrevem o anel de captura, o contador da imagem nem a
+exposição simulada. Sem câmera, mostra aguardando; nenhum número é inventado.
+Não lê nomes/caminhos de arquivos de captura, não carrega filas e não chama
+start/pause/abort. Captura e Live View físicos continuam para testes presenciais.
+
+Fixtures validaram 3/10, segundos/percentual, ausência/desconexão, ID inválido,
+fila alterada e preservação dos controles simulados. Na instalação atual o
+módulo está indisponível, portanto getters indexados não foram executados em
+equipamento físico. Referência: [getters Capture D-Bus](https://api.kde.org/legacy/kstars/html/group__CaptureDBusInterface.html).

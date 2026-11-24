@@ -18,7 +18,12 @@ QUERIES = {
     'version': [SERVICE, '/KStars', GET, 'org.kde.kstars', 'version'],
     'scheduler': [SERVICE, '/KStars/Ekos/Scheduler', GET, 'org.kde.kstars.Ekos.Scheduler', 'status'],
     'schedulerProfile': [SERVICE, '/KStars/Ekos/Scheduler', GET, 'org.kde.kstars.Ekos.Scheduler', 'profile'],
+    'captureSequence': [SERVICE, '/KStars/Ekos/Capture', 'org.kde.kstars.Ekos.Capture.getSequenceQueueStatus'],
+    'captureCount': [SERVICE, '/KStars/Ekos/Capture', 'org.kde.kstars.Ekos.Capture.getJobCount'],
+    'captureActive': [SERVICE, '/KStars/Ekos/Capture', 'org.kde.kstars.Ekos.Capture.getActiveJobID'],
 }
+JOB_GETTERS = {'total':'getJobImageCount', 'completed':'getJobImageProgress',
+               'duration':'getJobExposureDuration', 'remaining':'getJobExposureProgress'}
 for module in ['Capture', 'Mount', 'Focus', 'Align', 'Guide']:
     QUERIES[module] = [SERVICE, '/KStars/Ekos/'+module, GET,
                        'org.kde.kstars.Ekos.'+module, 'status']
@@ -100,6 +105,13 @@ class Reader:
         getter = 'getSwitch' if kind == 'switch' else 'getNumber'
         return self._run([self.owner, '/KStars/INDI', 'org.kde.kstars.INDI.'+getter, device, prop, element])
 
+    def capture_job(self, field, job):
+        getter = JOB_GETTERS[field]
+        if not self.owner or type(job) is not int or not 0 <= job < 10000:
+            return None
+        return self._run([self.owner, '/KStars/Ekos/Capture',
+                          'org.kde.kstars.Ekos.Capture.'+getter, str(job)])
+
 
 def equipment(reader, names):
     result = []
@@ -130,6 +142,47 @@ def number(value, maximum=64):
         if 0 <= n <= maximum:
             return n
     return None
+
+
+def integer(value,lo,hi):
+    if isinstance(value,str) and re.fullmatch(r'-?\d{1,9}',value):
+        n=int(value)
+        if lo<=n<=hi:return n
+    return None
+
+
+def capture_state(reader,data):
+    result=dict(available=False,queueState=None,jobCount=None,activeJob=None,consistent=None)
+    ready=data['ekos']['status']==2 and data['ekos']['indiStatus']==2 and data['modules']['Capture'] is not None
+    camera=any(e['values']['connected'] is True and any(k in e['fields'] for k in ['exposureSeconds','sensorWidthPx']) for e in data['equipment'])
+    if not ready or not camera or not hasattr(reader,'capture_job'):
+        return result
+    result['available']=True
+    state=reader.query('captureSequence')
+    result['queueState']=state if state in ['Invalid','Idle','Complete','Aborted','Suspended','Error','Running','Paused','Waiting'] else None
+    count=integer(reader.query('captureCount'),0,10000);active=integer(reader.query('captureActive'),-1,9999)
+    result['jobCount']=count
+    if count is None or active is None or active>=count:
+        result['consistent']=False;return result
+    if active==-1:
+        result['consistent']=True;return result
+    total=integer(reader.capture_job('total',active),1,1000000)
+    completed=integer(reader.capture_job('completed',active),0,1000000)
+    def seconds(field):
+        try:
+            value=float(reader.capture_job(field,active))
+            return value if math.isfinite(value) and 0<=value<=86400 else None
+        except (TypeError,ValueError):return None
+    duration=seconds('duration');remaining=seconds('remaining')
+    same=integer(reader.query('captureActive'),-1,9999)==active and integer(reader.query('captureCount'),0,10000)==count
+    result['consistent']=same
+    if not same:return result
+    if total is None or completed is None or completed>total:total=completed=None
+    if duration is None or remaining is None or remaining>duration:remaining=None
+    percent=100*(1-remaining/duration) if duration and remaining is not None else None
+    result['activeJob']=dict(id=active,total=total,completed=completed,
+                             exposureSeconds=duration,remainingSeconds=remaining,exposurePercent=percent)
+    return result
 
 
 def collect(reader, clock=time.time):
@@ -171,6 +224,7 @@ def collect(reader, clock=time.time):
         data['configuration']['schedulerProfile'] = profile if profile and safe_names(profile) == [profile] else None
         if data['devices']['known'] and hasattr(reader, 'device_properties'):
             data['equipment'] = equipment(reader, data['devices']['names'])
+    data['capture'] = capture_state(reader,data)
     data['equipmentTruncated'] = len(data['devices']['names']) > len(data['equipment'])
     data['collectionComplete'] = getattr(reader, 'deadline', None) is None or time.monotonic() < reader.deadline
     data['observedAt'] = round(started * 1000)

@@ -81,3 +81,35 @@ with patch.object(e.subprocess,'run') as run:
     run.reset_mock();reader.deadline=0
     assert reader.query('version') is None;run.assert_not_called()
 print('PASS: bounded inventory, profile names, disconnected positions hidden, NaN rejected and sensitive properties excluded')
+
+class CaptureFake(DeviceFake):
+    def __init__(self,connected='On',change=False):
+        super().__init__(connected);self.values.update({'ekos':'2','indi':'2','Capture':'0',
+              'captureSequence':'Running','captureCount':'2','captureActive':'0'})
+        self.job_reads=[];self.active_reads=0;self.change=change
+    def query(self,key):
+        if key=='captureActive':
+            self.active_reads+=1
+            if self.change and self.active_reads>1:return '1'
+        return super().query(key)
+    def capture_job(self,field,job):
+        self.job_reads.append((field,job));assert job==0
+        return {'total':'10','completed':'3','duration':'30','remaining':'12'}[field]
+fake=CaptureFake();c=e.collect(fake,lambda:100)['capture']
+assert c['available'] and c['consistent'] and c['activeJob']['total']==10
+assert c['activeJob']['completed']==3 and c['activeJob']['remainingSeconds']==12
+assert c['activeJob']['exposurePercent']==60
+fake=CaptureFake('Off');c=e.collect(fake,lambda:100)['capture'];assert not c['available'] and not fake.job_reads
+fake=CaptureFake(change=True);c=e.collect(fake,lambda:100)['capture'];assert c['consistent'] is False and c['activeJob'] is None
+fake=CaptureFake();fake.values['captureActive']='-1';fake.values['captureCount']='0'
+c=e.collect(fake,lambda:100)['capture'];assert c['consistent'] and c['activeJob'] is None and not fake.job_reads
+fake=CaptureFake();fake.values['captureActive']='99';c=e.collect(fake,lambda:100)['capture'];assert not c['consistent'] and not fake.job_reads
+reader=e.Reader();reader.executable='qdbus6';reader.bind(':1.9')
+with patch.object(e.subprocess,'run') as run:
+    for bad in [-1,10000,True,'0']:
+        assert reader.capture_job('total',bad) is None
+    run.assert_not_called()
+    try:reader.capture_job('start',0)
+    except KeyError:pass
+    else:raise AssertionError('Capture write method accepted')
+print('PASS: capture queue only when ready/connected, counts/time/progress, changing queue rejected, invalid IDs never queried')

@@ -14,3 +14,11 @@ assert.equal(sandbox.ekosSnapshot(fixture,100000).equipment[0].values.raHoursEOD
 for(const value of [NaN,Infinity,25,'<script>']){const copy=structuredClone(fixture);copy.equipment[0].values.raHoursEOD=value;assert.throws(()=>sandbox.ekosSnapshot(copy,100000));}
 const phantom=structuredClone(fixture);phantom.equipment[0].name='Unreported';assert.throws(()=>sandbox.ekosSnapshot(phantom,100000));
 console.log('PASS: detailed telemetry validated; phantom devices and nonfinite/range/type errors rejected');
+const capture={available:true,queueState:'Running',jobCount:2,consistent:true,activeJob:{id:0,total:10,completed:3,exposureSeconds:30,remainingSeconds:12,exposurePercent:60}};
+assert.equal(sandbox.ekosSnapshot({...data,capture},100000).capture.activeJob.completed,3);
+for(const j of [{...capture.activeJob,completed:11},{...capture.activeJob,remainingSeconds:31},{...capture.activeJob,exposurePercent:101},{...capture.activeJob,id:-1}])assert.throws(()=>sandbox.ekosSnapshot({...data,capture:{...capture,activeJob:j}},100000));
+assert.throws(()=>sandbox.ekosSnapshot({...data,capture:{...capture,consistent:false}},100000));
+assert.throws(()=>sandbox.ekosSnapshot({...data,capture:{...capture,available:false}},100000));
+assert.throws(()=>sandbox.ekosSnapshot({...data,capture:{...capture,jobCount:0}},100000));
+assert.throws(()=>sandbox.ekosSnapshot({...data,capture:{...capture,activeJob:{...capture.activeJob,exposurePercent:70}}},100000));
+console.log('PASS: observed capture progress validated; inconsistent/invalid counts and impossible durations rejected');

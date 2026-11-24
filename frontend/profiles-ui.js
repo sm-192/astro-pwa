@@ -23,7 +23,7 @@ function applyProfile(profile) {
   $('#mount-button').title = 'Montagem do perfil simulado: ' + (profile.mount || 'não configurada');
   $('#mount-profile-name').textContent = profile.mount || 'Sem montagem';
   $('#connection-button').title = 'Perfil simulado ativo: ' + profile.name;
-  $('#rotation-status').textContent = 'Perfil: ' + profile.name + '. Nenhum equipamento conectado.';
+  $('#rotation-status').textContent = 'Perfil simulado: ' + profile.name + '. Nenhum comando físico enviado.';
   refreshRotation(); positionImage();
   if(typeof planetariumState!=='undefined'&&planetariumState.active)requestSkyDraw();
 }

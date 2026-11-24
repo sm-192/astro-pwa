@@ -15,6 +15,11 @@ function ekosSnapshot(data,now=Date.now()){
    for(const [key,[,lo,hi]] of Object.entries(EKOS_FIELDS)){const v=e.values[key];if(v!==null&&(lo==='boolean'?typeof v!=='boolean':typeof v!=='number'||!Number.isFinite(v)||v<lo||v>hi))throw Error('Valor observado inválido.');}
   }
  }
+ if(data.capture!==undefined){const c=data.capture,int=(v,lo,hi)=>v===null||Number.isInteger(v)&&v>=lo&&v<=hi,num=(v,lo,hi)=>v===null||typeof v==='number'&&Number.isFinite(v)&&v>=lo&&v<=hi;
+  if(!c||typeof c.available!=='boolean'||![null,true,false].includes(c.consistent)||!int(c.jobCount,0,10000)||!(c.queueState===null||['Invalid','Idle','Complete','Aborted','Suspended','Error','Running','Paused','Waiting'].includes(c.queueState)))throw Error('Fila observada inválida.');
+  const j=c.activeJob;if(j!==null&&(!j||!c.available||c.consistent!==true||!Number.isInteger(j.id)||j.id<0||c.jobCount===null||j.id>=c.jobCount||!int(j.total,1,1000000)||!int(j.completed,0,1000000)||(j.total===null)!==(j.completed===null)||j.total!==null&&j.completed!==null&&j.completed>j.total||!num(j.exposureSeconds,0,86400)||!num(j.remainingSeconds,0,86400)||j.remainingSeconds!==null&&(j.exposureSeconds===null||j.remainingSeconds>j.exposureSeconds)||!num(j.exposurePercent,0,100)))throw Error('Progresso observado inválido.');
+  if(j&&j.exposurePercent!==null&&(!(j.exposureSeconds>0)||j.remainingSeconds===null||Math.abs(j.exposurePercent-100*(1-j.remainingSeconds/j.exposureSeconds))>1e-6))throw Error('Percentual observado inconsistente.');
+ }
  return data;
 }
 function openEkosStatus(){
@@ -47,6 +52,13 @@ function openEkosStatus(){
     }
     if(data.equipmentTruncated)row('Inventário','Detalhes limitados aos primeiros oito dispositivos');
     if(data.collectionComplete===false)row('Consulta','Parcial; algumas leituras não ficaram disponíveis a tempo');
+    if(data.capture){const c=data.capture,g=group('capture','Fila no Ekos · somente leitura');if(!c.available)row('Leitura','Aguardando Ekos pronto e câmera conectada',g);else{
+     const states={Invalid:'Indefinida',Idle:'Ociosa',Complete:'Concluída',Aborted:'Interrompida',Suspended:'Suspensa',Error:'Erro',Running:'Em andamento',Paused:'Pausada',Waiting:'Aguardando'};
+     row('Fila',states[c.queueState]??'Indisponível',g);row('Trabalhos',c.jobCount??'Indisponível',g);
+     if(c.consistent===false)row('Trabalho ativo','Leitura incompleta ou fila alterada durante a consulta',g);
+     else if(c.activeJob){const j=c.activeJob;row('Trabalho',j.id+1,g);row('Frames',j.completed===null||j.total===null?'Indisponíveis':j.completed+'/'+j.total,g);row('Exposição/s',j.exposureSeconds??'Indisponível',g);row('Restante/s',j.remainingSeconds??'Indisponível',g);row('Exposição observada',j.exposurePercent===null?'Indisponível':j.exposurePercent.toFixed(1)+'%',g);}
+     else row('Trabalho ativo','Nenhum',g);
+    }}
     row('Leitura',new Date(data.observedAt).toLocaleTimeString('pt-BR'));
    }catch(error){if(active()&&id===generation){values.replaceChildren();summary.textContent=error.name==='AbortError'?'Leitura interrompida ou sem resposta.':error.message;}}
    finally{clearTimeout(timeout);if(active()&&id===generation)timer=setTimeout(refresh,5000);}
