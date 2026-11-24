@@ -1,3 +1,15 @@
+# Icones fornecidos pelo usuario aplicados - 24/11/2026
+
+- Usuario forneceu arquivo local Icones Astroberry.md e escolheu explicitamente histograma de LINHAS, nao barras. Fonte preservada em docs/ICONES-REFERENCIA.md, com os22 simbolos SVG originais; arquivo local do usuario intacto.
+- Sprite inline atualizado e referencias associadas aos botoes: Wi-Fi, camera, OnStepX, foco, rotador, planetario, opcoes, histograma, Plate Solve, reticulo, coordenadas, enquadramento, mosaico, desktop, ajustes, tela cheia, recolher, parametros, exposicao e download. Reticulo/foco agora usam simbolos distintos; configuracao da camera usa parametros. Busca, marca Astroberry, bateria e aviso de orientacao preservados por nao terem substitutos no conjunto.
+- Traco1.75 e currentColor, com tamanhos responsivos existentes e rotulos acessiveis preservados. Histograma-barras fica somente como alternativa no sprite e nao e usado na interface.
+- Obturador usa geometria inline do arquivo (viewBox24, anel9 e miolo5.5), preservando classes/variavel --exposure-percent da sequencia simulada. Sem animacao CSS independente: pausa/retomada continuam respeitando o modelo. Estado inicial sem ponto verde; botoes de pausa/retomada preservados.
+- Backup datado/verificado somente no Pi: backups/icons-20261124-032005. Alterados somente frontend/index.html/style.css, fonte de referencia e registros. Nenhum backend, servico, rede, driver, hardware, captura real ou SW alterado.
+- verify-assets e verify-published-static passaram (32 assets). Inspecao Edge/CDP em900x410 eDPR2.75 validou geometria de19 icones visiveis, histogramalinha/reticulo/parametros, progresso/pausa/retomada MockBridge, ausencia de assets externos e errosJS. Ajuste final confirmou anel invisivel em0 e visivel com progresso. Screenshot E:/Astroberry-QA/icons-20261124.png; teste fisico no Redmi ainda pendente.
+- Link para revisar: http://192.168.18.18/pwa/?v=icons . Implementacoes Ekos/KStars e restricoes fisicas anteriores permanecem vigentes.
+
+---
+
 # Leitura da fila Capture preparada - 23/11/2026
 
 - Continuidade autorizada pelo usuario apos marco ea2d648 de telemetria ampliada e catalogo offline. Agora ha leitura condicionada da fila Capture: somente Ekos/INDI em Success, modulo Capture disponivel e camera conectada On. Nenhum start/pause/abort, carregamento de fila ou captura executado.
