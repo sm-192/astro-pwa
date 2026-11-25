@@ -7,6 +7,9 @@ from pathlib import Path
 import hashlib,math,os,secrets,shutil,signal,subprocess,threading,time
 from capture_files import FileError
 
+# One local solver at a time across polar and single-image workflows.
+SOLVER_SLOT=threading.BoundedSemaphore(1)
+
 
 class PolarError(Exception):
     def __init__(self,code,status=409):
@@ -72,6 +75,7 @@ class PolarAlignment:
         self.root=Path(root or Path(__file__).resolve().parents[1]/'run')
         self.lock=threading.Lock();self.points=[];self.result=None;self.error=None;self.site=None
         self.state='idle';self.session=secrets.token_hex(8);self.cancel=threading.Event();self.requests={}
+        self.work_subdir='polar'
         self.solve=self.solve_file
 
     def snapshot(self):
@@ -129,6 +133,11 @@ class PolarAlignment:
             with self.lock:self.error='polar-processing-failed';self.state='ready' if self.site else 'idle'
 
     def solve_file(self,path,fov,cancel):
+        if not SOLVER_SLOT.acquire(blocking=False):raise PolarError('solver-busy')
+        try:return self._solve_file(path,fov,cancel)
+        finally:SOLVER_SLOT.release()
+
+    def _solve_file(self,path,fov,cancel):
         from astropy.utils import iers
         iers.conf.auto_download=False;iers.conf.auto_max_age=None
         from astropy.io import fits
@@ -137,7 +146,8 @@ class PolarAlignment:
         solver=shutil.which('solve-field');config=self.root/'astrometry/astrometry.cfg'
         if not solver:raise PolarError('solver-unavailable',503)
         if not config.is_file():raise PolarError('indexes-unavailable',503)
-        folder=self.root/'polar'/self.session/secrets.token_hex(6);folder.mkdir(parents=True)
+        if cancel.is_set():raise PolarError('cancelled')
+        folder=self.root/self.work_subdir/self.session/secrets.token_hex(6);folder.mkdir(parents=True)
         source_path=folder/'input.fits'
         with self.files.open_file(path,allow_completed=self.completed(path)) as source:
             if os.fstat(source.fileno()).st_size>512*1024*1024:raise PolarError('image-too-large',413)
@@ -175,7 +185,17 @@ class PolarAlignment:
         header['NAXIS']=2;header['NAXIS1']=width;header['NAXIS2']=height
         wcs=WCS(header).celestial
         coordinate=wcs.pixel_to_world((width-1)/2,(height-1)/2).icrs
+        cx,cy=(width-1)/2,(height-1)/2
+        up=wcs.pixel_to_world(cx,cy+1).icrs
+        right=wcs.pixel_to_world(cx+1,cy).icrs
+        left_edge=wcs.pixel_to_world(-.5,cy).icrs;right_edge=wcs.pixel_to_world(width-.5,cy).icrs
+        bottom_edge=wcs.pixel_to_world(cx,-.5).icrs;top_edge=wcs.pixel_to_world(cx,height-.5).icrs
         result=dict(raDegrees=number(coordinate.ra.deg,0,360)%360,decDegrees=number(coordinate.dec.deg,-90,90),utc=observed.isot,
                     sha256=hashlib.sha256(source_path.read_bytes()).hexdigest(),width=width,height=height,
-                    source='astrometry.net-local',frame='ICRS')
+                    source='astrometry.net-local',frame='ICRS',
+                    scaleXArcsec=number(coordinate.separation(right).arcsec,1e-8,36000),
+                    scaleYArcsec=number(coordinate.separation(up).arcsec,1e-8,36000),
+                    fitsYPositionAngleDegrees=number(coordinate.position_angle(up).deg,0,360),
+                    fieldWidthDegrees=number(left_edge.separation(right_edge).deg,1e-8,180),
+                    fieldHeightDegrees=number(bottom_edge.separation(top_edge).deg,1e-8,180))
         return result

@@ -11,7 +11,7 @@ function showPlanetarium(record){
   planetariumState.photoNote=$('#sensor-note').textContent;planetariumState.photoCaption=$('#fov-caption').textContent;$('#sensor-note').textContent='Campo angular calculado pelo sensor e distância focal do perfil. Céu equatorial de catálogo; sem apontamento real.';planetariumState.photoField=!$('#fov-frame').hidden;planetariumState.active=true;
   $('#stage').classList.add('planetarium-mode');$('#planetarium-canvas').hidden=false;$('#sky-toolbar').hidden=false;$('#sky-readout').hidden=false;
   $('#image-source').textContent='Planetário · catálogo local';$('#demo-label').hidden=true;
-  $('#histogram-button').disabled=true;$('#solve-button').disabled=true;
+  $('#histogram-button').disabled=true;$('#solve-button').disabled=false;
   state.framing=true;$('#fov-frame').hidden=false;$('#stage').classList.add('framing-active');
  }
  $('#utility-panel').hidden=true;hideMount();closeFraming();

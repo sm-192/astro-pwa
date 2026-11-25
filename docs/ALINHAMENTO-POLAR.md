@@ -107,3 +107,10 @@ Referências oficiais: [geometria PolarAlign do KStars 3.8](https://github.com/K
 [Astrometry.net](https://astrometry.net/doc/readme.html),
 [índices 4200](https://data.astrometry.net/4200/),
 [créditos das demonstrações](https://github.com/dstndstn/astrometry.net/blob/main/demo/CREDITS).
+
+
+## Solver compartilhado - 25/11/2026 UTC
+
+Plate Solve individual agora usa a mesma base local, com uma trava comum para
+evitar duas resolucoes concorrentes. Resultados e cancelamento continuam
+separados. Veja [Plate Solve e centralizacao](PLATE-SOLVE-E-CENTRALIZACAO.md).
