@@ -41,10 +41,11 @@ ficam separados; nenhum processo/painel apaga medidas do outro. Cancelamento
 atinge apenas o processo de solver próprio. Arquivos originais, índices,
 backups e outros processos são preservados.
 
-GET `/pwa/bridge/alignment` informa estado/resultado. POST apenas `/solve` e
-`/cancel`, com mesma origem, CSRF, idempotência e validação. `/goto` e `/sync`
-são recusados; não há chamadas a INDI, D-Bus de movimento ou captura nesta
-ferramenta. Serviço próprio e Caddy existentes, sem novas portas/configurações.
+GET `/pwa/bridge/alignment` informa estado/resultado. POST apenas `/solve`,
+`/capture` e `/cancel`, com mesma origem, CSRF, idempotência e validação.
+`/goto` e `/sync` são recusados. Captura usa somente o adaptador de câmera
+já existente; nenhum comando de montagem. Serviço próprio e Caddy existentes,
+sem novas portas/configurações.
 
 Limites iguais aos do assistente polar: FITS 2D com DATE-OBS UTC, arquivo até
 512 MiB/64 milhões de pixels, CPU60 s/parede90 s. Imagens de sessões ativas
@@ -82,6 +83,37 @@ ou o ciclo automático acima. Os botões GoTo existentes continuam simulados.
 
 Backup verificado no Pi: `backups/plate-solve-20261125-023943`.
 Nenhuma exposição física, streaming, conexão de driver ou movimento executado.
+
+## Capturar e resolver — 25/11/2026
+
+Agora há um botão explícito **Capturar e resolver · REAL**. Requer câmera já
+conectada no Ekos, modo real selecionado e câmera habilitada; perfil somente
+câmera, fila preservada e Live View parado. O backend reserva o solver antes
+de iniciar uma única exposição Light/FITS. ISO/ganho/opções vêm da configuração
+da câmera; exposição tem campo próprio. Quantidade, tipo e formato da sessão
+normal não são alterados. Original é salvo na organização normal de capturas.
+
+O Pi aguarda o arquivo confirmado do lote aceito e resolve automaticamente,
+sem nova ação no celular. Perder Wi-Fi ou fechar a página não interrompe essa
+operação; reabrir Plate Solve recupera estado/resultado. Isso não é persistência
+após reboot/reinício da ponte: não reiniciar o serviço durante a operação.
+
+**Cancelar operação** tenta abortar somente a exposição desse lote quando
+ainda pertence à PWA, ou cancela apenas seu solver após a captura. Mudança de
+fila/proprietário impede interferência na nova operação. Se estado/parada não
+forem confirmados, mostra erro e pede conferir o Ekos; não repete comandos.
+Limite de espera da captura: exposição +120 s; ausência de arquivo após o
+término é tratada como erro. Não é sequência contínua nem GoTo corretivo.
+
+Corrigido um erro no leitor de capacidades: limites de ganho/offset não podem
+substituir os limites de exposição. Regressão usa limites diferentes para
+verificar essa independência.
+
+Validação adicional: `verify-capture-solve.py` usa câmera/solver falsos para
+um Light/FITS, arquivo confirmado, idempotência, cancelamento restrito, fila
+substituída e reserva do solver antes de capturar. Navegador com respostas
+interceptadas verifica modo/habilitação e preservação das configurações.
+Nenhum disparo físico realizado. Backup `capture-solve-20261125-025401`.
 
 Referências: [fluxo Capture & Solve do Ekos](https://kstars-docs.kde.org/en/user_manual/ekos-align.html),
 [SkyCoord e referenciais](https://docs.astropy.org/en/stable/coordinates/skycoord.html),

@@ -15,7 +15,7 @@ FILES=CaptureFiles(CAMERA.root,lambda: CAMERA.run['relative'] if CAMERA.run and 
 FILE_SLOTS=threading.BoundedSemaphore(2)
 PREVIEW=ImagePreview(FILES,CAMERA.completed_image)
 POLAR=PolarAlignment(FILES,completed=CAMERA.completed_image)
-ALIGNMENT=PlateAlignment(FILES,completed=CAMERA.completed_image)
+ALIGNMENT=PlateAlignment(FILES,completed=CAMERA.completed_image,camera=CAMERA)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -162,7 +162,7 @@ class Handler(BaseHTTPRequestHandler):
             token=self.headers.get('X-Astroberry-CSRF','')
             if not hmac.compare_digest(token.encode(),CAMERA.csrf.encode()):
                 return self.reply(403,{'error':'session-expired'})
-            allowed=['solve','cancel'] if alignment else ['reset','measure','cancel'] if polar else ['arm','release','start','pause','resume','abort','live-start','live-stop']
+            allowed=['solve','capture','cancel'] if alignment else ['reset','measure','cancel'] if polar else ['arm','release','start','pause','resume','abort','live-start','live-stop']
             if path.path[len(prefix):] not in allowed:
                 return self.reply(404,{'error':'action-denied'})
             if self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('Transfer-Encoding'):

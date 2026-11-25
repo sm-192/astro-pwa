@@ -11,7 +11,17 @@
   'capture-writing':'A imagem ainda não foi confirmada como concluída.',
   'solver-unavailable':'Solver offline indisponível no Pi.',
   'indexes-unavailable':'Índices offline indisponíveis.',
-  'cancelled':'Resolução cancelada.'};
+  'cancelled':'Operação cancelada.',
+  'camera-not-armed':'Habilite a câmera real antes de capturar.',
+  'ekos-not-ready':'Conecte a câmera no Ekos antes de capturar.',
+  'camera-only-required':'Nesta etapa use um perfil somente câmera.',
+  'capture-stop-unconfirmed':'Parada não confirmada. Confira a captura no Ekos antes de repetir.',
+  'capture-state-unavailable':'Estado da captura não confirmado. Confira o Ekos antes de repetir.',
+  'capture-file-unavailable':'Exposição terminou, mas o FITS não foi localizado.',
+  'capture-not-completed':'A captura foi interrompida ou falhou.',
+  'capture-timeout':'A captura excedeu o tempo de espera.',
+  'live-view-active':'Pare o Live View antes de capturar.',
+  'capture-ownership-lost':'A fila mudou. Confira o Ekos antes de continuar.'};
  async function request(action,body){
   const url=new URL('bridge/alignment'+(action?'/'+action:''),location.href);
   if(url.origin!==location.origin||!url.pathname.startsWith('/pwa/bridge/alignment'))throw Error('Endereço inválido.');
@@ -44,13 +54,18 @@
  function render(){
   if(!$('#alignment-panel'))return;
   const busy=pending||data?.state==='solving',r=data?.result,s=r?.solution,c=r?.comparison;
-  $('#alignment-status').textContent=!data?'Consultando solver no Pi…':data.error?errors[data.error]||'Falha ao resolver a imagem.':data.state==='solving'?'Resolvendo pixels da imagem no Pi…':r?'Imagem resolvida · nenhuma movimentação enviada.':'Selecione um FITS salvo para resolver offline.';
+  $('#alignment-status').textContent=!data?'Consultando solver no Pi…':data.error?errors[data.error]||'Falha ao resolver a imagem.':data.state==='solving'?(data.phase==='capturing'?'Capturando um Light FITS real no Pi…':'Preparando/resolvendo pixels no Pi…'):r?'Imagem resolvida · nenhuma movimentação enviada.':'Selecione um FITS salvo ou capture uma medida real.';
   $('#alignment-path').value=selected;
   $('#alignment-target').textContent=selectedTarget()?'Comparar com: '+selectedTarget().name+' · '+selectedTarget().frame:'Sem alvo selecionado: será mostrado somente o campo resolvido.';
   $('#alignment-solve').disabled=busy||!data||!data.solverAvailable||!data.indexesReady||!selected;
   $('#alignment-cancel').disabled=pending||data?.state!=='solving';
   $('#alignment-path').disabled=busy;$('#alignment-fov').disabled=busy;$('#alignment-tolerance').disabled=busy;
   $('#alignment-last').disabled=busy||!cameraControl.data?.run?.latestImage?.match(/\.(fits?|fts)$/i);
+  const cam=cameraControl,caps=cam.data?.capabilities;
+  const ready=cam.real&&cam.data?.ready&&cam.data.armed&&!cam.active()&&!cam.data?.live?.active&&caps?.encodings.some(e=>e.id==='FITS');
+  $('#alignment-capture').disabled=busy||!data?.captureSupported||!ready||!data?.solverAvailable||!data?.indexesReady;
+  $('#alignment-exposure').disabled=busy;
+  if(caps){$('#alignment-exposure').min=caps.exposure.min;$('#alignment-exposure').max=caps.exposure.max;}
   $('#alignment-preview').disabled=!r;$('#alignment-center').disabled=!r;
   $('#alignment-result').hidden=!r;
   if(!r)return;
@@ -71,18 +86,20 @@
  }
  function open(){
   utility('Plate Solve · campo real',
-   '<div id="alignment-panel"><p class="profile-notice">Resolve um FITS salvo no Pi. Não captura, sincroniza ou movimenta a montagem. GoTo real ainda não está habilitado.</p>'+
+   '<div id="alignment-panel"><p class="profile-notice">Resolve FITS no Pi. Capturar e resolver dispara uma exposição REAL quando a câmera está habilitada. Não sincroniza ou movimenta a montagem.</p>'+
    '<p id="alignment-status" role="status"></p><label>Arquivo FITS<input id="alignment-path" maxlength="1024" placeholder="Selecione em Arquivos"></label>'+
    '<div class="capture-actions"><button id="alignment-last">Último FITS da sessão</button><button id="alignment-files">Abrir arquivos</button></div>'+
    '<p id="alignment-target"></p><div class="capture-grid"><label>Campo aproximado · °<input id="alignment-fov" type="number" min="0.1" max="120" step="any"></label><label>Tolerância · segundos de arco<input id="alignment-tolerance" type="number" min="1" max="3600" step="any" value="30" required></label></div>'+
    '<p class="hint">Campo sugerido pelo perfil; apague para busca cega. Índices atuais priorizam campos amplos. A comparação usa o alvo selecionado ao iniciar a resolução.</p>'+
-   '<div class="capture-actions"><button id="alignment-solve" class="green">Resolver e comparar</button><button id="alignment-cancel">Cancelar solução</button></div>'+
+   '<label>Exposição para resolver · s<input id="alignment-exposure" type="number" min="0.001" max="3600" step="any" required></label><div class="capture-actions"><button id="alignment-capture" class="green">Capturar e resolver · REAL</button><button id="alignment-camera">Configurar câmera</button></div><p class="hint">Uma foto Light/FITS, usando ISO/ganho da câmera. Mantém as configurações da sessão. A operação continua no Pi se o celular desconectar. Cancelar operação interrompe somente sua captura ou solução; não há nova tentativa automática.</p>'+
+   '<div class="capture-actions"><button id="alignment-solve" class="green">Resolver arquivo</button><button id="alignment-cancel">Cancelar operação</button></div>'+
    '<section id="alignment-result" hidden><h3 id="alignment-offset"></h3><p id="alignment-coordinates"></p><p id="alignment-metrics"></p><p id="alignment-directions"></p><p id="alignment-result-path" class="camera-path"></p>'+
    '<svg id="alignment-plot" viewBox="0 0 200 200" role="img" aria-label="Distância do centro da foto ao alvo" style="display:block;width:180px;height:180px;max-width:100%;margin:auto"><circle cx="100" cy="100" r="76" fill="none" stroke="#ffffff44"/><path d="M24 100H176M100 24V176" stroke="#ffffff55"/><circle id="alignment-plot-tolerance" cx="100" cy="100" r="1" fill="#00993322" stroke="#009933"/><line id="alignment-plot-line" x1="100" y1="100" x2="100" y2="100" stroke="#009933"/><circle id="alignment-plot-target" cx="100" cy="100" r="4" fill="#00cc55"/><g fill="#ddd" stroke="none" font-size="12"><text x="96" y="15">N</text><text x="8" y="104">L</text><text x="181" y="104">O</text></g></svg>'+
    '<p id="alignment-plot-caption" class="hint"></p></section><div class="capture-actions"><button id="alignment-preview">Ver imagem resolvida</button><button id="alignment-center">Centrar vista no resultado</button></div>'+
    '<p class="hint">Arquivo salvo não é telemetria atual. Dentro da tolerância não confirma apontamento atual ou alinhamento polar. Correção automática da montagem será integrada separadamente.</p></div>',()=>{
     $('#utility-panel').classList.add('capture-panel');
     $('#alignment-path').value=selected;$('#alignment-fov').value=Math.min(120,F.fieldOfView(state.focal,state.camera).width).toFixed(2);
+    $('#alignment-exposure').value=cameraControl.settings.exposure;
     $('#alignment-path').oninput=e=>{selected=e.target.value;render();};
     $('#alignment-last').onclick=()=>{selected=cameraControl.data?.run?.latestImage||'';render();};
     $('#alignment-files').onclick=()=>captureFilesUI.open();
@@ -91,6 +108,13 @@
      command('solve',{path:selected,fov:f.value===''?null:f.valueAsNumber,toleranceArcsec:t.valueAsNumber,target:selectedTarget()});
     };
     $('#alignment-cancel').onclick=()=>command('cancel');
+    $('#alignment-camera').onclick=()=>cameraControl.real?cameraControl.open():cameraControl.enter();
+    $('#alignment-capture').onclick=()=>{
+     const f=$('#alignment-fov'),t=$('#alignment-tolerance'),e=$('#alignment-exposure');if(!f.reportValidity()||!t.reportValidity()||!e.reportValidity())return;
+     const target=selectedTarget();
+     command('capture',{fov:f.value===''?null:f.valueAsNumber,toleranceArcsec:t.valueAsNumber,target,
+      settings:{...cameraControl.settings,camera:cameraControl.data?.camera,exposure:e.valueAsNumber,target:target?.name||cameraControl.settings.target||'plate-solve'}});
+    };
     $('#alignment-preview').onclick=()=>{if(data?.result)imagePreviewUI.show(data.result.path);};
     $('#alignment-center').onclick=()=>{
      const s=data?.result?.solution;if(!s)return;
@@ -100,5 +124,7 @@
    });
   if(!timer)timer=setInterval(()=>{if(data?.state==='solving'||$('#alignment-panel')&&!$('#utility-panel').hidden)refresh();},2000);
  }
+ const cameraRender=cameraControl.render.bind(cameraControl);
+ cameraControl.render=function(){cameraRender();render();};
  globalThis.plateAlignmentUI={open,useImage(path){selected=path;open();}};
 })();

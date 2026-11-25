@@ -58,6 +58,7 @@ vectors={'CCD_EXPOSURE':dict(permission='rw',elements=[dict(name='CCD_EXPOSURE_V
          'CCD_TRANSFER_FORMAT':dict(elements=[dict(name='FORMAT_FITS',label='FITS',value='On')])}
 for key in ['GAIN','OFFSET']:vectors['CCD_'+key]=dict(permission='rw',elements=[dict(name=key,min='0',max='500',step='1',value='10')])
 caps=capabilities(vectors);assert caps['controls']['gain']['value']==10
+assert caps['exposure']==dict(min=.001,max=3600),'Gain/offset must not replace exposure limits'
 settings=dict(camera='Dedicated CCD',exposure=2,quantity=1,frameType='LIGHT',target='M42',isoIndex=None,formatId=None,encoding='FITS',separateFolders=True,gain=200,offset=20)
 configured=configuration(settings,caps);xml,_=sequence_xml(configured,Path('/safe'),'24112026');job=ET.fromstring(xml).find('Job')
 assert job.findtext("Properties/PropertyVector[@name='CCD_GAIN']/OneElement[@name='GAIN']")=='200.0'

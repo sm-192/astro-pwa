@@ -24,12 +24,15 @@ try{
 
 
  let snapshot={schemaVersion:1,source:'plate-alignment',simulated:false,mountCommandsEnabled:false,state:'idle',result:null,error:null,job:null,solverAvailable:true,indexesReady:true,csrf:'fixture-token'};
- const calls=[];let solves=0;
+ snapshot.captureSupported=true;
+ const calls=[];let solves=0,lastResult=null,captureSettings=null;
+ const cameraFixture={schemaVersion:1,source:'ekos-camera',simulated:false,ready:true,armed:true,csrf:'fixture-token',camera:'Test camera',cameras:['Test camera'],run:null,error:null,capabilities:{exposure:{min:.001,max:3600},iso:[],formats:[],frameTypes:['LIGHT','DARK'],encodings:[{id:'FITS',label:'FITS'}],liveView:false},live:{owned:false,active:false}};
  await send('Fetch.enable',{patterns:[{urlPattern:'*/pwa/bridge/*',requestStage:'Request'}]});
  const previous=ws.onmessage;ws.onmessage=async e=>{
   const m=JSON.parse(e.data);if(m.method!=='Fetch.requestPaused')return previous(e);
   const {requestId,request}=m.params,url=new URL(request.url);calls.push({path:url.pathname,method:request.method});let result={};
   if(url.pathname.endsWith('/alignment'))result=snapshot;
+  else if(url.pathname.endsWith('/camera'))result=cameraFixture;
   else if(request.method==='POST'){
    assert(url.pathname.startsWith('/pwa/bridge/alignment/'),'Hardware command attempted');
    assert.equal(request.headers['X-Astroberry-CSRF']||request.headers['x-astroberry-csrf'],'fixture-token');
@@ -39,6 +42,10 @@ try{
     solves++;snapshot.job='fixture-'+solves;snapshot.error=null;
     snapshot.state=solves===1?'complete':'solving';
     snapshot.result=solves===1?{path:input.path,solution:{raDegrees:83.8,decDegrees:-5.4,utc:'2026-11-24T22:00:00',fieldWidthDegrees:4,fieldHeightDegrees:3,scaleXArcsec:2,scaleYArcsec:2,fitsYPositionAngleDegrees:15},comparison:{target:input.target,separationArcsec:12,toleranceArcsec:30,withinTolerance:true,eastArcsec:10,northArcsec:6}}:null;
+    if(snapshot.result)lastResult=snapshot.result;
+   }else if(action==='capture'){
+    captureSettings=input.settings;assert.equal(input.settings.camera,'Test camera');
+    snapshot.state='complete';snapshot.error=null;snapshot.result=lastResult;
    }else if(action==='cancel'){snapshot.state='error';snapshot.error='cancelled';snapshot.result=null;}else throw Error(action);
    result={ok:true};
   }
@@ -60,9 +67,17 @@ try{
  await value("plateAlignmentUI.useImage('test.fits')");await until("!document.querySelector('#alignment-solve').disabled");
  await value("document.querySelector('#alignment-solve').click()");await until("!document.querySelector('#alignment-cancel').disabled");
  await value("document.querySelector('#alignment-cancel').click()");await until("document.querySelector('#alignment-status').textContent.includes('cancelada')");
+ assert.equal(await value("document.querySelector('#alignment-capture').disabled"),true,'Unarmed/unselected real mode could capture');
+ await value('cameraControl.real=true');
+ await value('cameraControl.data='+JSON.stringify(cameraFixture));
+ const before=await value('cameraControl.settings.quantity=7;cameraControl.settings.frameType="DARK";cameraControl.render();JSON.stringify(cameraControl.settings)');
+ await until("!document.querySelector('#alignment-capture').disabled");
+ await value("document.querySelector('#alignment-capture').click()");await until("!document.querySelector('#alignment-result').hidden");
+ assert.equal(await value('JSON.stringify(cameraControl.settings)'),before,'Capture-and-solve changed session settings');
+ assert(captureSettings,'Capture workflow was not requested');
  assert(calls.filter(c=>c.method==='POST').every(c=>c.path.includes('/alignment/')));
  assert.equal(errors.length,0,errors.join('\n'));
  assert(!requests.some(u=>/^https?:/.test(u)&&new URL(u).origin!==previewOrigin));
- console.log('PASS: Plate Solve accessible over sky, FITS selection, frozen J2000 target, image-only error/tolerance, diagram, virtual center, cancellation, no hardware or external requests');
+ console.log('PASS: Plate Solve/FITS/error diagram, real capture workflow request fully intercepted, armed-mode gate, session settings preserved, cancellation, no hardware or external requests');
 }finally{closing=true;if(ws&&ws.readyState===1){try{await Promise.race([send('Browser.close'),wait(3000)]);}catch{}ws.close();}proc.kill();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -180,9 +180,9 @@ def capabilities(vectors):
                 item=next((e for e in vector.get('elements',[]) if e['name']==element),None)
                 if vector.get('permission')=='rw' and item:
                     try:
-                        lo=finite(item['min'],-1e6,1e9);hi=finite(item['max'],lo,1e9)
-                        controls[key]=dict(property=prop,element=element,min=lo,max=hi,
-                                           step=finite(item.get('step') or 0,0,1e9),value=finite(item['value'],lo,hi))
+                        control_lo=finite(item['min'],-1e6,1e9);control_hi=finite(item['max'],control_lo,1e9)
+                        controls[key]=dict(property=prop,element=element,min=control_lo,max=control_hi,
+                                           step=finite(item.get('step') or 0,0,1e9),value=finite(item['value'],control_lo,control_hi))
                     except (ValueError,TypeError):continue
                     break
         return dict(liveView=(vectors.get('CCD_VIDEO_STREAM',{}).get('permission')=='rw' and
