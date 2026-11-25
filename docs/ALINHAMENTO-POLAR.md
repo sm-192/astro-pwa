@@ -9,9 +9,11 @@ posições e compará-lo com o polo norte ou sul visível.
 
 Este é um assistente próprio, com **rotação manual de AR**, e não o PAH
 automático nativo do Ekos. Na geração instalada, KStars 3.8.2, a interface
-D-Bus Align não exporta iniciar/atualizar/parar PAH. Não há automação de GUI,
-alteração no KStars ou comandos à montagem. Não há atualização contínua por
-estrela depois de mexer nos parafusos; refaça as três medidas para conferir.
+D-Bus Align não exporta iniciar/atualizar/parar PAH. Este assistente não automatiza
+a GUI nem movimentos da montagem. Agora há atualização
+por novas imagens resolvidas e orientação WCS, com indicação sobre a foto.
+Não é rastreamento de uma estrela; refaça as três medidas para conferir a precisão.
+Ver [integração e correção visual](INTEGRACAO-MONTAGEM-GOTO-POLAR.md).
 
 ## Como usar
 

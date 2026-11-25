@@ -14,8 +14,8 @@ def request(path,method='GET',headers=None,body=None):
     except urllib.error.HTTPError as error:return error.code,json.loads(error.read())
 try:
     with patch.object(api,'lookup',return_value=None) as lookup:
-        assert request('/pwa/bridge/health')[1]['commandsEnabled']==['camera']
-        assert request('/pwa/bridge/health')[1]['mountCommandsEnabled'] is False
+        assert request('/pwa/bridge/health')[1]['commandsEnabled']==['camera','mount']
+        assert request('/pwa/bridge/health')[1]['mountCommandsEnabled'] is True
         assert request('/pwa/bridge/catalog?q=M42')[0]==200;lookup.assert_called_once_with('M42')
         for method in ['PUT','DELETE','PATCH','OPTIONS']:
             assert request('/pwa/bridge/catalog?q=M42',method)[0]==405

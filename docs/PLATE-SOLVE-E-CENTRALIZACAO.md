@@ -118,3 +118,13 @@ Nenhum disparo físico realizado. Backup `capture-solve-20261125-025401`.
 Referências: [fluxo Capture & Solve do Ekos](https://kstars-docs.kde.org/en/user_manual/ekos-align.html),
 [SkyCoord e referenciais](https://docs.astropy.org/en/stable/coordinates/skycoord.html),
 [Astrometry.net](https://astrometry.net/doc/readme.html).
+
+
+## Montagem e ciclo corretivo implementados - 25/11/2026
+
+A etapa de medicao isolada foi complementada com GoTo real nativo e ciclo
+GoTo/captura/solver/correcao diferencial, limitado a tentativas e tolerancia,
+sem Sync. O assistente polar tambem ganhou refresh WCS e overlay. Ler
+[requisitos, limites, uso e validacao](INTEGRACAO-MONTAGEM-GOTO-POLAR.md).
+Equipamentos continuam exigindo validacao fisica; nenhum movimento/captura
+foi executado durante desenvolvimento.

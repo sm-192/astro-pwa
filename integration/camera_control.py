@@ -270,6 +270,9 @@ class CameraController:
         self.lock = threading.Lock()
         self.csrf = secrets.token_urlsafe(32)
         self.arm = None
+        self.operation_guard=None
+        self.equipment_guard=None
+        self.mount_allowed=lambda name,owner:False
         self.run = None
         self.results = {}
         self.pending = None
@@ -331,7 +334,8 @@ class CameraController:
             props = self.bus.indi('getProperties', name).splitlines()
             connected = self.bus.indi('getSwitch', name, 'CONNECTION', 'CONNECT') == 'On'
             camera = name + '.CCD_EXPOSURE.CCD_EXPOSURE_VALUE' in props
-            if connected and not camera:
+            approved_mount=(name+'.EQUATORIAL_EOD_COORD.RA' in props and self.mount_allowed(name,self.bus.owner))
+            if connected and not camera and not approved_mount:
                 raise CameraError('camera-only-required')
             if connected and camera:
                 cameras.append(name)
@@ -378,13 +382,14 @@ class CameraController:
         with self.lock:
             data = dict(schemaVersion=1, source='ekos-camera', simulated=False, csrf=self.csrf,
                         ready=False, armed=False, cameras=[], camera=None, capabilities=None,
-                        run=None, error=None, observedAt=int(time.time() * 1000))
+                        run=None, error=None,queueState=None, observedAt=int(time.time() * 1000))
             data['live']=dict(supported=False,active=None,owned=False,sequence=0,error=self.live_error)
             try:
                 cameras, current = self.ready()
                 data.update(ready=True, cameras=cameras, camera=current)
                 data['capabilities'] = self.definitions(current)
                 data['live']=self.live_snapshot(current,data['capabilities'])
+                data['queueState']=self.queue_state()
                 if self.arm and (self.arm['owner'] != self.bus.owner or self.arm['camera'] != current):
                     self.arm = None
                 data['armed'] = self.arm is not None
@@ -454,6 +459,7 @@ class CameraController:
             return result
 
     def _command(self, action, body):
+        if self.operation_guard and action not in ['abort','live-stop']:self.operation_guard(action)
         if self.pending and action not in ['abort','live-stop']:
             raise CameraError('command-pending')
         if action=='live-stop':return self.stop_live()
@@ -467,6 +473,7 @@ class CameraController:
         if not isinstance(camera, str):
             raise CameraError('invalid-camera', 400)
         _, current = self.ready(camera)
+        if action in ['start','live-start'] and self.equipment_guard:self.equipment_guard()
         if action == 'arm':
             if self.queue_state() not in ['Invalid', 'Idle', 'Complete', 'Aborted', 'Error']:
                 raise CameraError('capture-active')

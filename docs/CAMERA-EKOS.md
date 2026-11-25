@@ -7,10 +7,13 @@ executado nesta entrega; a câmera não estava disponível no Ekos.
 
 ## Como usar
 
-1. Conecte a câmera ao Pi e use um perfil **somente de câmera** no Ekos/INDI
+1. Conecte a câmera ao Pi e use um perfil de câmera no Ekos/INDI
    local, porta 7624. Ela deve estar conectada e selecionada como câmera
    principal do Capture. O agendador deve estar ocioso. A PWA ainda não cria
    nem inicia perfis/drivers do Ekos; não inicia outros equipamentos.
+   Se houver montagem conectada, habilite-a primeiro em **Montagem real · Ekos**.
+   A câmera aceita essa montagem explicitamente reconhecida e coordena as
+   operações. Um perfil somente câmera continua funcionando.
 2. Na PWA, abra Câmera > Usar câmera real · Ekos > Atualizar estado.
 3. Confira o dispositivo e toque Habilitar esta câmera. Esta ação não captura.
 4. Configure exposição, quantidade, tipo de frame, alvo, formato e opções
@@ -45,9 +48,10 @@ na interface; a fila nativa usa o padrão 1×1. ROI não é alterada.
 Não prometer compatibilidade física validada com todas as câmeras. O código
 usa propriedades padronizadas e recusa capacidades/contratos ausentes. O
 driver específico, os limites mínimos de exposição da DSLR e os formatos
-precisam ser conferidos em equipamento real. O controle também recusa outros
-dispositivos conectados nesta primeira fase, para não disparar automações de
-uma instalação completa antes da integração da montagem.
+precisam ser conferidos em equipamento real. Outros dispositivos independentes
+continuam recusados; a exceção é a montagem explicitamente habilitada na PWA.
+Movimento ou estado incerto da montagem bloqueia novos disparos. Ver
+[montagem, GoTo e polar](INTEGRACAO-MONTAGEM-GOTO-POLAR.md).
 
 ## Nomes e pastas
 

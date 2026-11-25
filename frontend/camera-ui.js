@@ -6,7 +6,7 @@
   'kstars-unavailable':'KStars indisponível no Pi.', 'ekos-unavailable':'Módulo de câmera indisponível no Ekos.',
   'capture-contract-unsupported':'A API desta versão do Ekos precisa de adaptação antes de capturar.',
   'select-ekos-camera':'Selecione e conecte a câmera principal no Capture do Ekos.',
-  'camera-only-required':'Nesta etapa, use um perfil somente de câmera, sem outros equipamentos conectados.',
+  'camera-only-required':'Use somente câmera ou habilite a montagem real na PWA. Outros equipamentos conectados ainda não são aceitos nesta etapa.',
   'scheduler-not-idle':'O agendador precisa estar ocioso antes de usar esta câmera.',
   'existing-ekos-queue':'Existe uma fila externa no Ekos. Ela foi preservada. Salve-a e deixe a fila vazia antes de habilitar a PWA.',
   'camera-not-armed':'Habilite a câmera antes de disparar.', 'capture-active':'Existe uma captura em andamento.',
@@ -26,6 +26,8 @@
   ,'live-stream-unavailable':'Não foi possível receber o streaming da câmera.'
   ,'live-camera-changed':'A câmera no Ekos mudou. Confira o Live View pelo Ekos antes de continuar.'
   ,'live-decoder-unavailable':'O decodificador de Live View não está disponível nesta instalação.'
+  ,'equipment-operation-active':'Existe uma operação de câmera/montagem em andamento.'
+  ,'mount-not-idle':'A montagem está em movimento ou alerta. Aguarde antes de capturar.'
  };
  const labels={Idle:'Pronta',Running:'Capturando',Paused:'Pausada',PausePending:'Pausa após o frame atual',Complete:'Concluída',Aborted:'Interrompida',Error:'Erro',Waiting:'Aguardando',Suspended:'Suspensa',Invalid:'Indefinida'};
  const kinds=['LIGHT','DARK','FLAT','BIAS'];

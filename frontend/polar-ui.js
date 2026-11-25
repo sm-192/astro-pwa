@@ -2,7 +2,7 @@
 'use strict';
 (function(){
  const camera=cameraControl;
- let data=null,selected='',pending=false,loading=false,timer=null,awaitRun=null,previousSettings=null;
+ let data=null,selected='',pending=false,loading=false,timer=null;
  const errors={'invalid-observer':'Informe latitude, longitude, altitude e pressão válidas.',
   'observer-required':'Prepare a medição com a localização do equipamento.',
   'solver-unavailable':'Solver offline não disponível no Pi.','indexes-unavailable':'Os índices offline ainda não estão prontos.',
@@ -17,6 +17,15 @@
   'axis-too-far-from-pole':'Resultado inconsistente ou eixo muito distante do polo. Confira localização e movimentos apenas em AR.',
   'capture-writing':'O frame ainda está em gravação.','cancelled':'Solução cancelada.','polar-busy':'Aguarde ou cancele a solução atual.',
   'measurements-complete':'A medição terminou. Após ajustar a montagem, prepare uma nova medição.'};
+ Object.assign(errors,{'refresh-time-window':'Referência vencida (15 minutos). Refaça as três medidas.',
+  'refresh-orientation-required':'Refaça as três medidas para obter orientação WCS.',
+  'tracking-mode-changed':'Tracking mudou. Refaça as três medidas.',
+  'tracking-mode-mismatch':'O tracking informado difere do observado na montagem. Confira o estado real.',
+  'refresh-too-far':'Correção fora da faixa esperada. Refaça a medição.',
+  'equipment-operation-active':'Outra operação de equipamentos está em andamento.',
+  'solver-busy':'Solver ocupado; aguarde.',
+  'camera-not-armed':'Habilite a câmera real.',
+  'capture-stop-unconfirmed':'Parada não confirmada. Confira o Ekos.'});
  const angle=n=>n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2,signDisplay:'exceptZero'})+'′';
  async function request(action,body){
   const url=new URL('bridge/polar'+(action?'/'+action:''),location.href);if(url.origin!==location.origin||!url.pathname.startsWith('/pwa/bridge/polar'))throw Error('Endereço inválido.');
@@ -28,34 +37,33 @@
   if(loading)return;loading=true;
   try{
    const value=await request('');if(value.schemaVersion!==1||value.source!=='polar-three-solves'||value.automaticMountCommands!==false||!Array.isArray(value.points))throw Error('Resposta do assistente polar inválida.');
-   data=value;render();
-  }catch(error){if($('#polar-state'))$('#polar-state').textContent=error.message;}
+   data=value;render();globalThis.polarCorrectionUI?.update(value);
+  }catch(error){globalThis.polarCorrectionUI?.pause();if($('#polar-state'))$('#polar-state').textContent=error.message;}
   finally{loading=false;}
  }
  async function command(action,body={}){
   if(pending)return;pending=true;render();
   try{await request(action,body);}
-  catch(error){toast(error.message,'ALINHAMENTO POLAR');}
+  catch(error){globalThis.polarCorrectionUI?.pause();toast(error.message,'ALINHAMENTO POLAR');}
   finally{while(loading)await new Promise(resolve=>setTimeout(resolve,50));await refresh();pending=false;render();}
  }
  function render(){
   if(!$('#polar-panel'))return;
   const solving=data?.state==='solving',count=data?.points?.length||0;
-  $('#polar-state').textContent=!data?'Consultando assistente no Pi…':awaitRun?'Exposição real em andamento. Aguarde o arquivo concluir.':data?.error?errors[data.error]||'Falha na medição.':solving?'Resolvendo imagem no Pi…':data?.state==='complete'?'Medição concluída · estimativa experimental':data?.observer?'Pronto para a imagem '+(count+1)+' de 3':'Informe a localização e prepare a medição.';
+  $('#polar-state').textContent=!data?'Consultando assistente no Pi…':data?.error?errors[data.error]||'Falha na medição.':solving?(data.phase==='capturing'?'Capturando FITS REAL no Pi…':'Resolvendo imagem no Pi…'):data?.state==='complete'?'Medição concluída · estimativa experimental':data?.observer?'Pronto para a imagem '+(count+1)+' de 3':'Informe a localização e prepare a medição.';
   $('#polar-instructions').textContent=count===0?'1. Estabilize tripé, câmera e montagem. Capture a primeira imagem de um campo com estrelas.':count<3?'Gire somente o eixo de AR cerca de 20–30°, no mesmo sentido. Mantenha DEC e tripé imóveis. Depois capture a imagem '+(count+1)+'.':'Ajuste manualmente os parafusos de altitude/azimute. Prepare uma nova medição para verificar a correção.';
-  if(awaitRun)$('#polar-instructions').textContent='Não mova manualmente os eixos durante a exposição.';
   $('#polar-observer-readout').textContent=data?.observer?'Local usado: '+data.observer.latitude+'° / '+data.observer.longitude+'° · '+data.observer.height+' m · pressão '+data.observer.pressure+' hPa':'';
-  $('#polar-setup').querySelectorAll('input,button').forEach(el=>el.disabled=pending||solving||Boolean(awaitRun)||!data);
+  $('#polar-setup').querySelectorAll('input,button').forEach(el=>el.disabled=pending||solving||!data);
   if(data?.observer&&!$('#polar-setup').dataset.observerLoaded){
    for(const [key,id] of [['latitude','#polar-lat'],['longitude','#polar-lon'],['height','#polar-height'],['pressure','#polar-pressure']])if(document.activeElement!==$(id))$(id).value=data.observer[key];
    $('#polar-setup').dataset.observerLoaded='true';
   }
   $('#polar-file').value=selected;
-  $('#polar-measure').disabled=pending||solving||Boolean(awaitRun)||!data?.observer||!selected||count>=3;
+  $('#polar-measure').disabled=pending||solving||!data?.observer||!selected||count>=3;
   $('#polar-cancel').disabled=!solving||pending;
   const available=camera.real&&camera.data?.ready&&camera.data.armed&&!camera.active()&&!camera.data?.live?.active&&camera.data?.capabilities?.encodings.some(e=>e.id==='FITS');
-  $('#polar-capture').disabled=pending||solving||!data?.observer||count>=3||!available||Boolean(awaitRun);
-  $('#polar-stop-capture').disabled=pending||!awaitRun;
+  $('#polar-capture').disabled=pending||solving||!data?.observer||count>=3||!available||!data?.captureSupported;
+  $('#polar-stop-capture').disabled=pending||!solving;
   $('#polar-camera-note').textContent=available?'O botão Capturar usa a câmera real habilitada; será uma exposição FITS.':'Para capturar aqui, habilite a câmera real no Ekos e pare o Live View. Também é possível usar FITS já salvos em Arquivos.';
   const points=$('#polar-points');points.replaceChildren();
   for(const [i,p] of (data?.points||[]).entries()){
@@ -69,22 +77,19 @@
  }
  async function capture(){
   if(!$('#polar-exposure').reportValidity())return;
-  previousSettings={...camera.settings};
-  camera.settings={...camera.settings,quantity:1,frameType:'LIGHT',encoding:'FITS',target:'alinhamento-polar',exposure:$('#polar-exposure').valueAsNumber};
-  pending=true;render();
-  try{const accepted=await camera.command('start');awaitRun=accepted?.id||camera.data?.run?.id||null;open();}
-  catch{camera.settings=previousSettings;previousSettings=null;}finally{pending=false;render();}
+  const f=$('#polar-fov');if(!f.reportValidity())return;
+  await command('capture',{fov:f.value===''?null:f.valueAsNumber,settings:{...camera.settings,camera:camera.data?.camera,quantity:1,frameType:'LIGHT',encoding:'FITS',target:'alinhamento-polar',exposure:$('#polar-exposure').valueAsNumber}});
  }
  function open(){
   utility('Alinhamento polar · 3 imagens',
-   '<div id="polar-panel"><p class="profile-notice">Método de três soluções, baseado no KStars. Rotação de AR e ajustes MANUAIS; nenhum comando à montagem.</p>'+ 
-   '<form id="polar-setup"><div class="capture-grid"><label>Latitude · °<input id="polar-lat" type="number" min="-89" max="89" step="any" required></label><label>Longitude · °<input id="polar-lon" type="number" min="-180" max="180" step="any" required></label></div>'+ 
-   '<details><summary>Localização e atmosfera · informadas manualmente</summary><div class="capture-grid"><label>Altitude · m<input id="polar-height" type="number" min="-500" max="9000" step="any" value="0" required></label><label>Pressão · hPa<input id="polar-pressure" type="number" min="0" max="1100" step="any" value="0" required></label></div><p class="hint">Pressão 0 desativa refração. GPSd ainda não fornece a localização. Use a posição real do equipamento.</p></details><button class="green" type="submit">Preparar nova medição</button></form>'+ 
-   '<p id="polar-state" role="status"></p><p id="polar-observer-readout" class="hint"></p><p id="polar-instructions"></p><ol id="polar-points"></ol>'+ 
-   '<div class="capture-grid"><label>Exposição · s<input id="polar-exposure" type="number" min="0.001" max="3600" step="any" required></label><label>Campo aproximado · °<input id="polar-fov" type="number" min="0.1" max="120" step="any"></label></div>'+ 
-   '<button id="polar-capture" class="green">Capturar uma medida real</button><button id="polar-stop-capture">Interromper esta captura</button><button id="polar-open-camera">Configurar câmera</button><p id="polar-camera-note" class="hint"></p>'+ 
-   '<label>FITS salvo no Pi<input id="polar-file" maxlength="1024" placeholder="Selecione uma imagem em Arquivos"></label><button id="polar-measure">Resolver esta imagem</button><button id="polar-cancel">Cancelar solução</button>'+ 
-   '<section id="polar-result" hidden><h3 id="polar-total"></h3><p id="polar-corrections"></p><p class="hint">Valores angulares no horizonte local, não sentido de giro dos parafusos. Não há certificado de precisão ou alinhamento automático. Confirme com nova medição.</p></section>'+ 
+   '<div id="polar-panel"><p class="profile-notice">Método de três soluções, baseado no KStars. Rotação de AR e ajustes MANUAIS; nenhum comando à montagem.</p>'+
+   '<form id="polar-setup"><div class="capture-grid"><label>Latitude · °<input id="polar-lat" type="number" min="-89" max="89" step="any" required></label><label>Longitude · °<input id="polar-lon" type="number" min="-180" max="180" step="any" required></label></div>'+
+   '<details><summary>Localização e atmosfera · informadas manualmente</summary><div class="capture-grid"><label>Altitude · m<input id="polar-height" type="number" min="-500" max="9000" step="any" value="0" required></label><label>Pressão · hPa<input id="polar-pressure" type="number" min="0" max="1100" step="any" value="0" required></label></div><p class="hint">Pressão 0 desativa refração. GPSd ainda não fornece a localização. Use a posição real do equipamento.</p></details><button class="green" type="submit">Preparar nova medição</button></form>'+
+   '<p id="polar-state" role="status"></p><p id="polar-observer-readout" class="hint"></p><p id="polar-instructions"></p><ol id="polar-points"></ol>'+
+   '<div class="capture-grid"><label>Exposição · s<input id="polar-exposure" type="number" min="0.001" max="3600" step="any" required></label><label>Campo aproximado · °<input id="polar-fov" type="number" min="0.1" max="120" step="any"></label></div>'+
+   '<button id="polar-capture" class="green">Capturar e medir · REAL</button><button id="polar-stop-capture">Interromper esta captura</button><button id="polar-open-camera">Configurar câmera</button><p id="polar-camera-note" class="hint"></p>'+
+   '<label>FITS salvo no Pi<input id="polar-file" maxlength="1024" placeholder="Selecione uma imagem em Arquivos"></label><button id="polar-measure">Resolver esta imagem</button><button id="polar-cancel">Cancelar solução</button>'+
+   '<section id="polar-result" hidden><h3 id="polar-total"></h3><p id="polar-corrections"></p><p class="hint">Valores angulares no horizonte local, não sentido de giro dos parafusos. Não há certificado de precisão ou alinhamento automático. Confirme com nova medição.</p></section>'+
    '<p class="hint">A PWA não chama o PAH nativo (não exportado pelo KStars 3.8). Usa solve-field offline e a mesma geometria de eixo por três posições. Índices iniciais para campos amplos; foco ruim, movimentos em DEC ou hora/localização incorretas invalidam a medição.</p></div>',()=>{
     $('#utility-panel').classList.add('capture-panel');
     for(const [key,id] of [['latitude','#polar-lat'],['longitude','#polar-lon'],['height','#polar-height'],['pressure','#polar-pressure']])if(data?.observer)$(id).value=data.observer[key];
@@ -94,18 +99,12 @@
     $('#polar-file').oninput=e=>{selected=e.target.value;render();};
     $('#polar-measure').onclick=()=>{const f=$('#polar-fov');if(!f.reportValidity())return;command('measure',{path:selected,fov:f.value===''?null:f.valueAsNumber});};
     $('#polar-cancel').onclick=()=>command('cancel');$('#polar-capture').onclick=capture;$('#polar-open-camera').onclick=()=>camera.real?camera.open():camera.enter();render();refresh();
-    $('#polar-stop-capture').onclick=()=>camera.command('abort').catch(()=>{});
+    $('#polar-stop-capture').onclick=()=>command('cancel');
    });
-  if(!timer)timer=setInterval(()=>{if(data?.state==='solving'||$('#polar-panel')&&!$('#utility-panel').hidden)refresh();},2000);
+  if(!timer)timer=setInterval(async()=>{if(data?.state==='solving'||globalThis.polarCorrectionUI?.continuous||$('#polar-panel')&&!$('#utility-panel').hidden)await refresh();globalThis.polarCorrectionUI?.tick();},2000);
  }
  const cameraRender=camera.render.bind(camera);
- camera.render=function(){
-  cameraRender();
-  if(awaitRun&&this.data?.run?.id===awaitRun&&this.data.run.latestImage){selected=this.data.run.latestImage;awaitRun=null;toast('Exposição concluída. Use Resolver esta imagem.','ALINHAMENTO POLAR');}
-  else if(awaitRun&&this.data?.run?.id===awaitRun&&['Aborted','Error','Complete'].includes(this.data.run.state)){awaitRun=null;toast('Captura encerrada. Se necessário, selecione o FITS em Arquivos.','ALINHAMENTO POLAR');}
-  if(!awaitRun&&previousSettings&&!pending){this.settings=previousSettings;previousSettings=null;cameraRender();}
-  render();
- };
+ camera.render=function(){cameraRender();render();};
  $('#polar-button').addEventListener('click',open);
- globalThis.polarAlignmentUI={open,useImage(path){selected=path;open();}};
+ globalThis.polarAlignmentUI={open,command,async cancel(){if(!data)await refresh();return request('cancel',{});},get snapshot(){return data;},get busy(){return pending||loading;},useImage(path){selected=path;open();}};
 })();

@@ -8,14 +8,22 @@ from capture_files import CaptureFiles,FileError
 from image_preview import ImagePreview
 from polar_alignment import PolarAlignment,PolarError
 from plate_alignment import PlateAlignment
+from mount_control import MountController
+from operation_gate import OperationGate
 
 SLOTS=threading.BoundedSemaphore(2)
 CAMERA=CameraController()
+GATE=OperationGate()
+MOUNT=MountController(gate=GATE,camera=CAMERA)
+CAMERA.operation_guard=GATE.check
+CAMERA.mount_allowed=MOUNT.camera_allowed
+CAMERA.equipment_guard=MOUNT.capture_allowed
 FILES=CaptureFiles(CAMERA.root,lambda: CAMERA.run['relative'] if CAMERA.run and not CAMERA.run.get('finished') else None)
 FILE_SLOTS=threading.BoundedSemaphore(2)
 PREVIEW=ImagePreview(FILES,CAMERA.completed_image)
-POLAR=PolarAlignment(FILES,completed=CAMERA.completed_image)
-ALIGNMENT=PlateAlignment(FILES,completed=CAMERA.completed_image,camera=CAMERA)
+POLAR=PolarAlignment(FILES,completed=CAMERA.completed_image,camera=CAMERA,gate=GATE)
+POLAR.tracking_reader=lambda:MOUNT.read()['tracking'] if MOUNT.arm else None
+ALIGNMENT=PlateAlignment(FILES,completed=CAMERA.completed_image,camera=CAMERA,mount=MOUNT,gate=GATE)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -40,6 +48,11 @@ class Handler(BaseHTTPRequestHandler):
             if path.scheme or path.netloc:return self.reply(400,{'error':'invalid-path'})
         except ValueError:return self.reply(400,{'error':'invalid-url'})
         if path.path.startswith('/pwa/bridge/files'):return self.files(path)
+        if path.path=='/pwa/bridge/mount':
+            if path.query:return self.reply(400,{'error':'invalid-query'})
+            if not SLOTS.acquire(blocking=False):return self.reply(429,{'error':'busy'})
+            try:return self.reply(200,dict(MOUNT.snapshot(),csrf=CAMERA.csrf))
+            finally:SLOTS.release()
         if path.path=='/pwa/bridge/alignment':
             if path.query:return self.reply(400,{'error':'invalid-query'})
             return self.reply(200,dict(ALIGNMENT.snapshot(),csrf=CAMERA.csrf))
@@ -64,7 +77,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:self.wfile.write(frame[2])
                 except (BrokenPipeError,ConnectionResetError):pass
             self.close_connection=True;return
-        if path.path=='/pwa/bridge/health':return self.reply(200,{'schemaVersion':1,'readOnly':False,'commandsEnabled':['camera'],'mountCommandsEnabled':False})
+        if path.path=='/pwa/bridge/health':return self.reply(200,{'schemaVersion':1,'readOnly':False,'commandsEnabled':['camera','mount'],'mountCommandsEnabled':True})
         if path.path=='/pwa/bridge/camera':
             if path.query:return self.reply(400,{'error':'invalid-query'})
             if not SLOTS.acquire(blocking=False):return self.reply(429,{'error':'busy'})
@@ -152,7 +165,8 @@ class Handler(BaseHTTPRequestHandler):
             if path.scheme or path.netloc or path.query:raise ValueError()
             polar=path.path.startswith('/pwa/bridge/polar/')
             alignment=path.path.startswith('/pwa/bridge/alignment/')
-            prefix='/pwa/bridge/alignment/' if alignment else '/pwa/bridge/polar/' if polar else '/pwa/bridge/camera/'
+            mount=path.path.startswith('/pwa/bridge/mount/')
+            prefix='/pwa/bridge/mount/' if mount else '/pwa/bridge/alignment/' if alignment else '/pwa/bridge/polar/' if polar else '/pwa/bridge/camera/'
             if not path.path.startswith(prefix):return self.reply(405,{'error':'read-only'})
             origin=urlsplit(self.headers.get('Origin',''))
             if origin.scheme not in ['http','https'] or origin.netloc!=self.headers.get('Host'):
@@ -162,7 +176,7 @@ class Handler(BaseHTTPRequestHandler):
             token=self.headers.get('X-Astroberry-CSRF','')
             if not hmac.compare_digest(token.encode(),CAMERA.csrf.encode()):
                 return self.reply(403,{'error':'session-expired'})
-            allowed=['solve','capture','cancel'] if alignment else ['reset','measure','cancel'] if polar else ['arm','release','start','pause','resume','abort','live-start','live-stop']
+            allowed=['arm','release','limits','park','unpark','goto','cancel'] if mount else ['solve','capture','goto','cancel'] if alignment else ['reset','measure','capture','refresh','capture-refresh','cancel'] if polar else ['arm','release','start','pause','resume','abort','live-start','live-stop']
             if path.path[len(prefix):] not in allowed:
                 return self.reply(404,{'error':'action-denied'})
             if self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('Transfer-Encoding'):
@@ -174,7 +188,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError,UnicodeError,TimeoutError):return self.reply(400,{'error':'invalid-request'})
         if not SLOTS.acquire(blocking=False):return self.reply(429,{'error':'busy'})
         try:
-            result=(ALIGNMENT if alignment else POLAR if polar else CAMERA).command(path.path[len(prefix):],body)
+            result=(MOUNT if mount else ALIGNMENT if alignment else POLAR if polar else CAMERA).command(path.path[len(prefix):],body)
             return self.reply(200,result)
         except (CameraError,PolarError,FileError) as e:return self.reply(e.status,{'error':e.code})
         except Exception:return self.reply(502,{'error':'command-response-uncertain'})

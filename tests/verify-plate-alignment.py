@@ -69,7 +69,7 @@ try:
                 with urllib.request.urlopen(request) as response:return response.status
             except urllib.error.HTTPError as error:return error.code
         assert post('cancel','invalid')==403
-        assert post('goto',state['csrf'])==404 and post('sync',state['csrf'])==404
+        assert post('goto',state['csrf'])==409 and post('sync',state['csrf'])==404
         assert post('cancel',state['csrf'])==200
 finally:server.shutdown();server.server_close();thread.join()
 print('PASS: spherical target error/RA wrap/poles, J2000->ICRS, immutable comparison, validation, cancellation/idempotency, shared solver slot, HTTP/CSRF; no hardware')
