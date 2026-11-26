@@ -14,6 +14,8 @@
   'local-indi-unavailable':'Não foi possível consultar o INDI local na porta 7624.',
   'camera-capabilities-unavailable':'O driver ainda não informou as capacidades de exposição.',
   'invalid-settings':'Confira os campos e as opções disponíveis no driver.',
+  'camera-ram-required':'O driver está configurado para cartão. Selecione RAM no INDI antes de capturar para salvar apenas no Pi.',
+  'camera-exposure-active':'O driver ainda está expondo ou finalizando a imagem. Aguarde antes de iniciar outra operação.',
   'session-expired':'A ponte foi reiniciada. Atualize o estado antes de enviar comandos.',
   'command-response-uncertain':'Resposta não confirmada. Confira o estado antes de tentar novamente.',
   'ekos-response-uncertain':'O Ekos não respondeu a tempo. Não foi feita nova tentativa automática.',
@@ -33,7 +35,7 @@
  const kinds=['LIGHT','DARK','FLAT','BIAS'];
  const camera={real:true,busy:false,data:null,failure:null,timer:null,loading:false,
   settings:{exposure:2,quantity:1,frameType:'LIGHT',target:'',isoIndex:null,formatId:null,encoding:'FITS',separateFolders:true,gain:null,offset:null},
-  active(){return this.real&&(!this.data||this.failure||this.busy||this.data.pendingCommand||this.data.run&&!['Idle','Complete','Aborted','Error'].includes(this.data.run.state));},
+  active(){return this.real&&(!this.data||this.failure||this.busy||this.data.pendingCommand||this.data.capabilities?.exposureBusy||this.data.run&&!['Idle','Complete','Aborted','Error'].includes(this.data.run.state));},
   notify(message){toast(message,'CÂMERA EKOS');},
   async request(path,body){
    const url=new URL('bridge/camera'+path,location.href);if(url.origin!==location.origin||!url.pathname.startsWith('/pwa/bridge/camera'))throw Error('Endereço da ponte inválido.');
@@ -128,7 +130,7 @@
    if(!$('#exposure-clock').hidden)$('#exposure-clock').textContent=seconds(r.exposure-r.remaining)+' / '+seconds(r.exposure);
    $('#capture-count').textContent=unknown?'Câmera Ekos · leitura indisponível':r?'EKOS · '+r.completed+'/'+r.total+' · '+(labels[r.state]||r.state):'Câmera Ekos · aguardando captura';
    const status=$('#real-camera-status');if(!status)return;
-   status.textContent=this.failure||errors[d?.error]|| (d?.error?'A câmera ainda não está disponível.':d?.armed?'Câmera habilitada para captura real.':'Confira a câmera e habilite o controle.');
+   status.textContent=(this.failure||errors[d?.error]|| (d?.error?'A câmera ainda não está disponível.':d?.armed?'Câmera habilitada para captura real.':'Confira a câmera e habilite o controle.'))+(c?.notice?' '+c.notice:'');
    $('#real-camera-name').textContent=d?.camera||'Nenhuma câmera pronta no Capture do Ekos';
    $('#real-camera-refresh').disabled=this.loading||this.busy;
    $('#real-camera-arm').disabled=unknown||this.busy||Boolean(d?.armed);
@@ -139,7 +141,8 @@
    $('#real-camera-pause').disabled=unknown||this.busy||Boolean(d?.pendingCommand)||!r||!['Running','Paused'].includes(r.state);
    $('#real-camera-pause').textContent=paused?'Retomar':'Pausar após frame';
    $('#real-camera-abort').disabled=unknown||this.busy||!r||(!d?.pendingCommand&&['Idle','Complete','Aborted','Error'].includes(r.state));
-   $('#real-camera-run').textContent=unknown?'Sem progresso confirmado. A imagem ao fundo é demonstrativa.':r?(labels[r.state]||r.state)+' · '+r.completed+'/'+r.total+' · '+r.frameType:'Nenhuma exposição iniciada. A imagem ao fundo é demonstrativa.';
+   $('#real-camera-clear').disabled=unknown||active||!r||Boolean(d?.live?.active);
+   $('#real-camera-run').textContent=unknown?'Sem progresso confirmado. Confira o estado da câmera.':r?(labels[r.state]||r.state)+' · '+r.completed+'/'+r.total+' · '+r.frameType:'Nenhuma exposição iniciada nesta sessão.';
    $('#real-camera-files').textContent=r?'Pasta no Pi: ~/Astroberry-Capturas/'+r.directory+' · nome: '+r.prefix+'-0001… (extensão do driver)':'Destino: ~/Astroberry-Capturas/ · data local do Pi no início do lote · numeração exclusiva por lote.';
    const optionList=(id,items,current,initial)=>{
     const el=$(id);if(document.activeElement===el)return;
@@ -171,13 +174,14 @@
     '<label>Tipo de frame<select id="real-camera-type"></select></label><label>Arquivo<select id="real-camera-encoding"></select></label><label id="real-camera-iso-label">ISO<select id="real-camera-iso"></select></label><label id="real-camera-format-label">Modo do sensor<select id="real-camera-format"></select></label></div>'+
     '<div class="capture-grid"><label id="real-camera-gain-label" hidden>Ganho<input id="real-camera-gain" type="number" step="any"></label><label id="real-camera-offset-label" hidden>Offset<input id="real-camera-offset" type="number" step="any"></label></div><label>Alvo para o nome do arquivo<input id="real-camera-target" maxlength="120" placeholder="M42, NGC7000 ou sem-alvo"></label><label class="camera-folder-toggle"><input id="real-camera-folders" type="checkbox" checked>Separar pastas por Light / Dark / Flat / Bias</label>'+
     '<p class="hint">Trocar o tipo não dispara nem aciona tampas ou iluminação. Prepare Dark/Flat/Bias manualmente. Formato nativo mantém a extensão da câmera.</p><button class="green" id="real-camera-start" type="submit">Capturar e salvar no Pi</button></form>'+
-    '<div class="capture-actions"><button id="real-camera-pause">Pausar após frame</button><button id="real-camera-abort">Interromper captura</button></div><p id="real-camera-run"></p><p class="hint camera-path" id="real-camera-files"></p>'+
+    '<div class="capture-actions"><button id="real-camera-pause">Pausar após frame</button><button id="real-camera-abort">Interromper captura</button><button id="real-camera-clear">Limpar fila concluída · preservar arquivos</button></div><p id="real-camera-run"></p><p class="hint camera-path" id="real-camera-files"></p>'+
     '<p class="hint">Usa a câmera principal já conectada no Ekos e INDI local. A PWA não inicia perfis ou outros drivers automaticamente. Não edite a fila simultaneamente no Ekos. Live View depende do suporte de streaming do driver; pare antes de iniciar uma sequência.</p>',()=>{
      $('#utility-panel').classList.add('capture-panel');
      $('#real-camera-refresh').onclick=()=>this.refresh();$('#real-camera-sim').onclick=()=>this.exit();
      $('#real-camera-arm').onclick=()=>this.command('arm').catch(()=>{});
      $('#real-camera-pause').onclick=()=>this.command(this.data?.run?.state==='Paused'?'resume':'pause').catch(()=>{});
      $('#real-camera-abort').onclick=()=>this.command('abort').catch(()=>{});
+     $('#real-camera-clear').onclick=()=>this.command('clear').catch(()=>{});
      const read=()=>{
       for(const [id,key] of [['#real-camera-exposure','exposure'],['#real-camera-quantity','quantity']]){const el=$(id);if(el.value!==''&&el.validity.valid)this.settings[key]=el.valueAsNumber;}
       this.settings.target=$('#real-camera-target').value;this.settings.frameType=$('#real-camera-type').value;

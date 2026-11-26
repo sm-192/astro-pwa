@@ -17,6 +17,8 @@ import threading
 import time
 import unicodedata
 import xml.etree.ElementTree as ET
+import sqlite3
+from contextlib import closing
 from camera_live import LiveReceiver
 
 SERVICE = 'org.kde.kstars'
@@ -26,7 +28,7 @@ FRAME_TYPES = {'LIGHT': 'Light', 'DARK': 'Dark', 'FLAT': 'Flat', 'BIAS': 'Bias'}
 FRAME_ENUM = {'LIGHT': 0, 'BIAS': 1, 'DARK': 2, 'FLAT': 3}
 VECTORS = {'CONNECTION', 'CCD_EXPOSURE', 'CCD_INFO', 'CCD_FRAME_TYPE',
            'CCD_ISO', 'CCD_CAPTURE_FORMAT', 'CCD_TRANSFER_FORMAT','CCD_VIDEO_STREAM',
-           'CCD_GAIN','CCD_OFFSET','CCD_CONTROLS'}
+           'CCD_GAIN','CCD_OFFSET','CCD_CONTROLS','CCD_CAPTURE_TARGET'}
 
 
 class CameraError(Exception):
@@ -108,25 +110,47 @@ class Bus:
         if method not in ['camera', 'getJobCount', 'getActiveJobID', 'getJobImageCount',
                           'getJobImageProgress', 'getJobExposureDuration', 'getJobExposureProgress',
                           'getJobFrameType', 'getJobPlaceholderFormat', 'getSequenceQueueStatus',
-                          'loadSequenceQueue', 'start', 'pause', 'abort', 'toggleSequence','toggleVideo']:
+                          'loadSequenceQueue', 'start', 'pause', 'abort', 'toggleSequence','toggleVideo','clearSequenceQueue']:
             raise CameraError('method-denied', 400)
+        if method == 'camera':
+            if getattr(self, '_camera_method', (None, None))[0] != self.owner or not getattr(self, '_camera_method', (None, None))[1]:
+                self.contract()
+            method = self._camera_method[1]
+            if method=='mainCameraDeviceName':
+                # This native getter can dereference a missing camera before train setup.
+                # findCameraPosition(..., false) only looks up existing widgets.
+                try:
+                    db=Path.home()/'.local/share/kstars/userdb.sqlite'
+                    with closing(sqlite3.connect(db.as_uri()+'?mode=ro',uri=True)) as c:
+                        candidates=c.execute("SELECT DISTINCT name,camera FROM opticaltrains WHERE camera IS NOT NULL AND camera NOT IN ('','--') LIMIT 64").fetchall()
+                    valid=False
+                    for train,camera in candidates:
+                        if camera not in getattr(self,'_connected_cameras',[]):continue
+                        if self.indi('getSwitch',camera,'CONNECTION','CONNECT')!='On':continue
+                        if self._run([self.owner,'/KStars/Ekos/Capture',CAPTURE+'.findCameraPosition',train,'false'])=='0':valid=True;break
+                    if not valid:raise CameraError('capture-train-unavailable')
+                except (sqlite3.Error,OSError):raise CameraError('capture-train-unavailable') from None
         return self._run([self.owner, '/KStars/Ekos/Capture', CAPTURE + '.' + method, *map(str, args)])
 
     def contract(self, live=False):
         raw = self._run([self.owner, '/KStars/Ekos/Capture', 'org.freedesktop.DBus.Introspectable.Introspect'])
         root = ET.fromstring(raw)
-        required = {'camera': '', 'loadSequenceQueue': 'ssbs', 'start': 's', 'abort': 's',
+        names={m.get('name') for i in root.findall('interface') if i.get('name')==CAPTURE for m in i.findall('method')}
+        camera_method='mainCameraDeviceName' if 'mainCameraDeviceName' in names else 'camera'
+        required = {camera_method: '', 'loadSequenceQueue': 'ssbs', 'start': 's', 'abort': 's',
                     'pause': '', 'toggleSequence': '', 'getJobCount': '', 'getJobImageCount': 'i',
                     'getJobImageProgress': 'i', 'getJobExposureDuration': 'i',
                     'getJobExposureProgress': 'i', 'getJobFrameType': 'i',
                     'getJobPlaceholderFormat': '', 'getSequenceQueueStatus': ''}
         if live:required['toggleVideo']='b'
+        if camera_method=='mainCameraDeviceName':required['findCameraPosition']='sb'
         # Qt exports overloads for default arguments; accept only the full signature.
         for name, signature in required.items():
             if not any(m.get('name') == name and ''.join(a.get('type', '') for a in m.findall('arg')
                        if a.get('direction', 'in') == 'in') == signature
                        for i in root.findall('interface') if i.get('name') == CAPTURE for m in i.findall('method')):
                 raise CameraError('capture-contract-unsupported', 503)
+        self._camera_method=(self.owner,camera_method)
 
 
 def read_definitions(device):
@@ -158,14 +182,19 @@ def read_definitions(device):
                 for _, el in parser.read_events():
                     if el.tag in ['defNumberVector', 'defSwitchVector']:
                         if el.get('device') == device and el.get('name') in VECTORS:
-                            vectors[el.get('name')] = dict(permission=el.get('perm'),
+                            vectors[el.get('name')] = dict(permission=el.get('perm'),state=el.get('state'),
                                 elements=[dict(name=c.get('name'), label=c.get('label', c.get('name', '')),
                                                value=(c.text or '').strip(), min=c.get('min'), max=c.get('max'),
                                                step=c.get('step')) for c in el])
                         el.clear()
     except (OSError, ET.ParseError):
         raise CameraError('local-indi-unavailable', 503) from None
-    return capabilities(vectors)
+    caps=capabilities(vectors)
+    if re.search(r'\bEOS\s*500D\b',device,re.I):
+        caps['exposure']['driverMax']=caps['exposure']['max']
+        caps['exposure']['max']=min(30,caps['exposure']['max'])
+        caps['notice']='EOS 500D: exposicoes temporizadas ate 30 s; Bulb bloqueado enquanto o erro Device Busy nao for resolvido.'
+    return caps
 
 
 def capabilities(vectors):
@@ -199,6 +228,8 @@ def capabilities(vectors):
         return dict(liveView=(vectors.get('CCD_VIDEO_STREAM',{}).get('permission')=='rw' and
                              {'STREAM_ON','STREAM_OFF'} <= {e['id'] for e in live}),
                     controls=controls,
+                    exposureBusy=v.get('state')=='Busy',
+                    captureTargetRam=(next((e.get('value')=='On' for e in vectors['CCD_CAPTURE_TARGET']['elements'] if e['name']=='RAM'),False) if 'CCD_CAPTURE_TARGET' in vectors else None),
                     exposure=dict(min=max(lo, .000001), max=min(hi, 3600)),
                     frameTypes=[k for k in FRAME_TYPES if any(e['id'] == 'FRAME_' + k for e in frames)],
                     iso=options('CCD_ISO'), formats=options('CCD_CAPTURE_FORMAT'),
@@ -352,6 +383,8 @@ class CameraController:
                 raise CameraError('camera-only-required')
             if connected and camera:
                 cameras.append(name)
+        if not cameras:raise CameraError('select-ekos-camera')
+        self.bus._connected_cameras=cameras
         current = self.bus.capture('camera')
         if current not in cameras or selected is not None and current != selected:
             raise CameraError('select-ekos-camera')
@@ -380,8 +413,8 @@ class CameraController:
         r=self.run
         if not r or not isinstance(path,str) or '/' not in path:return False
         folder,name=path.rsplit('/',1)
-        match=re.fullmatch(re.escape(r['prefix'])+r'-(\d+)\.(?:fits?|fts|cr2|cr3|nef|arw|dng|raf|orf|rw2|pef|raw|jpe?g|png|tiff?)',name,re.I)
-        return bool(folder==r['relative'] and match and 0<int(match[1])<=r.get('observed_completed',0))
+        match=re.fullmatch(re.escape(r['prefix'])+r'-(\d+)(?:_(\d+))?\.(?:fits?|fts|cr2|cr3|nef|arw|dng|raf|orf|rw2|pef|raw|jpe?g|png|tiff?)',name,re.I)
+        return bool(folder==r['relative'] and match and 0<int(match[2] or match[1])<=r.get('observed_completed',0))
 
     def latest_image(self):
         if not self.run or not self.run.get('observed_completed'):return None
@@ -389,7 +422,10 @@ class CameraController:
         try:entries=CaptureFiles(self.root).listing(self.run['relative'])['entries']
         except FileError:return None
         images=[e for e in entries if e['kind']=='file' and self.completed_image(e['path'])]
-        return max(images,key=lambda e:int(re.search(r'-(\d+)\.[^.]+$',e['name'])[1]))['path'] if images else None
+        def index(entry):
+            match=re.search(r'-(\d+)(?:_(\d+))?\.[^.]+$',entry['name'])
+            return int(match[2] or match[1])
+        return max(images,key=index)['path'] if images else None
 
     def snapshot(self):
         with self.lock:
@@ -445,7 +481,7 @@ class CameraController:
             return data
 
     def command(self, action, body):
-        if action not in ['arm', 'release', 'start', 'pause', 'resume', 'abort','live-start','live-stop']:
+        if action not in ['arm', 'release', 'start', 'pause', 'resume', 'abort','live-start','live-stop','clear']:
             raise CameraError('action-denied', 404)
         if not isinstance(body, dict) or not re.fullmatch(r'[a-zA-Z0-9-]{16,80}', str(body.get('requestId', ''))):
             raise CameraError('invalid-request', 400)
@@ -476,6 +512,15 @@ class CameraController:
         if self.pending and action not in ['abort','live-stop']:
             raise CameraError('command-pending')
         if action=='live-stop':return self.stop_live()
+        if action=='clear':
+            if not self.run:raise CameraError('capture-not-owned')
+            self.owned()
+            if self.live or self.pending or self.queue_state() not in ['Idle','Complete','Aborted','Error']:raise CameraError('capture-active')
+            if self.definitions(self.run['camera']).get('exposureBusy'):raise CameraError('camera-exposure-active')
+            self.bus.capture('clearSequenceQueue')
+            if self.bus.capture('getJobCount')!='0':raise CameraError('capture-state-changed')
+            self.run=None;self.arm=None
+            return dict(ok=True)
         if action == 'release':
             if self.live:raise CameraError('live-view-active')
             if self.run and self.queue_state() not in ['Idle', 'Complete', 'Aborted', 'Error']:
@@ -505,6 +550,7 @@ class CameraController:
             if self.run:self.owned()
             elif self.bus.capture('getJobCount')!='0':raise CameraError('existing-ekos-queue')
             caps=self.definitions(current)
+            if caps.get('exposureBusy'):raise CameraError('camera-exposure-active')
             if not caps['liveView']:raise CameraError('live-unsupported')
             if self.live or self.bus.indi('getSwitch',current,'CCD_VIDEO_STREAM','STREAM_ON')!='Off':
                 raise CameraError('live-view-active')
@@ -549,6 +595,8 @@ class CameraController:
         elif self.bus.capture('getJobCount') != '0':
             raise CameraError('existing-ekos-queue')
         caps = self.definitions(current)
+        if caps.get('exposureBusy'):raise CameraError('camera-exposure-active')
+        if caps.get('captureTargetRam') is False:raise CameraError('camera-ram-required')
         if self.live or caps['liveView'] and self.bus.indi('getSwitch',current,'CCD_VIDEO_STREAM','STREAM_ON')!='Off':
             raise CameraError('live-view-active')
         settings = configuration(body.get('settings'), caps)

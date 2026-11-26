@@ -16,9 +16,9 @@ def denied(code,call):
 with tempfile.TemporaryDirectory() as tmp:
     db=Path(tmp)/'profiles.sqlite'
     with closing(sqlite3.connect(db)) as c:
-        c.executescript('CREATE TABLE profile(id,name,host,autoconnect,remotedrivers,scripts); CREATE TABLE driver(label,role,profile);')
+        c.executescript('CREATE TABLE profile(id,name,host,autoconnect,remotedrivers,scripts,port DEFAULT 7624); CREATE TABLE driver(label,role,profile);')
         for ident,name,driver,remote,scripts in [(1,'Real','Canon DSLR','',''),(2,'Disguised','CCD Simulator','',''),(3,'Remote','Canon DSLR','remote',''),(4,'Script','Canon DSLR','','/tmp/hook')]:
-            c.execute('INSERT INTO profile VALUES(?,?,NULL,1,?,?)',(ident,name,remote,scripts))
+            c.execute('INSERT INTO profile(id,name,host,autoconnect,remotedrivers,scripts) VALUES(?,?,NULL,1,?,?)',(ident,name,remote,scripts))
             c.execute('INSERT INTO driver VALUES(?,?,?)',(driver,'CCD',ident))
         c.commit()
     before=hashlib.sha256(db.read_bytes()).digest();records=profiles(db)

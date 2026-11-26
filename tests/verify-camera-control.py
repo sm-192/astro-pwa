@@ -44,6 +44,14 @@ ET.SubElement(interface,'method',name='loadSequenceQueue')
 class ContractBus(Bus):
  def _run(self,args):return ET.tostring(node,encoding='unicode')
 ContractBus().contract()
+camera_method=next(m for m in interface if m.get('name')=='camera')
+camera_method.set('name','mainCameraDeviceName')
+lookup=ET.SubElement(interface,'method',name='findCameraPosition')
+for typ in 'sb':ET.SubElement(lookup,'arg',type=typ,direction='in')
+native=ContractBus();native.contract()
+assert native._camera_method[1]=='mainCameraDeviceName'
+camera_method.set('name','camera')
+interface.remove(lookup)
 interface.remove(next(m for m in interface if m.get('name')=='loadSequenceQueue'))
 expect('capture-contract-unsupported',lambda:ContractBus().contract())
 for kind in FRAME_ENUM:

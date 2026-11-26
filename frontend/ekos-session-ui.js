@@ -14,6 +14,12 @@
   'profile-scripts-not-supported':'Perfil com scripts não suportado.',
   'remote-drivers-not-supported':'Perfil com drivers remotos não suportado nesta conexão.',
   'equipment-operation-active':'Outra operação de equipamentos está em andamento.'};
+ Object.assign(messages,{'shared-profile-not-camera-only':'No servidor existente, use perfil somente de câmera, porta 7624 e Auto Connect desligado.',
+  'shared-server-stop-not-supported':'Servidor compartilhado preservado; não é permitido desconectar todos os dispositivos por este painel.',
+  'indi-server-unavailable':'O servidor INDI local existente não está disponível.',
+  'select-one-camera':'O perfil precisa corresponder a uma única câmera anunciada pelo driver.'});
+ Object.assign(messages,{'capture-train-unavailable':'Configure o trem óptico principal da câmera no Ekos antes de conectar por este perfil.',
+  'camera-only-train-required':'Este perfil precisa de um trem óptico somente de câmera, sem acessórios conectados.'});
  async function request(action,body){
   const url=new URL('bridge/session'+(action?'/'+action:''),location.href);
   if(url.origin!==location.origin||!url.pathname.startsWith('/pwa/bridge/session'))throw Error('Endereço inválido.');
@@ -38,14 +44,15 @@
   select.replaceChildren();
   for(const p of data?.profiles||[]){const o=document.createElement('option');o.value=p.name;o.textContent=p.name+(p.eligible?'':' · bloqueado');o.disabled=!p.eligible;select.append(o);}
   if([...select.options].some(o=>o.value===selected&&!o.disabled))select.value=selected;
-  else select.value=(data?.profiles||[]).find(p=>p.eligible)?.name||'';
+  else select.value=data?.selectedProfile||(data?.profiles||[]).find(p=>p.eligible&&p.serverMode==='existing')?.name||(data?.profiles||[]).find(p=>p.eligible)?.name||'';
   $('#session-status').textContent=!data?'Consultando perfis no Pi…':data.error?messages[data.error]||data.error:data.state==='connecting'?'Iniciando/conectando perfil real…':'Ekos: '+(['inativo','iniciando','ativo','erro'][data.ekosStatus]||'indisponível')+' · INDI: '+(['inativo','conectando','conectado','parcial/erro'][data.indiStatus]||'indisponível');
-  $('#session-conflict').hidden=!data?.serverConflict;
-  $('#session-start').disabled=pending||!select.value||data?.ekosStatus!==0||data?.serverConflict||data?.state==='connecting';
+  const existing=(data?.profiles||[]).find(p=>p.name===select.value)?.serverMode==='existing';
+  $('#session-conflict').hidden=!data?.serverConflict||existing;
+  $('#session-start').disabled=pending||!select.value||data?.ekosStatus!==0||(data?.serverConflict&&!existing)||data?.state==='connecting';
   $('#session-connect').disabled=pending||!data?.owned||data?.state==='connecting';
-  $('#session-stop').disabled=pending||!data?.owned||data?.state==='connecting';
+  $('#session-stop').disabled=pending||!data?.owned||data?.sharedServer||data?.state==='connecting';
   $('#session-cancel').disabled=pending||data?.state!=='connecting';
-  $('#session-drivers').textContent=(data?.profiles||[]).find(p=>p.name===select.value)?.drivers.map(d=>d.role+': '+d.label).join(' · ')||'Nenhum perfil real elegível.';
+  $('#session-drivers').textContent=((data?.profiles||[]).find(p=>p.name===select.value)?.drivers.map(d=>d.role+': '+d.label).join(' · ')||'Nenhum perfil real elegível.')+(existing?' · Usa o servidor local existente; conecta somente a câmera.':'');
   const blocked=(data?.profiles||[]).filter(p=>!p.eligible);$('#session-blocked').textContent=blocked.map(p=>p.name+': '+(messages[p.reason]||p.reason)).join(' / ');
  }
  function open(){
@@ -56,7 +63,7 @@
    '<button id="session-camera">Câmera</button><button id="session-mount">Montagem</button><button id="session-diagnostic">Diagnóstico somente leitura</button><a id="session-manager" target="_blank" rel="noopener noreferrer">Abrir INDI Web Manager existente</a><p class="hint">Perfis ópticos locais não são perfis de conexão do Ekos. Criação/edição de perfil nativo ainda usa o KStars; os existentes podem ser iniciados aqui. Bluetooth precisa estar configurado no driver.</p>',()=>{
     $('#utility-panel').classList.add('capture-panel');
     $('#session-start').onclick=()=>command('start',{profile:$('#session-profile').value});$('#session-connect').onclick=()=>command('connect');$('#session-stop').onclick=()=>command('stop');$('#session-cancel').onclick=()=>command('cancel');
-    $('#session-profile').onchange=()=>{$('#session-drivers').textContent=data.profiles.find(p=>p.name===$('#session-profile').value)?.drivers.map(d=>d.role+': '+d.label).join(' · ')||'';};
+    $('#session-profile').onchange=()=>render();
     $('#session-camera').onclick=()=>cameraControl.open();$('#session-mount').onclick=()=>mountControlUI.open();$('#session-diagnostic').onclick=()=>openEkosStatus();
     const manager=new URL(location.origin);manager.port='8624';manager.pathname='/';$('#session-manager').href=manager.href;
     render();refresh();

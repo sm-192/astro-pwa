@@ -1,6 +1,7 @@
 """Explicit native profile connection; existing local profiles, no database writes."""
 from pathlib import Path
 from contextlib import closing
+from functools import lru_cache
 import hashlib,json,re,secrets,socket,sqlite3,threading,time,xml.etree.ElementTree as ET
 from camera_control import Bus,CameraError
 
@@ -9,13 +10,26 @@ def is_simulator(value):
     return bool(re.search(r'simulator|simulador',str(value),re.I))
 
 
+@lru_cache(maxsize=32)
+def driver_executables(labels):
+    found=set()
+    for path in Path('/usr/share/indi').glob('*.xml'):
+        try:
+            for device in ET.parse(path).getroot().iter('device'):
+                if device.get('label') in labels:
+                    value=device.findtext('driver','').strip()
+                    if re.fullmatch(r'indi_[A-Za-z0-9_]+',value):found.add(value)
+        except (ET.ParseError,OSError):continue
+    return sorted(found)
+
+
 def profiles(db=None):
     path=Path(db or Path.home()/'.local/share/kstars/userdb.sqlite')
     if not path.is_file():raise CameraError('profiles-unavailable',503)
     result=[]
     with closing(sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True)) as connection:
-        for row in connection.execute('SELECT id,name,host,autoconnect,remotedrivers,scripts FROM profile ORDER BY name'):
-            ident,name,host,auto,remote,scripts=row
+        for row in connection.execute('SELECT id,name,host,autoconnect,remotedrivers,scripts,port FROM profile ORDER BY name'):
+            ident,name,host,auto,remote,scripts,port=row
             drivers=[dict(label=d[0],role=d[1]) for d in connection.execute('SELECT label,role FROM driver WHERE profile=?',(ident,))]
             reason=None
             if not drivers:reason='profile-empty'
@@ -23,12 +37,41 @@ def profiles(db=None):
             elif host not in [None,'','localhost','127.0.0.1']:reason='remote-profile-not-supported'
             elif remote and remote!='NULL':reason='remote-drivers-not-supported'
             elif scripts and scripts!='NULL':reason='profile-scripts-not-supported'
+            elif host and (port!=7624 or auto or any(d['role'] not in ['CCD','CCDs'] for d in drivers)):reason='shared-profile-not-camera-only'
             elif len(name)>96 or any(ord(c)<32 for c in name):reason='invalid-profile'
-            result.append(dict(name=name,drivers=drivers,eligible=reason is None,reason=reason,autoconnect=bool(auto)))
+            result.append(dict(name=name,drivers=drivers,eligible=reason is None,reason=reason,autoconnect=bool(auto),
+                               serverMode='existing' if host else 'managed',executables=driver_executables(tuple(d['label'] for d in drivers)) if host else []))
     return result
 
 
 class SessionBus(Bus):
+    def connect_camera(self,record):
+        from camera_control import require_real_device
+        matches=[]
+        for name in self.indi('getDevices').splitlines():
+            props=self.indi('getProperties',name).splitlines()
+            binary=require_real_device(self,name,props)
+            if binary in record['executables']:matches.append(name)
+        if len(matches)!=1:raise CameraError('select-one-camera')
+        name=matches[0]
+        self.selected_camera=name
+        if self.indi('getSwitch',name,'CONNECTION','CONNECT')!='On':
+            for method,args in [('setSwitch',(name,'CONNECTION','CONNECT','On')),('sendProperty',(name,'CONNECTION'))]:
+                if self._run([self.owner,'/KStars/INDI','org.kde.kstars.INDI.'+method,*args])!='true':raise CameraError('camera-connection-failed')
+    def initialize_camera(self,record):
+        name=getattr(self,'selected_camera',None)
+        # Initialize only after INDI is ready: Capture is registered asynchronously.
+        # Initialize only the already configured camera-only optical train.
+        # This creates the Capture widget, never a capture or focus operation.
+        db=Path.home()/'.local/share/kstars/userdb.sqlite'
+        with closing(sqlite3.connect(db.as_uri()+'?mode=ro',uri=True)) as c:
+            row=c.execute('SELECT p.id,s.settings FROM profile p JOIN profilesettings s ON s.profile=p.id WHERE p.name=?',(record['name'],)).fetchone()
+            if not row:raise CameraError('capture-train-unavailable')
+            train_id=json.loads(row[1]).get('0')
+            train=c.execute('SELECT name,camera,mount,focuser,rotator,filterwheel,dustcap,lightbox FROM opticaltrains WHERE id=? AND profile=?',(train_id,row[0])).fetchone()
+        if not train or train[1]!=name or any(v not in [None,'','--'] for v in train[2:]):raise CameraError('camera-only-train-required')
+        position=self._run([self.owner,'/KStars/Ekos/Capture','org.kde.kstars.Ekos.Capture.findCameraPosition',train[0],'true'])
+        if position!='0':raise CameraError('capture-train-unavailable')
     def manager(self,method,*args):
         if method not in ['getProfiles','setProfile','start','connectDevices','disconnectDevices','stop']:raise CameraError('method-denied')
         return self._run([self.owner,'/KStars/Ekos','org.kde.kstars.Ekos.'+method,*map(str,args)])
@@ -52,6 +95,7 @@ class EkosSession:
         self.profile_reader,self.port_busy=profile_reader,port_busy
         self.lock=threading.Lock();self.requests={};self.state='idle';self.error=None;self.selected=None;self.owned=None
         self.cancel=threading.Event()
+        self.record=None
     def status(self):
         self.bus.bind()
         e=self.bus.prop('/KStars/Ekos','org.kde.kstars.Ekos','ekosStatus')
@@ -65,6 +109,7 @@ class EkosSession:
                 self.state='connected';self.error=error=None
             return dict(schemaVersion=1,source='ekos-session',realOnly=True,profiles=records,ekosStatus=e,indiStatus=i,
                         state=self.state,error=error,selectedProfile=self.selected,owned=bool(self.owned and self.bus.owner==self.owned),
+                        sharedServer=bool(self.record and self.record.get('serverMode')=='existing'),
                         serverConflict=bool(e==0 and self.port_busy()))
     def command(self,action,body):
         if action not in ['start','connect','disconnect','stop','cancel']:raise CameraError('action-denied',404)
@@ -89,10 +134,11 @@ class EkosSession:
                         record=next((p for p in self.profile_reader() if p['name']==body.get('profile')),None)
                         if not record or not record['eligible']:raise CameraError(record['reason'] if record else 'invalid-profile')
                         if e!=0:raise CameraError('ekos-already-active')
-                        if self.port_busy():raise CameraError('indi-server-already-running')
+                        if self.port_busy() and record.get('serverMode')!='existing':raise CameraError('indi-server-already-running')
+                        if not self.port_busy() and record.get('serverMode')=='existing':raise CameraError('indi-server-unavailable')
                         if record['name'] not in self.bus.manager('getProfiles').splitlines():raise CameraError('profile-not-loaded')
                         if self.bus.manager('setProfile',record['name'])!='true':raise CameraError('profile-selection-failed')
-                        self.owned=self.bus.owner;self.selected=record['name'];self.error=None;self.state='connecting';self.cancel.clear()
+                        self.owned=self.bus.owner;self.selected=record['name'];self.record=record;self.error=None;self.state='connecting';self.cancel.clear()
                         self.bus.manager('start')
                         threading.Thread(target=self.wait_ready,args=(self.owned,not record['autoconnect']),daemon=True).start()
                     else:
@@ -101,9 +147,11 @@ class EkosSession:
                         if action=='connect':
                             if e!=2:raise CameraError('ekos-not-ready')
                             self.error=None;self.state='connecting';self.cancel.clear()
-                            self.bus.manager('connectDevices')
+                            if self.record and self.record.get('serverMode')=='existing':self.bus.connect_camera(self.record)
+                            else:self.bus.manager('connectDevices')
                             threading.Thread(target=self.wait_ready,args=(self.owned,False),daemon=True).start()
                         else:
+                            if self.record and self.record.get('serverMode')=='existing':raise CameraError('shared-server-stop-not-supported')
                             if e==2:
                                 # Do not disconnect active/unknown captures or an unparked mount.
                                 names=self.bus.indi('getDevices').splitlines()
@@ -137,8 +185,13 @@ class EkosSession:
                     with self.lock:
                         e,i=self.status()
                         if self.bus.owner!=owner:raise CameraError('session-ownership-lost')
-                        if e==2 and connect and not sent:self.bus.manager('connectDevices');sent=True
-                        if e==2 and i==2:self.state='connected';return
+                        if e==2 and connect and not sent:
+                            if self.record and self.record.get('serverMode')=='existing':self.bus.connect_camera(self.record)
+                            else:self.bus.manager('connectDevices')
+                            sent=True
+                        if e==2 and i==2:
+                            if self.record and self.record.get('serverMode')=='existing':self.bus.initialize_camera(self.record)
+                            self.state='connected';return
                         if e==2 and i==3:self.state='partial';self.error='some-devices-not-connected';return
                         if e==3:raise CameraError('ekos-start-failed')
                     time.sleep(1)

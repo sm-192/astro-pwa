@@ -1,0 +1,85 @@
+"""Regressions from the first physical test. All commands below use fixtures."""
+from pathlib import Path
+from types import SimpleNamespace
+import runpy,sys,time,tempfile
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'integration'))
+from camera_control import CameraController,CameraError,capabilities
+from ekos_session import EkosSession
+from operation_gate import OperationGate
+
+def denied(code,call):
+    try:call()
+    except CameraError as error:assert error.code==code,(error.code,code)
+    else:raise AssertionError('Expected '+code)
+
+fixture=runpy.run_path(str(Path(__file__).with_name('verify-camera-control.py')))
+vectors=fixture['vectors'];vectors['CCD_CAPTURE_TARGET']=dict(elements=[dict(name='RAM',value='On')])
+assert capabilities(vectors)['captureTargetRam'] is True
+vectors['CCD_CAPTURE_TARGET']['elements'][0]['value']='Off'
+assert capabilities(vectors)['captureTargetRam'] is False
+
+controller=CameraController()
+controller.run=dict(relative='own',prefix='light-target-26112026',observed_completed=2)
+assert controller.completed_image('own/light-target-26112026-0001_1.cr2')
+assert controller.completed_image('own/light-target-26112026-0002.fits')
+assert controller.completed_image('own/light-target-26112026-0001_2.cr2')
+assert not controller.completed_image('own/light-target-26112026-0001_3.cr2')
+controller.run['observed_completed']=1
+assert not controller.completed_image('own/light-target-26112026-0001_2.cr2')
+assert not controller.completed_image('foreign/light-target-26112026-0001_1.cr2')
+assert not controller.completed_image('own/light-target-26112026-0001_other.cr2')
+
+class ClearBus(fixture['FakeBus']):
+    def capture(self,method,*args):
+        if method=='clearSequenceQueue':self.count=0;self.state='Invalid';return ''
+        return super().capture(method,*args)
+
+with tempfile.TemporaryDirectory() as tmp:
+    bus=ClearBus();caps=dict(fixture['caps'],exposureBusy=False,captureTargetRam=True)
+    own=CameraController(root=tmp,bus=bus,definitions=lambda name:caps)
+    body=lambda ident,**extra:dict(requestId=ident,camera=bus.camera,**extra)
+    denied('capture-not-owned',lambda:own.command('clear',body('clear-foreign-fixture-001')))
+    own.command('arm',body('clear-arm-fixture-000001'))
+    caps['captureTargetRam']=False
+    denied('camera-ram-required',lambda:own.command('start',body('clear-card-fixture-00001',settings=fixture['settings'])))
+    assert not bus.writes
+    caps['captureTargetRam']=True
+    own.command('start',body('clear-start-fixture-00001',settings=fixture['settings']));own.snapshot()
+    denied('capture-active',lambda:own.command('clear',body('clear-active-fixture-0001')))
+    bus.state='Complete';bus.completed=3
+    caps['exposureBusy']=True
+    denied('camera-exposure-active',lambda:own.command('clear',body('clear-driver-busy-000001')))
+    caps['exposureBusy']=False
+    marker=Path(tmp)/'preserved.raw';marker.write_bytes(b'preserved')
+    own.command('clear',body('clear-done-fixture-000001'))
+    assert marker.read_bytes()==b'preserved' and own.run is None and own.arm is None and bus.count==0
+
+class SharedBus:
+    owner=':1.fixture'
+    def __init__(self):self.e=0;self.i=0;self.calls=[]
+    def bind(self):pass
+    def contract(self):pass
+    def prop(self,path,interface,name):return str(self.e if name=='ekosStatus' else self.i)
+    def manager(self,method,*args):
+        self.calls.append(method)
+        if method=='getProfiles':return 'Camera only'
+        if method=='setProfile':return 'true'
+        if method=='start':self.e=2
+        assert method not in ['connectDevices','disconnectDevices','stop'],'Shared server got a global command'
+        return ''
+    def connect_camera(self,record):self.calls.append('connect-one-camera');self.i=2
+    def initialize_camera(self,record):self.calls.append('initialize-camera-train')
+
+bus=SharedBus();camera=SimpleNamespace(arm=None);mount=SimpleNamespace(arm=None,issued_owner=None)
+record=dict(name='Camera only',eligible=True,reason=None,autoconnect=False,serverMode='existing',executables=['indi_canon_ccd'])
+session=EkosSession(OperationGate(),camera,mount,bus,lambda:[record],lambda:True)
+session.command('start',dict(requestId='camera-shared-start-00001',profile=record['name']))
+for _ in range(100):
+    if session.state!='connecting':break
+    time.sleep(.01)
+assert session.state=='connected',session.error
+assert bus.calls.count('connect-one-camera')==1
+assert bus.calls.count('initialize-camera-train')==1
+denied('shared-server-stop-not-supported',lambda:session.command('stop',dict(requestId='camera-shared-stop-000001')))
+assert session.snapshot()['sharedServer'] is True
+print('PASS: actual native RAW suffix, confirmed-only preview, RAM destination, shared server connects camera individually and never globally stops devices')
