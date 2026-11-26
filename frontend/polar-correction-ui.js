@@ -73,7 +73,7 @@
  new MutationObserver(install).observe($('#utility-body'),{childList:true});
  window.addEventListener('resize',draw);document.addEventListener('visibilitychange',()=>{if(document.hidden)continuous=false;});
  const previousCameraCommand=cameraControl.command.bind(cameraControl);
- cameraControl.command=function(action){if(['start','live-start','release'].includes(action))continuous=false;return previousCameraCommand(action);};
+ cameraControl.command=function(action,...args){if(['start','live-start','release'].includes(action))continuous=false;return previousCameraCommand(action,...args);};
  const previousPlanetarium=showPlanetarium;showPlanetarium=function(...args){continuous=false;return previousPlanetarium(...args);};
  globalThis.polarCorrectionUI={update,tick,stop,pause(){continuous=false;},get continuous(){return continuous;}};
 })();

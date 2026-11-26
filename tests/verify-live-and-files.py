@@ -42,7 +42,13 @@ for fmt,raw,w,h in [('.stream',bytes([80])*600,30,20),('.stream',bytes([200,40,2
     with Image.open(io.BytesIO(data)) as image:assert image.size==(30,20) and image.format=='JPEG'
 buf=io.BytesIO();Image.new('RGB',(1920,1080),'red').save(buf,'JPEG')
 with Image.open(io.BytesIO(jpeg_frame(buf.getvalue(),'.stream_jpg'))) as image:
-    assert image.size==(1600,900) and image.getpixel((20,20))[0]>220
+    assert image.size==(1920,1080) and image.getpixel((20,20))[0]>220
+assert jpeg_frame(buf.getvalue(),'.stream_jpg')==buf.getvalue(),'Native JPEG must not be recompressed'
+large=jpeg_frame(bytes([80])*1920*1080,'.stream',1920,1080)
+with Image.open(io.BytesIO(large)) as image:assert image.size==(1920,1080),'Do not reduce supported native streams'
+try:jpeg_frame(buf.getvalue()[:100],'.stream_jpg')
+except (ValueError,OSError):pass
+else:raise AssertionError('Truncated JPEG accepted')
 
 # Feed an actual XML stream to the receiver through a fake socket, never INDI.
 xml=(b'<defNumberVector device="FAKE" name="CCD_STREAM_FRAME"><defNumber name="WIDTH">4</defNumber><defNumber name="HEIGHT">3</defNumber></defNumberVector>'+

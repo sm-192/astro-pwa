@@ -8,7 +8,7 @@ function cancelSequence(){return globalThis.cameraControl?.command('abort');}
 function renderSequence(){if(globalThis.cameraControl)cameraControl.render();else $('#shutter').disabled=true;}
 function openCapturePanel(){globalThis.cameraControl?.open();}
 $('#shutter').addEventListener('click',startSequence);
-$('#capture-mode').addEventListener('click',openCapturePanel);
+$('#capture-mode').addEventListener('click',()=>globalThis.liveViewUI?.activate());
 $('#camera-config-button').addEventListener('click',openCapturePanel);
 function positionSessionCounter(){
   const badge=$('#sequence-badge'),plane=$('#image-plane'),frame=$('#fov-frame');

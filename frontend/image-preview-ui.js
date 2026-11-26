@@ -36,7 +36,7 @@
  $('#capture-preview-stretch').onclick=()=>{stretch=stretch==='auto'?'linear':'auto';$('#capture-preview-stretch').setAttribute('aria-pressed',String(stretch==='auto'));if(current)show(current);};
  const render=camera.render.bind(camera),open=camera.open.bind(camera);
  const command=camera.command.bind(camera);
- camera.command=function(action){if(action==='live-start'&&$('#stage').classList.contains('capture-preview-mode')){clear();showPlanetarium();}return command(action);};
+ camera.command=function(action,...args){if(action==='live-start'&&$('#stage').classList.contains('capture-preview-mode')){clear();showPlanetarium();}return command(action,...args);};
  camera.render=function(){
   render();
   const path=this.data?.run?.latestImage;

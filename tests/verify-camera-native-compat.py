@@ -28,6 +28,11 @@ controller.run['observed_completed']=1
 assert not controller.completed_image('own/light-target-26112026-0001_2.cr2')
 assert not controller.completed_image('foreign/light-target-26112026-0001_1.cr2')
 assert not controller.completed_image('own/light-target-26112026-0001_other.cr2')
+controller.run['settings']=dict(encoding='Native',formatLabel='RAW')
+assert not controller.completed_image('own/light-target-26112026-0001_1.fits')
+assert controller.completed_image('own/light-target-26112026-0001_1.cr2')
+controller.run['settings']=dict(encoding='FITS')
+assert not controller.completed_image('own/light-target-26112026-0001_1.cr2')
 
 class ClearBus(fixture['FakeBus']):
     def capture(self,method,*args):

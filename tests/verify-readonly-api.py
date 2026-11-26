@@ -36,6 +36,13 @@ try:
         assert request('/pwa/bridge/camera/arm','POST',headers,body)[0]==200
         command.assert_called_once()
         command.reset_mock()
+        zoom_body=json.dumps(dict(requestId='zoom-http-fixture-0001',camera='Fake Camera',zoom=5)).encode()
+        assert request('/pwa/bridge/camera/live-zoom','POST',headers,zoom_body)[0]==200
+        command.assert_called_once_with('live-zoom',json.loads(zoom_body))
+        command.reset_mock()
+        assert request('/pwa/bridge/camera/live-zoom','POST',dict(headers,**{'X-Astroberry-CSRF':'wrong'}),zoom_body)[0]==403
+        assert request('/pwa/bridge/camera/live-zoom','POST',dict(headers,Origin='https://foreign.invalid'),zoom_body)[0]==403
+        command.assert_not_called()
         for extra in [{'Origin':'https://foreign.invalid'},{'X-Astroberry-CSRF':'wrong'},
                       {'Sec-Fetch-Site':'cross-site'},{'Content-Type':'text/plain'}]:
             assert request('/pwa/bridge/camera/start','POST',dict(headers,**extra),body)[0] in [403,415]

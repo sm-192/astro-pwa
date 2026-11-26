@@ -19,6 +19,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 import sqlite3
 from contextlib import closing
+from fractions import Fraction
 from camera_live import LiveReceiver
 
 SERVICE = 'org.kde.kstars'
@@ -28,7 +29,7 @@ FRAME_TYPES = {'LIGHT': 'Light', 'DARK': 'Dark', 'FLAT': 'Flat', 'BIAS': 'Bias'}
 FRAME_ENUM = {'LIGHT': 0, 'BIAS': 1, 'DARK': 2, 'FLAT': 3}
 VECTORS = {'CONNECTION', 'CCD_EXPOSURE', 'CCD_INFO', 'CCD_FRAME_TYPE',
            'CCD_ISO', 'CCD_CAPTURE_FORMAT', 'CCD_TRANSFER_FORMAT','CCD_VIDEO_STREAM',
-           'CCD_GAIN','CCD_OFFSET','CCD_CONTROLS','CCD_CAPTURE_TARGET'}
+           'CCD_GAIN','CCD_OFFSET','CCD_CONTROLS','CCD_CAPTURE_TARGET','CCD_FORCE_BLOB','CCD_EXPOSURE_PRESETS','eoszoom'}
 
 
 class CameraError(Exception):
@@ -132,6 +133,46 @@ class Bus:
                 except (sqlite3.Error,OSError):raise CameraError('capture-train-unavailable') from None
         return self._run([self.owner, '/KStars/Ekos/Capture', CAPTURE + '.' + method, *map(str, args)])
 
+    def disable_force_bulb(self, camera):
+        return self.set_force_bulb(camera,False)
+
+    def live_zoom(self,camera,value=None):
+        if camera not in getattr(self,'_connected_cameras',[]):raise CameraError('invalid-camera')
+        def call(method,*args):return self._run([self.owner,'/KStars/INDI','org.kde.kstars.INDI.'+method,*map(str,args)])
+        if value is not None:
+            if type(value) is not int or value not in [1,5,10]:raise CameraError('invalid-live-zoom',400)
+            if call('setText',camera,'eoszoom','eoszoom',value)!='true' or call('sendProperty',camera,'eoszoom')!='true':
+                raise CameraError('live-zoom-unconfirmed')
+        return dict(value=call('getText',camera,'eoszoom','eoszoom'),state=call('getPropertyState',camera,'eoszoom'))
+
+    def enable_force_bulb(self, camera):
+        return self.set_force_bulb(camera,True)
+
+    def set_force_bulb(self, camera, enabled):
+        if camera not in getattr(self,'_connected_cameras',[]):raise CameraError('invalid-camera')
+        # Fixed camera-only setting. Never an arbitrary property/RPC from HTTP.
+        # KStars resets a OneOfMany vector when selecting an element On.
+        # Setting the other element Off is rejected by some versions.
+        for method,args in [('setSwitch',(camera,'CCD_FORCE_BLOB','On' if enabled else 'Off','On')),('sendProperty',(camera,'CCD_FORCE_BLOB'))]:
+            if self._run([self.owner,'/KStars/INDI','org.kde.kstars.INDI.'+method,*args])!='true':raise CameraError('camera-setting-unconfirmed')
+
+    def reconnect_camera(self,camera):
+        if camera not in getattr(self,'_connected_cameras',[]):raise CameraError('invalid-camera')
+        owner=self.owner
+        for element,connected in [('DISCONNECT',False),('CONNECT',True)]:
+            self.bind()
+            if self.owner!=owner:raise CameraError('capture-ownership-lost')
+            for method,args in [('setSwitch',(camera,'CONNECTION',element,'On')),('sendProperty',(camera,'CONNECTION'))]:
+                if self._run([self.owner,'/KStars/INDI','org.kde.kstars.INDI.'+method,*args])!='true':raise CameraError('camera-connection-failed')
+            deadline=time.monotonic()+5
+            while True:
+                props=self.indi('getProperties',camera).splitlines()
+                exposure=camera+'.CCD_EXPOSURE.CCD_EXPOSURE_VALUE' in props
+                switch=self.indi('getSwitch',camera,'CONNECTION','CONNECT')=='On'
+                if switch==connected and exposure==connected:break
+                if time.monotonic()>=deadline:raise CameraError('camera-connection-failed')
+                time.sleep(.1)
+
     def contract(self, live=False):
         raw = self._run([self.owner, '/KStars/Ekos/Capture', 'org.freedesktop.DBus.Introspectable.Introspect'])
         root = ET.fromstring(raw)
@@ -180,7 +221,7 @@ def read_definitions(device):
                 tail = probe[-16:]
                 parser.feed(chunk)
                 for _, el in parser.read_events():
-                    if el.tag in ['defNumberVector', 'defSwitchVector']:
+                    if el.tag in ['defNumberVector', 'defSwitchVector','defTextVector']:
                         if el.get('device') == device and el.get('name') in VECTORS:
                             vectors[el.get('name')] = dict(permission=el.get('perm'),state=el.get('state'),
                                 elements=[dict(name=c.get('name'), label=c.get('label', c.get('name', '')),
@@ -208,6 +249,16 @@ def capabilities(vectors):
         frames = options('CCD_FRAME_TYPE')
         live=options('CCD_VIDEO_STREAM')
         controls={}
+        subsecond=[]
+        for entry in vectors.get('CCD_EXPOSURE_PRESETS',{}).get('elements',[])[:256]:
+            label=str(entry.get('label',''))[:40]
+            if not re.fullmatch(r'\d+(?:\.\d+)?(?:/\d+)?',label):continue
+            try:
+                seconds=float(Fraction(label))
+                if 0<seconds<1:subsecond.append(dict(label=label,seconds=seconds))
+            except (ValueError,ZeroDivisionError,OverflowError):continue
+        force=vectors.get('CCD_FORCE_BLOB',{})
+        force_bulb=(force.get('permission')=='rw' and {'On','Off'}<={e.get('name') for e in force.get('elements',[])})
         for key,candidates in {'gain':[('CCD_GAIN','GAIN'),('CCD_CONTROLS','Gain')],
                                'offset':[('CCD_OFFSET','OFFSET'),('CCD_CONTROLS','Offset')]}.items():
             for prop,element in candidates:
@@ -223,7 +274,10 @@ def capabilities(vectors):
         return dict(liveView=(vectors.get('CCD_VIDEO_STREAM',{}).get('permission')=='rw' and
                              {'STREAM_ON','STREAM_OFF'} <= {e['id'] for e in live}),
                     controls=controls,
+                    liveZoom=([1,5,10] if vectors.get('eoszoom',{}).get('permission')=='rw' and any(e.get('name')=='eoszoom' for e in vectors.get('eoszoom',{}).get('elements',[])) else []),
                     exposureBusy=v.get('state')=='Busy',
+                    forceBulb=(next((e.get('value')=='On' for e in force.get('elements',[]) if e.get('name')=='On'),False) if force_bulb else None),
+                    subsecondPresets=subsecond,
                     captureTargetRam=(next((e.get('value')=='On' for e in vectors['CCD_CAPTURE_TARGET']['elements'] if e['name']=='RAM'),False) if 'CCD_CAPTURE_TARGET' in vectors else None),
                     exposure=dict(min=max(lo, .000001), max=min(hi, 3600)),
                     frameTypes=[k for k in FRAME_TYPES if any(e['id'] == 'FRAME_' + k for e in frames)],
@@ -240,6 +294,8 @@ def configuration(data, caps):
         raise CameraError('invalid-settings', 400)
     try:
         exposure = finite(data['exposure'], caps['exposure']['min'], caps['exposure']['max'])
+        if exposure<1 and caps.get('forceBulb') is not None and not any(abs(exposure-p['seconds'])<1e-8 for p in caps.get('subsecondPresets',[])):
+            raise CameraError('subsecond-preset-required',400)
         qty = data['quantity']
         if type(qty) is not int or not 1 <= qty <= 999 or data['frameType'] not in caps['frameTypes']:
             raise ValueError()
@@ -316,6 +372,36 @@ class CameraController:
         self.live = None
         self.live_owner = None
         self.live_error = None
+        self.live_zoom_changed = False
+        self.force_bulb_restore = None
+
+    def restore_force_bulb(self):
+        if not self.force_bulb_restore:return
+        owner,camera=self.force_bulb_restore
+        self.bus.bind()
+        if self.bus.owner!=owner:raise CameraError('capture-ownership-lost')
+        caps=self.definitions(camera)
+        if caps.get('exposureBusy'):raise CameraError('camera-exposure-active')
+        if self.queue_state() not in ['Invalid','Idle','Complete','Aborted','Error']:raise CameraError('capture-active')
+        if caps.get('liveView') and self.bus.indi('getSwitch',camera,'CCD_VIDEO_STREAM','STREAM_ON')=='On':raise CameraError('live-view-active')
+        if caps.get('forceBulb') is not True:
+            self.bus.enable_force_bulb(camera)
+            self.confirm_force_bulb(camera,True)
+        # This gphoto driver can retain a preset shutter state after Force BULB
+        # is restored. A camera-only reconnect resets it before another job.
+        self.bus.reconnect_camera(camera)
+        # The driver creates a fresh gphoto context on connect. Reapply the
+        # preference even when the property still displays its old value.
+        self.bus.enable_force_bulb(camera)
+        self.confirm_force_bulb(camera,True)
+        self.force_bulb_restore=None
+
+    def confirm_force_bulb(self,camera,expected):
+        deadline=time.monotonic()+2
+        while True:
+            if self.definitions(camera).get('forceBulb') is expected:return
+            if time.monotonic()>=deadline:raise CameraError('camera-setting-unconfirmed')
+            time.sleep(.05)
 
     def stop_live(self):
         if not self.live:return dict(ok=True)
@@ -324,12 +410,28 @@ class CameraController:
             self.bus.bind()
             if self.live_owner != (self.bus.owner,self.bus.capture('camera')):
                 raise CameraError('live-camera-changed')
+            # Zoom reset failure must never prevent stopping our stream.
+            reset_error=None
+            if self.live_zoom_changed:
+                try:self.set_live_zoom(self.live_owner[1],1)
+                except CameraError as error:reset_error=error
             self.bus.capture('toggleVideo','false')
+            if reset_error:raise reset_error
         finally:
             receiver.close()
             self.live=None
             self.live_owner=None
+            self.live_zoom_changed=False
         return dict(ok=True)
+
+    def set_live_zoom(self,camera,value):
+        self.bus.live_zoom(camera,value)
+        deadline=time.monotonic()+5
+        while True:
+            observed=self.bus.live_zoom(camera)
+            if observed['state']=='Ok' and observed['value']==str(value):return
+            if observed['state']=='Alert' or time.monotonic()>=deadline:raise CameraError('live-zoom-unconfirmed')
+            time.sleep(.1)
 
     def watch_live(self,receiver):
         while receiver.active and time.monotonic()-receiver.accessed<15:
@@ -342,7 +444,9 @@ class CameraController:
 
     def live_snapshot(self,camera,caps):
         observed=self.bus.indi('getSwitch',camera,'CCD_VIDEO_STREAM','STREAM_ON') if caps['liveView'] else 'Off'
+        zoom=self.bus.live_zoom(camera) if caps.get('liveZoom') and self.live else None
         return dict(supported=caps['liveView'],active=True if observed=='On' else False if observed=='Off' else None,
+                    zoom=(int(zoom['value']) if zoom and zoom['state']=='Ok' and zoom['value'] in ['1','5','10'] else None),
                     owned=self.live is not None and self.live_owner==(self.bus.owner,camera),
                     sequence=self.live.sequence if self.live else 0,error=self.live_error)
 
@@ -409,6 +513,9 @@ class CameraController:
         if not r or not isinstance(path,str) or '/' not in path:return False
         folder,name=path.rsplit('/',1)
         match=re.fullmatch(re.escape(r['prefix'])+r'-(\d+)(?:_(\d+))?\.(?:fits?|fts|cr2|cr3|nef|arw|dng|raf|orf|rw2|pef|raw|jpe?g|png|tiff?)',name,re.I)
+        settings=r.get('settings',{});extension=Path(name).suffix.lower()
+        if settings.get('encoding')=='FITS' and extension not in ['.fit','.fits','.fts']:return False
+        if settings.get('encoding')=='Native' and settings.get('formatLabel','').upper()=='RAW' and extension not in ['.cr2','.cr3','.nef','.arw','.dng','.raf','.orf','.rw2','.pef','.raw']:return False
         return bool(folder==r['relative'] and match and 0<int(match[2] or match[1])<=r.get('observed_completed',0))
 
     def latest_image(self):
@@ -476,7 +583,7 @@ class CameraController:
             return data
 
     def command(self, action, body):
-        if action not in ['arm', 'release', 'start', 'pause', 'resume', 'abort','live-start','live-stop','clear']:
+        if action not in ['arm', 'release', 'start', 'pause', 'resume', 'abort','live-start','live-stop','live-zoom','clear']:
             raise CameraError('action-denied', 404)
         if not isinstance(body, dict) or not re.fullmatch(r'[a-zA-Z0-9-]{16,80}', str(body.get('requestId', ''))):
             raise CameraError('invalid-request', 400)
@@ -512,6 +619,7 @@ class CameraController:
             self.owned()
             if self.live or self.pending or self.queue_state() not in ['Idle','Complete','Aborted','Error']:raise CameraError('capture-active')
             if self.definitions(self.run['camera']).get('exposureBusy'):raise CameraError('camera-exposure-active')
+            self.restore_force_bulb()
             self.bus.capture('clearSequenceQueue')
             if self.bus.capture('getJobCount')!='0':raise CameraError('capture-state-changed')
             self.run=None;self.arm=None
@@ -520,6 +628,7 @@ class CameraController:
             if self.live:raise CameraError('live-view-active')
             if self.run and self.queue_state() not in ['Idle', 'Complete', 'Aborted', 'Error']:
                 raise CameraError('capture-active')
+            self.restore_force_bulb()
             self.arm = None
             return dict(ok=True)
         camera = body.get('camera')
@@ -539,6 +648,15 @@ class CameraController:
             return dict(ok=True)
         if not self.arm or self.arm != dict(owner=self.bus.owner, camera=current):
             raise CameraError('camera-not-armed')
+        if action=='live-zoom':
+            value=body.get('zoom')
+            if type(value) is not int or value not in [1,5,10]:raise CameraError('invalid-live-zoom',400)
+            if not self.live or self.live_owner!=(self.bus.owner,current):raise CameraError('live-not-owned')
+            if not self.definitions(current).get('liveZoom'):raise CameraError('live-zoom-unsupported')
+            if self.queue_state() not in ['Invalid','Idle','Complete','Aborted','Error']:raise CameraError('capture-active')
+            self.live_zoom_changed=True
+            self.set_live_zoom(current,value)
+            return dict(ok=True)
         if action=='live-start':
             if self.queue_state() not in ['Invalid','Idle','Complete','Aborted','Error']:
                 raise CameraError('capture-active')
@@ -597,6 +715,12 @@ class CameraController:
         settings = configuration(body.get('settings'), caps)
         if settings['camera'] != current:
             raise CameraError('invalid-camera', 400)
+        if settings['exposure']>=1 and self.force_bulb_restore:
+            self.restore_force_bulb()
+        if settings['exposure']<1 and caps.get('forceBulb') is True:
+            self.force_bulb_restore=(self.bus.owner,current)
+            self.bus.disable_force_bulb(current)
+            self.confirm_force_bulb(current,False)
         now = self.clock()
         date = now.strftime('%d%m%Y')
         run_id = now.strftime('%Y%m%d-%H%M%S') + '-' + secrets.token_hex(3)

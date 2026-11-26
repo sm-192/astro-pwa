@@ -1,4 +1,4 @@
-/* Câmera real via ponte local Ekos; demais equipamentos continuam MockBridge. */
+/* Câmera real via ponte local Ekos; sem fallback simulado. */
 'use strict';
 (function(){
  const errors={
@@ -16,6 +16,8 @@
   'invalid-settings':'Confira os campos e as opções disponíveis no driver.',
   'camera-ram-required':'O driver está configurado para cartão. Selecione RAM no INDI antes de capturar para salvar apenas no Pi.',
   'camera-exposure-active':'O driver ainda está expondo ou finalizando a imagem. Aguarde antes de iniciar outra operação.',
+  'subsecond-preset-required':'Para exposições abaixo de 1 s, use um dos tempos oferecidos pela câmera na lista de sugestões.',
+  'camera-setting-unconfirmed':'O driver não confirmou o ajuste de exposição. Nenhum disparo foi iniciado.',
   'session-expired':'A ponte foi reiniciada. Atualize o estado antes de enviar comandos.',
   'command-response-uncertain':'Resposta não confirmada. Confira o estado antes de tentar novamente.',
   'ekos-response-uncertain':'O Ekos não respondeu a tempo. Não foi feita nova tentativa automática.',
@@ -28,6 +30,10 @@
   ,'live-stream-unavailable':'Não foi possível receber o streaming da câmera.'
   ,'live-camera-changed':'A câmera no Ekos mudou. Confira o Live View pelo Ekos antes de continuar.'
   ,'live-decoder-unavailable':'O decodificador de Live View não está disponível nesta instalação.'
+  ,'live-zoom-unconfirmed':'A câmera não confirmou a ampliação. Confira o Live View antes de tentar novamente.'
+  ,'live-zoom-unsupported':'Este driver não oferece ampliação eletrônica do Live View.'
+  ,'live-not-owned':'Inicie o Live View pela PWA antes de ajustar a ampliação.'
+  ,'invalid-live-zoom':'Selecione 1×, 5× ou 10×.'
   ,'equipment-operation-active':'Existe uma operação de câmera/montagem em andamento.'
   ,'mount-not-idle':'A montagem está em movimento ou alerta. Aguarde antes de capturar.'
  };
@@ -76,12 +82,13 @@
    try{if(this.data?.armed)await this.command('release');}catch{return;}
    this.real=true;this.render();this.open();
   },
-  async command(action){
+  async command(action,extra){
    if(this.busy)return;
    this.busy=true;this.render();
    const requestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
    try{
     const body={requestId,camera:this.data?.camera};
+    if(action==='live-zoom')body.zoom=extra?.zoom;
     if(action==='start')body.settings={...this.settings,camera:this.data?.camera};
     const accepted=await this.request('/'+action,body);
     if(action==='start'){
@@ -113,8 +120,7 @@
    this.syncFrame();if(!this.real)return;
    const d=this.data,r=d?.run,c=d?.capabilities,unknown=Boolean(this.failure||!d?.ready),running=['Running','PausePending'].includes(r?.state),paused=r?.state==='Paused';
    document.querySelectorAll('.simulation').forEach(el=>el.textContent='CONTROLE REAL · EKOS');
-   $('#capture-mode').textContent='EKOS';
-   $('#iso-value').textContent=this.settings.isoIndex===null?'driver':c?.iso[this.settings.isoIndex]?.label||'—';
+   $('#iso-value').textContent=this.settings.isoIndex===null?c?.iso.find(value=>value.selected)?.label||'—':c?.iso[this.settings.isoIndex]?.label||'—';
    $('#iso-button').hidden=!c?.iso.length;
    $('#iso-button').setAttribute('aria-label','Configuração de sensibilidade da câmera no Ekos');
    $('#exposure-value').textContent=seconds(this.settings.exposure);
@@ -142,7 +148,7 @@
    $('#real-camera-pause').textContent=paused?'Retomar':'Pausar após frame';
    $('#real-camera-abort').disabled=unknown||this.busy||!r||(!d?.pendingCommand&&['Idle','Complete','Aborted','Error'].includes(r.state));
    $('#real-camera-clear').disabled=unknown||active||!r||Boolean(d?.live?.active);
-   $('#real-camera-run').textContent=unknown?'Sem progresso confirmado. Confira o estado da câmera.':r?(labels[r.state]||r.state)+' · '+r.completed+'/'+r.total+' · '+r.frameType:'Nenhuma exposição iniciada nesta sessão.';
+   $('#real-camera-run').textContent=unknown?'Sem progresso confirmado. Confira o estado da câmera.':r?(labels[r.state]||r.state)+' · '+r.completed+'/'+r.total+' · '+r.frameType+(r.state==='Complete'&&r.completed&&!r.latestImage?' · Arquivo no formato esperado ainda não confirmado; confira Arquivos.':''):'Nenhuma exposição iniciada nesta sessão.';
    $('#real-camera-files').textContent=r?'Pasta no Pi: ~/Astroberry-Capturas/'+r.directory+' · nome: '+r.prefix+'-0001… (extensão do driver)':'Destino: ~/Astroberry-Capturas/ · data local do Pi no início do lote · numeração exclusiva por lote.';
    const optionList=(id,items,current,initial)=>{
     const el=$(id);if(document.activeElement===el)return;
@@ -162,6 +168,8 @@
     $('#real-camera-iso-label').hidden=!c.iso.length;
     $('#real-camera-format-label').hidden=!c.formats.length;
     $('#real-camera-exposure').min=c.exposure.min;$('#real-camera-exposure').max=c.exposure.max;
+    const suggestions=$('#real-camera-exposure-presets');suggestions.replaceChildren();
+    for(const preset of c.subsecondPresets||[]){const option=document.createElement('option');option.value=String(preset.seconds);option.label=preset.label+' s';suggestions.append(option);}
    }
    for(const [id,key] of [['#real-camera-exposure','exposure'],['#real-camera-quantity','quantity'],['#real-camera-target','target']])if(document.activeElement!==$(id))$(id).value=this.settings[key];
    $('#real-camera-folders').checked=this.settings.separateFolders;
@@ -170,7 +178,7 @@
    utility('Câmera · Ekos',
     '<p class="profile-notice">CÂMERA REAL · recursos disponíveis conforme o driver.</p><div class="camera-mode-actions"><button id="real-camera-sim">Desabilitar câmera</button><button id="real-camera-refresh">Atualizar estado</button></div>'+
     '<p id="real-camera-name"></p><p id="real-camera-status" role="status"></p><button class="green" id="real-camera-arm">Habilitar esta câmera</button>'+
-    '<form id="real-camera-form"><div class="capture-grid"><label>Exposição · s<input id="real-camera-exposure" type="number" step="any" required></label><label>Quantidade<input id="real-camera-quantity" type="number" min="1" max="999" step="1" required></label>'+
+    '<form id="real-camera-form"><div class="capture-grid"><label>Exposição · s<input id="real-camera-exposure" type="number" step="any" list="real-camera-exposure-presets" required><datalist id="real-camera-exposure-presets"></datalist></label><label>Quantidade<input id="real-camera-quantity" type="number" min="1" max="999" step="1" required></label>'+
     '<label>Tipo de frame<select id="real-camera-type"></select></label><label>Arquivo<select id="real-camera-encoding"></select></label><label id="real-camera-iso-label">ISO<select id="real-camera-iso"></select></label><label id="real-camera-format-label">Modo do sensor<select id="real-camera-format"></select></label></div>'+
     '<div class="capture-grid"><label id="real-camera-gain-label" hidden>Ganho<input id="real-camera-gain" type="number" step="any"></label><label id="real-camera-offset-label" hidden>Offset<input id="real-camera-offset" type="number" step="any"></label></div><label>Alvo para o nome do arquivo<input id="real-camera-target" maxlength="120" placeholder="M42, NGC7000 ou sem-alvo"></label><label class="camera-folder-toggle"><input id="real-camera-folders" type="checkbox" checked>Separar pastas por Light / Dark / Flat / Bias</label>'+
     '<p class="hint">Trocar o tipo não dispara nem aciona tampas ou iluminação. Prepare Dark/Flat/Bias manualmente. Formato nativo mantém a extensão da câmera.</p><button class="green" id="real-camera-start" type="submit">Capturar e salvar no Pi</button></form>'+

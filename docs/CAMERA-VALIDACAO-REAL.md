@@ -1,5 +1,7 @@
 # Câmera real pela PWA/Ekos — 26/11/2026
 
+Continuação com sequência3×60 s, ISO, recuperação preset/Bulb e botão Live View: [validação de sequências e Live View](CAMERA-SEQUENCIAS-LIVE.md).
+
 Validação presencial com Canon EOS 500D conectada por USB, **sem cartão**. O usuário autorizou captura com salvamento no Pi e configuração da câmera. Foco depende do OnStep e não foi testado, conectado ou movimentado. Também não houve comandos de montagem ou rotacionador.
 
 ## Uso

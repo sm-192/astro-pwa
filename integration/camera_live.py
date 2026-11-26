@@ -25,7 +25,10 @@ def jpeg_frame(raw, format_name, width=None, height=None):
         with Image.open(io.BytesIO(raw)) as source:
             if source.format != 'JPEG' or source.width * source.height > MAX_PIXELS:
                 raise ValueError('stream-format-unsupported')
-            image = source.convert('RGB')
+            # Validate the complete JPEG, then forward its original bytes.
+            # Re-encoding here loses detail without adding camera information.
+            source.load()
+        return raw
     elif format_name == '.stream':
         if not width or not height or width * height > MAX_PIXELS:
             raise ValueError('stream-dimensions-unavailable')
@@ -37,9 +40,8 @@ def jpeg_frame(raw, format_name, width=None, height=None):
     else:
         # Never label a regular FITS exposure, stale file, or raw DSLR photo as Live View.
         raise ValueError('stream-format-unsupported')
-    image.thumbnail((1600, 1200))
     output = io.BytesIO()
-    image.save(output, 'JPEG', quality=85)
+    image.save(output, 'JPEG', quality=95, subsampling=0)
     return output.getvalue()
 
 
