@@ -10,7 +10,7 @@ $('#image-plane').addEventListener('wheel',event=>{
  event.preventDefault();const factor=Math.exp(Math.max(-200,Math.min(200,event.deltaY))*.002),p=canvasPoint(event);
  if(stellariumState.active)stellariumState.renderer.zoomAt(factor,p.x,p.y);else planetariumState.view.zoom(factor);requestSkyDraw();
 },{passive:false});
-$('#sky-image').textContent='Demo local';
+$('#sky-image').textContent='Ultima foto';
 const previousShowPlanetarium=showPlanetarium;
 showPlanetarium=function(...args){
  globalThis.imagePreviewUI?.clear();

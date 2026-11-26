@@ -101,9 +101,9 @@ function renderSkyObject(){
  $('#sky-object-info').textContent=(AstroAtlas.TYPE_NAMES[r.type]||'Objeto de céu profundo')+' · mag '+(r.magnitude??'—');
  $('#sky-object-coordinates').textContent='AR '+AstroAtlas.formatRA(r.ra)+' · DEC '+AstroAtlas.formatDec(r.dec)+(r.frame?' · '+r.frame+' · '+r.source:'');
  $('#sky-use').disabled=busy;$('#sky-use').textContent=selected?'Selecionado':'Selecionar';
- $('#sky-goto').disabled=!selected||busy;$('#sky-goto').textContent=targetSession.pending?'Simulando…':'GoTo sim.';
+ $('#sky-goto').disabled=!selected||busy;$('#sky-goto').textContent=targetSession.pending?'Preparando…':'GoTo real';
  $('#sky-frame').disabled=!pointed||busy;
- $('#sky-operation').textContent=busy?(targetSession.pending?'GoTo fictício, sem motor real.':'Captura em andamento; seleção bloqueada.'):pointed?'GoTo simulado concluído. Pode enquadrar.':selected?'Alvo da sessão selecionado.':'Toque Selecionar para usar este alvo na sessão.';
+ $('#sky-operation').textContent=busy?(targetSession.pending?'GoTo, sem motor real.':'Captura em andamento; seleção bloqueada.'):pointed?'GoTo concluído. Pode enquadrar.':selected?'Alvo da sessão selecionado.':'Toque Selecionar para usar este alvo na sessão.';
 }
 function previewSkyObject(record,nativePicked=false){
  if(!nativePicked&&typeof stellariumState!=='undefined'&&stellariumState.active)stellariumState.renderer.highlight(record);
@@ -167,7 +167,7 @@ skyCanvas.addEventListener('lostpointercapture',event=>{if(planetariumState.poin
 skyCanvas.addEventListener('wheel',event=>{event.preventDefault();const factor=Math.exp(Math.max(-200,Math.min(200,event.deltaY))*.002),p=canvasPoint(event);if(typeof stellariumState!=='undefined'&&stellariumState.active)stellariumState.renderer.zoomAt(factor,p.x,p.y);else planetariumState.view.zoom(factor);requestSkyDraw();},{passive:false});
 skyCanvas.addEventListener('keydown',event=>{const steps={ArrowLeft:[30,0],ArrowRight:[-30,0],ArrowUp:[0,30],ArrowDown:[0,-30]};if(steps[event.key]){event.preventDefault();planetariumState.view.pan(...steps[event.key]);requestSkyDraw();}else if(['+','=','-'].includes(event.key)){event.preventDefault();planetariumState.view.zoom(event.key==='-'?1.4:1/1.4);requestSkyDraw();}});
 $('#sky-search').addEventListener('input',skySearch);
-$('#sky-image').addEventListener('click',leavePlanetarium);
+$('#sky-image').addEventListener('click',()=>{const p=cameraControl.data?.run?.latestImage;if(p)imagePreviewUI.show(p);else captureFilesUI.open();});
 $('#sky-zoom-in').addEventListener('click',()=>{planetariumState.view.zoom(1/1.5);requestSkyDraw();});
 $('#sky-zoom-out').addEventListener('click',()=>{planetariumState.view.zoom(1.5);requestSkyDraw();});
 $('#sky-center').addEventListener('click',()=>{centerPlanetariumTarget();planetariumState.view.fitField(F.fieldOfView(state.focal,state.camera).width,state.camera.width/state.camera.height);requestSkyDraw();});

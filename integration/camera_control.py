@@ -54,6 +54,16 @@ def finite(value, lo, hi):
     return n
 
 
+def require_real_device(bus,name,props):
+    binary=''
+    if re.search(r'simulator|simulador',name,re.I):raise CameraError('simulator-not-allowed')
+    if name+'.DRIVER_INFO.DRIVER_EXEC' in props:
+        binary=bus.indi('getText',name,'DRIVER_INFO','DRIVER_EXEC')
+        if re.search(r'simulator|simulador',binary,re.I):raise CameraError('simulator-not-allowed')
+    if name+'.SIMULATION.ENABLE' in props and bus.indi('getSwitch',name,'SIMULATION','ENABLE')=='On':raise CameraError('simulator-not-allowed')
+    return Path(binary).name
+
+
 class Bus:
     def __init__(self):
         self.executable = shutil.which('qdbus6')
@@ -89,8 +99,9 @@ class Bus:
         return self._run([self.owner, module, GET, interface, name])
 
     def indi(self, method, *args):
-        if method not in ['getDevices', 'getProperties', 'getSwitch']:
+        if method not in ['getDevices', 'getProperties', 'getSwitch','getText']:
             raise CameraError('method-denied', 400)
+        if method=='getText' and (len(args)!=3 or args[1:]!=('DRIVER_INFO','DRIVER_EXEC')):raise CameraError('method-denied',400)
         return self._run([self.owner, '/KStars/INDI', 'org.kde.kstars.INDI.' + method, *map(str, args)])
 
     def capture(self, method, *args):
@@ -323,7 +334,7 @@ class CameraController:
 
     def ready(self, selected=None):
         self.bus.bind()
-        if self.bus.prop('/KStars/Ekos', 'org.kde.kstars.Ekos', 'ekosStatus') != '2' or self.bus.prop('/KStars/Ekos', 'org.kde.kstars.Ekos', 'indiStatus') != '2':
+        if self.bus.prop('/KStars/Ekos', 'org.kde.kstars.Ekos', 'ekosStatus') != '2' or self.bus.prop('/KStars/Ekos', 'org.kde.kstars.Ekos', 'indiStatus') not in ['2','3']:
             raise CameraError('ekos-not-ready')
         self.bus.contract()
         names = self.bus.indi('getDevices').splitlines()
@@ -333,9 +344,11 @@ class CameraController:
         for name in names:
             props = self.bus.indi('getProperties', name).splitlines()
             connected = self.bus.indi('getSwitch', name, 'CONNECTION', 'CONNECT') == 'On'
+            executable=require_real_device(self.bus,name,props) if connected else ''
             camera = name + '.CCD_EXPOSURE.CCD_EXPOSURE_VALUE' in props
             approved_mount=(name+'.EQUATORIAL_EOD_COORD.RA' in props and self.mount_allowed(name,self.bus.owner))
-            if connected and not camera and not approved_mount:
+            passive_aux=executable in ['indi_gpsd','indi_skysafari']
+            if connected and not camera and not approved_mount and not passive_aux:
                 raise CameraError('camera-only-required')
             if connected and camera:
                 cameras.append(name)

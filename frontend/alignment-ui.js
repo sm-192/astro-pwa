@@ -146,5 +146,5 @@
  }
  const cameraRender=cameraControl.render.bind(cameraControl);
  cameraControl.render=function(){cameraRender();render();};
- globalThis.plateAlignmentUI={open,cancel:()=>request('cancel',{}),useImage(path){selected=path;open();}};
+ globalThis.plateAlignmentUI={open,get active(){return data?.state==='solving';},cancel:()=>request('cancel',{}),useImage(path){selected=path;open();}};
 })();

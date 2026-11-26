@@ -7,8 +7,8 @@ const profileRotations = new Map();
 let activeProfile;
 function applyProfile(profile) {
   if(typeof planningState!=='undefined'&&planningState.mode)throw Error('Confirme ou cancele o posicionamento primeiro.');
-  if(bridge.sequence.active||(typeof targetSession!=='undefined'&&targetSession.pending))throw Error('Conclua ou cancele a sequência simulada antes de trocar de perfil.');
-  if (rotation.pending || state.drag) throw new Error('Conclua o gesto ou a rotação simulada antes de trocar de perfil.');
+  if(bridge.sequence.active||(typeof targetSession!=='undefined'&&targetSession.pending))throw Error('Conclua ou cancele a sequência planejada antes de trocar de perfil.');
+  if (rotation.pending || state.drag) throw new Error('Conclua o gesto ou a rotação planejada antes de trocar de perfil.');
   if (activeProfile) profileRotations.set(activeProfile.id, rotation);
   activeProfile = profile;
   rotation = profileRotations.get(profile.id) || new F.RotationModel();
@@ -18,12 +18,12 @@ function applyProfile(profile) {
   $('#fov-caption').textContent = 'CAMPO · ' + state.focal.toLocaleString('pt-BR') + ' mm';
   $('#frame-ratio').textContent = (profile.camera.width / profile.camera.height).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) + ':1';
   $('#sensor-note').textContent = 'Retângulo ilustrativo: imagem sem calibração astrométrica. Sensor do perfil: ' + profile.camera.sensorWidthMm.toLocaleString('pt-BR') + ' × ' + profile.camera.sensorHeightMm.toLocaleString('pt-BR') + ' mm.';
-  $('#camera-button').title = 'Câmera do perfil simulado: ' + profile.camera.model;
+  $('#camera-button').title = 'Câmera do perfil planejado: ' + profile.camera.model;
   $('#mount-button span').textContent = profile.mount || 'Montagem';
-  $('#mount-button').title = 'Montagem do perfil simulado: ' + (profile.mount || 'não configurada');
+  $('#mount-button').title = 'Montagem do perfil planejado: ' + (profile.mount || 'não configurada');
   $('#mount-profile-name').textContent = profile.mount || 'Sem montagem';
-  $('#connection-button').title = 'Perfil simulado ativo: ' + profile.name;
-  $('#rotation-status').textContent = 'Perfil simulado: ' + profile.name + '. Nenhum comando físico enviado.';
+  $('#connection-button').title = 'Perfil planejado ativo: ' + profile.name;
+  $('#rotation-status').textContent = 'Perfil planejado: ' + profile.name + '. Nenhum comando físico enviado.';
   refreshRotation(); positionImage();
   if(typeof planetariumState!=='undefined'&&planetariumState.active)requestSkyDraw();
 }
@@ -32,7 +32,7 @@ function openCamera() { openCapturePanel(); }
 function openProfiles() { openProfileEditor(null); }
 function openObservedProfile(draft) { openProfileEditor(draft); }
 function openProfileEditor(draft = null) {
-  const markup = '<p class="profile-notice">SIMULAÇÃO · perfis guardados somente neste navegador. Nenhuma conexão com equipamentos.</p>' +
+  const markup = '<p class="profile-notice">PLANEJAMENTO · perfis guardados somente neste navegador. Nenhuma conexão com equipamentos.</p>' +
     '<label>Perfis salvos<select id="profile-select" aria-label="Selecionar perfil salvo"></select></label>' +
     '<div class="profile-buttons"><button id="profile-use" type="button">Usar selecionado</button><button id="profile-new" type="button">Novo perfil</button></div>' +
     '<div class="profile-buttons"><button id="profile-export" type="button">Exportar JSON</button><button id="profile-import" type="button">Importar JSON</button></div>' +
@@ -103,7 +103,7 @@ function openProfileEditor(draft = null) {
         const source = await file.text();
         // Não aplicar uma leitura concluída depois de o usuário fechar ou trocar de painel.
         if ($('#profile-form') !== form || $('#utility-panel').hidden) return;
-        if (rotation.pending || state.drag) throw Error('Aguarde a rotação simulada terminar antes de importar.');
+        if (rotation.pending || state.drag) throw Error('Aguarde a rotação planejada terminar antes de importar.');
         const records = AstroProfiles.readBundle(source);
         if (profiles.list().length + records.length > 50) throw Error('A importação ultrapassaria o limite de 50 perfis.');
         if (!window.confirm('Adicionar ' + records.length + ' perfil(is) como cópias? Os perfis existentes, o perfil ativo e a edição atual serão preservados.')) { status('Importação cancelada. Nenhum perfil alterado.'); return; }
@@ -136,16 +136,16 @@ function openProfileEditor(draft = null) {
       if (!select.value) { status('Salve o novo perfil antes de usá-lo.'); return; }
       if (!mayDiscard()) return;
       try {
-        if (rotation.pending || state.drag) throw Error('Aguarde a rotação simulada terminar.');
+        if (rotation.pending || state.drag) throw Error('Aguarde a rotação planejada terminar.');
         if(bridge.sequence.active||(typeof targetSession!=='undefined'&&targetSession.pending))throw Error('Conclua ou cancele a sequência antes de trocar de perfil.');
         const profile = profiles.select(select.value); applyProfile(profile); list(); select.value = profile.id; fill(profile);
-        status(profiles.warning || 'Perfil simulado ativo: ' + profile.name); toast('Perfil simulado selecionado. Nenhum equipamento conectado.');
+        status(profiles.warning || 'Perfil planejado ativo: ' + profile.name); toast('Perfil planejado selecionado. Nenhum equipamento conectado.');
       } catch (error) { status(error.message); }
     });
     form.addEventListener('submit', event => {
       event.preventDefault(); if (!form.reportValidity()) return;
       try {
-        if (rotation.pending || state.drag) throw Error('Aguarde a rotação simulada terminar.');
+        if (rotation.pending || state.drag) throw Error('Aguarde a rotação planejada terminar.');
         const value = key => $('#profile-' + key).value;
         const num = key => $('#profile-' + key).valueAsNumber;
         const profile = { id: editingId || 'profile-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8), name: value('name'),
@@ -154,7 +154,7 @@ function openProfileEditor(draft = null) {
           mountConnection: { transport: value('mount-transport'), bluetoothMode: value('bluetooth-mode') } };
         if(bridge.sequence.active||(typeof targetSession!=='undefined'&&targetSession.pending))throw Error('Conclua ou cancele a sequência antes de salvar outro perfil ativo.');
         const saved = profiles.save(profile); applyProfile(saved); list(); select.value = saved.id; fill(saved);
-        status(profiles.warning || 'Salvo neste navegador e aplicado à simulação.'); toast(profiles.persisted ? 'Perfil salvo neste navegador.' : 'Perfil aplicado somente nesta sessão; armazenamento indisponível.');
+        status(profiles.warning || 'Salvo neste navegador e aplicado à planejamento.'); toast(profiles.persisted ? 'Perfil salvo neste navegador.' : 'Perfil aplicado somente nesta sessão; armazenamento indisponível.');
       } catch (error) { status(error.message); }
     });
   });

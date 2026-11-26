@@ -1,35 +1,25 @@
-/* Astroberry PWA v2. MockBridge exclusivamente local; nenhum acesso a equipamentos. */
+/* Astroberry PWA: real equipment controls and independent optical planning. */
 'use strict';
 const $ = selector => document.querySelector(selector);
 const F = globalThis.AstroFraming;
-class MockBridge {
-  constructor() {
-    this.simulated = true;
-    this.battery = new AstroPower.MockBattery();
-    this.sequence = new AstroCapture.MockCaptureSequence();
-    this.captureCount = 0;
-    this.rotatorAngle = 0;
+class HardwareBridge {
+  constructor(){
+    this.simulated=false;this.rotatorAngle=0;
+    this.sequence={get active(){
+      const c=globalThis.cameraControl,r=c?.data?.run;
+      return Boolean(c?.busy||r&&!['Idle','Complete','Aborted','Error'].includes(r.state)||globalThis.mountControlUI?.active||globalThis.plateAlignmentUI?.active||globalThis.polarAlignmentUI?.snapshot?.state==='solving');
+    },get status(){return this.active?'running':'idle';}};
   }
-  getBatteryState() { return this.battery.snapshot(); }
-  subscribeBattery(listener) { return this.battery.subscribe(listener); }
-  setBatteryDemo(percent,charging) { this.battery.setDemo(percent,charging); }
-  async rotateTo(angle) {
-    await new Promise(resolve => setTimeout(resolve, 650));
-    this.rotatorAngle = F.rotationAngle(angle);
-    return { simulated: true, angle: this.rotatorAngle };
-  }
-  async gotoTarget(target) {
-    await new Promise(resolve=>setTimeout(resolve,500));
-    return {simulated:true,id:target.id,ra:target.ra,dec:target.dec};
-  }
-  capture() { return { simulated: true, number: ++this.captureCount }; }
+  async rotateTo(){throw Error('Rotator driver not integrated. Planning only.');}
+  async gotoTarget(){throw Error('Use the native Ekos mount controls.');}
+  capture(){throw Error('Use the native Ekos camera controls.');}
 }
-const bridge = new MockBridge();
+const bridge = new HardwareBridge();
 let rotation = new F.RotationModel(bridge.rotatorAngle);
 const state = { target:null, camera: F.CAMERA, focal: 50, iso: 800, exposure: 2, quantity: 5, mode: 'Única', format:'FITS', frameType:'LIGHT', framing: false, drag: null, toastTimer: null };
 const degrees = n => n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '°';
 const rotationDegrees = n => n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: 'exceptZero' }) + '°';
-function toast(message, context = 'SIMULAÇÃO') {
+function toast(message, context = 'ASTROBERRY') {
   $('#toast').textContent = context + ' · ' + message;
   $('#toast').hidden = false;
   clearTimeout(state.toastTimer);
@@ -88,10 +78,10 @@ function refreshRotation() {
   $('#fov-caption').textContent = 'CAMPO · ' + state.focal.toLocaleString('pt-BR') + ' mm';
   $('#fov-frame').style.setProperty('--angle', displayFieldAngle() + 'deg');
   $('#fov-frame').setAttribute('aria-valuenow', value.toFixed(1));
-  $('#fov-frame').setAttribute('aria-valuetext', rotationDegrees(value) + ' desejado, ' + rotationDegrees(rotation.reportedAngle) + ' informado simulado');
+  $('#fov-frame').setAttribute('aria-valuetext',rotationDegrees(value)+' planejado; sem leitura de rotacionador');
   $('#fov-angle').textContent = rotationDegrees(value);
   $('#desired-readout').textContent = rotationDegrees(value);
-  $('#reported-readout').textContent = rotationDegrees(rotation.reportedAngle);
+  $('#reported-readout').textContent = '\u2014';
   // Não sobrescrever o campo enquanto o usuário estiver digitando.
   if (document.activeElement !== $('#angle-input')) $('#angle-input').value = value.toFixed(1);
   $('#fov-frame').classList.toggle('busy', rotation.pending);
@@ -100,7 +90,7 @@ function refreshRotation() {
   document.querySelectorAll('[data-rotation-preset]').forEach(button => { button.disabled = busy; });
   $('#angle-minus').disabled = busy || value <= F.ROTATION_MIN;
   $('#angle-plus').disabled = busy || value >= F.ROTATION_MAX;
-  $('#rotation-confirm').textContent = rotation.pending ? 'Simulando rotação…' : 'Confirmar rotação';
+  $('#rotation-confirm').disabled=true;$('#rotation-confirm').textContent='Rotacionador indisponivel';
   if(typeof positionSessionCounter==='function')positionSessionCounter();
   $('#field-readout').textContent = degrees(F.fieldOfView(state.focal, state.camera).width) + ' × ' + degrees(F.fieldOfView(state.focal, state.camera).height);
 }
@@ -188,22 +178,11 @@ $('#focal-length').addEventListener('change', event => {
     state.focal = Number(event.target.value); refreshRotation(); positionImage();
   } catch (error) { event.target.value = state.focal; toast(error.message); }
 });
-$('#rotation-confirm').addEventListener('click', async () => {
-  if (state.drag || rotation.pending) return;
-  const task = rotation.confirm(bridge);
-  refreshRotation();
-  $('#rotation-status').textContent = 'Movimento fictício em andamento. Sem motor conectado.';
-  try {
-    await task;
-    $('#rotation-status').textContent = 'Ângulo informado atualizado apenas na simulação.';
-    toast('Rotação fictícia confirmada em ' + degrees(rotation.reportedAngle) + '.');
-  } catch (error) { $('#rotation-status').textContent = error.message; }
-  finally { refreshRotation(); }
-});
+$('#rotation-confirm').disabled=true;
 $('#rotation-cancel').addEventListener('click', () => {
   rotation.cancel(); refreshRotation();
   $('#angle-input').value = rotation.desiredAngle.toFixed(1);
-  $('#rotation-status').textContent = 'Ajuste cancelado. Ângulo simulado anterior preservado.';
+  $('#rotation-status').textContent = 'Planejamento cancelado. Sem comando ao rotacionador.';
 });
 $('#framing-button').addEventListener('click', () => {
   if ($('#framing-panel').hidden) openFraming(); else setFrameVisible(false);
@@ -220,8 +199,8 @@ document.querySelectorAll('[data-direction]').forEach(button => button.addEventL
   toast('Direção ' + button.dataset.direction + ' · ' + $('#mount-speed').value + '×. Sem movimento real.');
 }));
 $('#mount-speed').addEventListener('input', event => { $('#speed-value').textContent = event.target.value + '×'; });
-function histogramToggle(show) { $('#histogram').hidden = !show; setExpanded('#histogram-button', show); }
-$('#histogram-button').addEventListener('click', () => histogramToggle($('#histogram').hidden));
+function histogramToggle(){ $('#histogram').hidden=true;const h=$('#capture-preview-hist');if($('#stage').classList.contains('capture-preview-mode')&&h)h.hidden=!h.hidden;else toast('Abra uma imagem real para ver o histograma.');}
+$('#histogram-button').addEventListener('click',histogramToggle);
 $('#hist-close').addEventListener('click', () => histogramToggle(false));
 $('#hist-auto').addEventListener('click', () => {
   const auto = $('#hist-auto').getAttribute('aria-pressed') !== 'true';
@@ -248,13 +227,13 @@ function utility(title, markup, callback) {
   callback?.();
 }
 $('#utility-close').addEventListener('click', () => { $('#utility-panel').hidden = true; setExpanded('#options-button', false); });
-$('#connection-button').addEventListener('click', () => openEkosStatus());
+$('#connection-button').addEventListener('click', () => globalThis.ekosSessionUI?.open());
 $('#camera-button').addEventListener('click', () => openCamera());
-$('#focus-button').addEventListener('click', () => utility('Foco · demonstração', '<p>HFR indisponível. Assistente de foco real ainda não implementado.</p><label>Ajuste fictício<input type="range" min="0" max="100" value="50"></label><small>Nenhum motor acionado.</small>'));
+$('#focus-button').addEventListener('click',()=>utility('Foco','<p>Focador e autofocus ainda sem driver validado. Nenhum comando enviado.</p>'));
 $('#atlas-button').addEventListener('click',()=>showPlanetarium());
 $('#solve-button').addEventListener('click', () => globalThis.plateAlignmentUI?.open());
 function options() {
-  utility('Ajustes', '<p>Astroberry PWA v2 · somente simulação.</p><button id="option-profiles">Equipamentos</button><button id="option-fullscreen">Alternar tela cheia</button><button id="option-fit">Ajustar imagem à tela</button><button id="option-frame">Abrir enquadramento</button><button id="option-hide-frame">Ocultar campo de visão</button><small>Sem instalação de PWA ou service worker.</small>', () => {
+  utility('Ajustes', '<p>Astroberry PWA v2 · controle real pelo Ekos.</p><button id="option-profiles">Equipamentos</button><button id="option-fullscreen">Alternar tela cheia</button><button id="option-fit">Ajustar imagem à tela</button><button id="option-frame">Abrir enquadramento</button><button id="option-hide-frame">Ocultar campo de visão</button><small>Sem instalação de PWA ou service worker.</small>', () => {
     $('#option-profiles').addEventListener('click', openProfiles);
     $('#option-fullscreen').addEventListener('click', fullscreen);
     $('#option-fit').addEventListener('click', () => { positionImage(); toast('Imagem integral, sem recorte ou deformação.'); });
@@ -263,25 +242,9 @@ function options() {
   });
 }
 $('#options-button').addEventListener('click', options); $('#settings-button').addEventListener('click', options);
-$('#iso-button').addEventListener('click', () => {
-  if(globalThis.cameraControl?.real){globalThis.cameraControl.open();return;}
-  if(bridge.sequence.active)return;
-  const values = [100, 200, 400, 800, 1600, 3200];
-  state.iso = values[(values.indexOf(state.iso) + 1) % values.length]; $('#iso-value').textContent = state.iso;
-  toast('ISO fictício ' + state.iso + '.');
-});
-$('#exposure-button').addEventListener('click', () => globalThis.cameraControl?.real ? globalThis.cameraControl.open() : utility('Exposição fictícia', '<label>Tempo · segundos<input id="exposure-input" type="number" min="0.001" max="3600" step="any" value="' + state.exposure + '"></label><button id="exposure-save" class="green">Aplicar no protótipo</button><small>Sem comunicação com a câmera.</small>', () => {
-  $('#exposure-save').addEventListener('click', () => {
-    const input = $('#exposure-input');
-    if (!input.reportValidity()) return;
-    const value = input.valueAsNumber;
-    if (!Number.isFinite(value) || value < .001 || value > 3600) { toast('Informe uma exposição entre 0,001 e 3600 s.'); return; }
-    if(bridge.sequence.active){toast('Conclua ou cancele a sequência antes de alterar a exposição.');return;}
-    state.exposure = value; $('#exposure-value').textContent = value.toLocaleString('pt-BR') + ' s';
-    $('#utility-panel').hidden = true; toast('Exposição fictícia ajustada.');
-  });
-}));
-$('#download-button').addEventListener('click', () => globalThis.cameraControl?.real ? globalThis.cameraControl.open() : toast('Não existem capturas para salvar. A imagem exibida é uma demonstração local.'));
+$('#iso-button').addEventListener('click',()=>cameraControl.open());
+$('#exposure-button').addEventListener('click',()=>cameraControl.open());
+$('#download-button').addEventListener('click',()=>captureFilesUI.open());
 async function fullscreen() {
   try {
     if (document.fullscreenElement) await document.exitFullscreen();
@@ -300,6 +263,5 @@ $('#sky').addEventListener('error', () => toast('Imagem local não encontrada. C
 window.addEventListener('resize', () => { if (gesture.points.size) endGesture(true); positionImage(); });
 if (typeof ResizeObserver !== 'undefined') new ResizeObserver(positionImage).observe($('#stage'));
 refreshRotation(); positionImage();
-// Sem fetch, WebSocket, registro de service worker ou integração real.
-// Perfis simulados podem persistir apenas neste navegador.
-// Todos os assets são relativos a /pwa/ na publicação futura.
+// Leituras e comandos nativos usam somente a ponte isolada em /pwa/.
+// Perfis ópticos locais são planejamento, separados da conexão Ekos.

@@ -1,7 +1,7 @@
 """Fixed native Ekos Mount slew/abort adapter. No direct Bluetooth or INDI writes."""
 from contextlib import nullcontext
 import json,math,re,secrets,threading,time,xml.etree.ElementTree as ET
-from camera_control import Bus,CameraError,finite
+from camera_control import Bus,CameraError,finite,require_real_device
 
 IFACE='org.kde.kstars.Ekos.Mount'
 PATH='/KStars/Ekos/Mount'
@@ -78,7 +78,7 @@ class MountController:
     def read(self):
         with self.lock:
             self.bus.bind()
-            if any(self.bus.prop('/KStars/Ekos','org.kde.kstars.Ekos',p)!='2' for p in ['ekosStatus','indiStatus']):
+            if self.bus.prop('/KStars/Ekos','org.kde.kstars.Ekos','ekosStatus')!='2' or self.bus.prop('/KStars/Ekos','org.kde.kstars.Ekos','indiStatus') not in ['2','3']:
                 raise CameraError('ekos-not-ready')
             self.bus.mount_contract()
             devices=self.bus.indi('getDevices').splitlines();mounts=[];cameras=[]
@@ -87,6 +87,7 @@ class MountController:
                 if len(name)>96 or any(ord(c)<32 for c in name):raise CameraError('inventory-unavailable')
                 props=self.bus.indi('getProperties',name).splitlines()
                 connected=self.bus.indi('getSwitch',name,'CONNECTION','CONNECT')=='On'
+                if connected:require_real_device(self.bus,name,props)
                 if name+'.EQUATORIAL_EOD_COORD.RA' in props and connected:mounts.append(name)
                 if name+'.CCD_EXPOSURE.CCD_EXPOSURE_VALUE' in props and connected:cameras.append(name)
             if len(mounts)!=1:raise CameraError('select-one-ekos-mount')

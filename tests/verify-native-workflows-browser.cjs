@@ -67,7 +67,7 @@ try{
  await value('mountControlUI.open()');await until("!document.querySelector('#real-mount-arm').disabled");
  assert.equal(calls.filter(c=>c.method==='POST').length,0,'Opening controls sent hardware command');
  await value("document.querySelector('#real-mount-arm').click()");await until('mountControlUI.armed');
- assert(await value("document.querySelector('.simulation').textContent.includes('MONTAGEM EKOS')"));
+ assert(await value("document.querySelector('.simulation').textContent.includes('CONTROLE REAL')"));
  await value("selectSessionTarget(atlasCatalog.resolve('M42').id);document.querySelector('#real-mount-lat').value='-30';document.querySelector('#real-mount-lon').value='40';document.querySelector('#real-mount-limits').click()");
  await until("!document.querySelector('#real-mount-goto').disabled");
  await value("document.querySelector('#real-mount-goto').click()");await until("document.querySelector('#real-mount-status').textContent.includes('dispon')");

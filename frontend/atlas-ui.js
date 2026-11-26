@@ -1,4 +1,4 @@
-/* Atlas offline: catálogo real local, operações de montagem exclusivamente simuladas. */
+/* Atlas offline: catálogo real local, operações de montagem exclusivamente planejadas. */
 'use strict';
 const atlasCatalog=new AstroAtlas.Catalog({...AstroAtlasCatalog,objects:[...AstroAtlasCatalog.objects,...AstroSkyData.namedStars]});
 const targetSession=new AstroAtlas.TargetSession(atlasCatalog,()=>bridge.sequence.active);
@@ -25,14 +25,11 @@ async function simulateTargetGoto(id=targetSession.selected?.id){
  if(typeof planningState!=='undefined'&&planningState.mode){toast('Confirme ou cancele o posicionamento primeiro.');return false;}
  if(!id){toast('Selecione um alvo no Atlas primeiro.');return false;}
  if(targetSession.selected?.id!==id&&!selectSessionTarget(id))return false;
- try{
-  const task=targetSession.goto(bridge);renderSessionTarget();
-  await task;renderSessionTarget();if(typeof planetariumState!=='undefined'&&planetariumState.active)centerPlanetariumTarget(targetSession.selected);toast('GoTo simulado concluído. Montagem real não conectada.');return true;
- }catch(error){renderSessionTarget();toast(error.message);return false;}
+ globalThis.mountControlUI?.open();return false;
 }
 function simulateMountGoto(query){
  const record=atlasCatalog.resolve(query);
- if(!record){openAtlas(query);toast('Escolha um alvo do catálogo local para simular o GoTo.');return;}
+ if(!record){openAtlas(query);toast('Escolha um alvo do catálogo local para revisar o GoTo real.');return;}
  simulateTargetGoto(record.id);
 }
 function openAtlas(query){
@@ -43,8 +40,8 @@ function openAtlas(query){
   '<div class="atlas-results" id="atlas-results" role="list" aria-label="Resultados do catálogo"></div><small class="atlas-source" id="atlas-source"></small></div>'+ 
   '<div class="atlas-detail-column"><canvas id="atlas-map" width="640" height="180" aria-label="Mapa equatorial esquemático de objetos do catálogo, sem horizonte"></canvas>'+ 
   '<h3 id="atlas-object-name"></h3><p id="atlas-object-info"></p><div class="atlas-coordinate-row"><span id="atlas-ra"></span><span id="atlas-dec"></span></div>'+ 
-  '<p class="atlas-disclaimer">Coordenadas do catálogo, sem transformação para a data atual. GoTo e apontamento apenas simulados.</p>'+ 
-  '<div class="atlas-actions"><button id="atlas-use" class="green">Selecionar</button><button id="atlas-goto">GoTo simulado</button><button id="atlas-frame">Enquadrar</button></div>'+ 
+  '<p class="atlas-disclaimer">Coordenadas de catálogo. O painel da montagem transforma e verifica o alvo antes do GoTo real.</p>'+
+  '<div class="atlas-actions"><button id="atlas-use" class="green">Selecionar</button><button id="atlas-goto">Revisar GoTo real</button><button id="atlas-frame">Enquadrar</button></div>'+
   '<p id="atlas-status" role="status"></p><small>Mapa equatorial sem horizonte/visibilidade local. A foto de demonstração não representa o alvo selecionado.</small></div></div>',()=>{
    $('#utility-panel').classList.add('atlas-panel');
    const input=$('#atlas-search'),filter=$('#atlas-filter'),results=$('#atlas-results'),canvas=$('#atlas-map');
@@ -68,9 +65,9 @@ function openAtlas(query){
     $('#atlas-ra').textContent=preview?'AR '+AstroAtlas.formatRA(preview.ra):'';
     $('#atlas-dec').textContent=preview?'DEC '+AstroAtlas.formatDec(preview.dec):'';
     $('#atlas-use').disabled=!preview||busy;$('#atlas-use').textContent=selected?'Selecionado':'Selecionar';
-    $('#atlas-goto').disabled=!selected||busy;$('#atlas-goto').textContent=targetSession.pending?'Simulando…':'GoTo simulado';
+    $('#atlas-goto').disabled=!selected||busy;$('#atlas-goto').textContent=targetSession.pending?'Preparando…':'GoTo planejado';
     $('#atlas-frame').disabled=!pointed||busy;
-    $('#atlas-status').textContent=bridge.sequence.active?'Conclua ou cancele a captura para trocar/apontar o alvo.':targetSession.pending?'GoTo fictício em andamento. Nenhum comando ao equipamento.':pointed?'GoTo simulado concluído. Próximo: Enquadrar.':selected?'Alvo selecionado para a sessão. Próximo: GoTo simulado.':'Selecione um alvo para a sessão antes do GoTo.';
+    $('#atlas-status').textContent=bridge.sequence.active?'Conclua a operação em andamento para trocar o alvo.':selected?'Alvo selecionado. GoTo abre a revisão da montagem real.':'Selecione um alvo para a sessão antes do GoTo.';
     drawMap();
    }
    function renderResults(){

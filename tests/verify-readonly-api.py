@@ -14,7 +14,7 @@ def request(path,method='GET',headers=None,body=None):
     except urllib.error.HTTPError as error:return error.code,json.loads(error.read())
 try:
     with patch.object(api,'lookup',return_value=None) as lookup:
-        assert request('/pwa/bridge/health')[1]['commandsEnabled']==['camera','mount']
+        assert request('/pwa/bridge/health')[1]['commandsEnabled']==['camera','mount','session']
         assert request('/pwa/bridge/health')[1]['mountCommandsEnabled'] is True
         assert request('/pwa/bridge/catalog?q=M42')[0]==200;lookup.assert_called_once_with('M42')
         for method in ['PUT','DELETE','PATCH','OPTIONS']:
@@ -43,5 +43,16 @@ try:
         assert request('/pwa/bridge/camera/goto','POST',headers,body)[0]==404
         assert request('/pwa/bridge/camera/start','POST',headers,b'x'*8193)[0]==413
         command.assert_not_called()
-    print('PASS: catalog remains read-only; camera allowlist, origin/CSRF/JSON validation, bounded concurrency, sanitized errors')
+    with patch.object(api.SESSION,'snapshot',return_value={'schemaVersion':1,'source':'ekos-session','realOnly':True}) as snapshot:
+        assert request('/pwa/bridge/session')[1]['realOnly'] is True
+        snapshot.assert_called_once()
+    with patch.object(api.SESSION,'command',return_value={'ok':True}) as command:
+        assert request('/pwa/bridge/session/start','POST',headers,body)[0]==200
+        command.assert_called_once_with('start',json.loads(body))
+        command.reset_mock()
+        assert request('/pwa/bridge/session/start','POST',dict(headers,**{'X-Astroberry-CSRF':'wrong'}),body)[0]==403
+        assert request('/pwa/bridge/session/start','POST',dict(headers,Origin='https://foreign.invalid'),body)[0]==403
+        assert request('/pwa/bridge/session/rpc','POST',headers,body)[0]==404
+        command.assert_not_called()
+    print('PASS: catalog read-only; camera/session allowlists, origin/CSRF/JSON validation, bounded concurrency, sanitized errors')
 finally:server.shutdown();server.server_close();thread.join()

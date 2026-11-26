@@ -60,7 +60,7 @@ function planningEvent(e){
  }catch(error){planningStatus(error.message);}
 }
 async function gotoPlanned(center,label,after){
- if(planningBusy()){toast('Aguarde o fim da operação simulada.');return;}
+ if(planningBusy()){toast('Aguarde o fim da operação planejada.');return;}
  if(planningState.mode){toast('Confirme ou cancele o posicionamento antes do GoTo.');return;}
  const record=atlasCatalog.addTransient({id:'PLAN:'+ ++planningState.serial,designation:label,name:'Região livre planejada',ra:center.ra,dec:center.dec,type:'planned',magnitude:null,size:'',aliases:[]});
  if(await simulateTargetGoto(record.id)){after?.();positionImage();requestSkyDraw();}
@@ -71,7 +71,7 @@ function gotoPlannedMosaic(index){
  return gotoPlanned(p,index?'Mosaico P'+index:'Centro do mosaico');
 }
 const placeButton=document.createElement('button');placeButton.id='sky-place';placeButton.textContent='Posicionar';placeButton.addEventListener('click',()=>beginPlanning('field'));$('#sky-toolbar').append(placeButton);
-const fieldGoto=document.createElement('button');fieldGoto.id='sky-plan-goto';fieldGoto.textContent='GoTo campo sim.';fieldGoto.addEventListener('click',()=>gotoPlanned(planningCenter(),'Campo planejado',()=>{planningState.field=null;}));$('#sky-toolbar').append(fieldGoto);
+const fieldGoto=document.createElement('button');fieldGoto.id='sky-plan-goto';fieldGoto.textContent='GoTo campo real';fieldGoto.addEventListener('click',()=>gotoPlanned(planningCenter(),'Campo planejado',()=>{planningState.field=null;}));$('#sky-toolbar').append(fieldGoto);
 const planningBar=document.createElement('div');planningBar.id='planning-bar';planningBar.className='planning-bar glass';planningBar.hidden=true;
 const status=document.createElement('span');status.id='planning-status';status.setAttribute('role','status');planningBar.append(status);
 for(const [id,label,commit] of [['planning-confirm','Confirmar posição',true],['planning-cancel','Cancelar',false]]){const b=document.createElement('button');b.id=id;b.textContent=label;b.addEventListener('click',()=>finishPlanning(commit));planningBar.append(b);}

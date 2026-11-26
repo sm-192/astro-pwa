@@ -1,7 +1,7 @@
-/* Native Ekos mount. Explicit enable and commands; default stays simulated. */
+/* Native Ekos mount. Explicit enable and commands; no simulated fallback. */
 'use strict';
 (function(){
- let data=null,enabled=false,loading=false,pending=false,timer=null;
+ let data=null,enabled=true,loading=false,pending=false,timer=null;
  let observer=null;
  const errors={'ekos-not-ready':'Ekos ainda não conectado.',
   'select-one-ekos-mount':'Conecte e selecione uma única montagem no Ekos.',
@@ -33,17 +33,17 @@
  async function command(action,body={}){
   if(pending)return;pending=true;render();
   if(['goto','park','unpark','release'].includes(action))globalThis.polarCorrectionUI?.pause();
-  try{await request(action,body);if(action==='arm')enabled=true;if(action==='release')enabled=false;}
+  try{await request(action,body);if(action==='arm')enabled=true;if(action==='release')enabled=true;}
   catch(error){toast(error.message,'MONTAGEM EKOS');}
   finally{while(loading)await new Promise(r=>setTimeout(r,50));await refresh();pending=false;render();}
  }
  function render(){
   const real=enabled,m=data?.mount;
-  document.querySelectorAll('.simulation').forEach(el=>el.textContent=real?(cameraControl.real?'CÂMERA + MONTAGEM EKOS · DEMAIS SIM':'MONTAGEM EKOS · CÂMERA SIM'):cameraControl.real?'CÂMERA EKOS · OUTROS SIM':'SIMULAÇÃO');
-  $('#mount-panel .panel-head small').textContent=real?'EKOS · REAL':'SIMULADO';
-  $('#mount-panel').setAttribute('aria-label',real?'Montagem real pelo Ekos':'Montagem simulada');
-  document.querySelectorAll('[data-direction],#mount-speed').forEach(el=>el.disabled=real);
-  for(const id of ['#sky-goto','#mosaic-goto','#atlas-goto']){const el=$(id);if(el){if(!el.dataset.mockLabel)el.dataset.mockLabel=el.textContent;el.textContent=real?'GoTo real…':el.dataset.mockLabel;}}
+  document.querySelectorAll('.simulation').forEach(el=>el.textContent=data?.ready||cameraControl.data?.ready?'CONTROLE REAL':'SEM EQUIPAMENTO');
+  $('#mount-panel .panel-head small').textContent=data?.ready?'EKOS':'INDISPONIVEL';
+  $('#mount-panel').setAttribute('aria-label','Montagem real pelo Ekos');
+  document.querySelectorAll('[data-direction],#mount-speed').forEach(el=>el.disabled=true);
+  for(const id of ['#sky-goto','#mosaic-goto','#atlas-goto','#sky-plan-goto']){if($(id))$(id).textContent='GoTo real';}
   if(real){$('#mount-ra').value=m?AstroAtlas.formatRA(m.raHoursEOD):'—';$('#mount-dec').value=m?AstroAtlas.formatDec(m.decDegreesEOD):'—';}
   if(!$('#real-mount-status'))return;
   $('#real-mount-status').textContent=!data?'Consultando montagem no Pi…':data.error?errors[data.error]||data.error:data.state==='slewing'?'Montagem em movimento…':m?m.device+' · '+(m.parked?'estacionada':m.slewStatus===2?'em movimento':'disponível'):'Montagem indisponível.';
@@ -61,7 +61,7 @@
  function open(){
   utility('Montagem real · Ekos',
    '<p class="profile-notice">Habilitar não movimenta. GoTo real movimenta o equipamento. Bluetooth continua sob responsabilidade do driver no Pi; não há pareamento automático.</p><p id="real-mount-status" role="status"></p><p id="real-mount-coordinates"></p>'+
-   '<div class="capture-actions"><button id="real-mount-arm" class="green">Habilitar montagem real</button><button id="real-mount-release">Voltar à simulação</button></div>'+
+   '<div class="capture-actions"><button id="real-mount-arm" class="green">Habilitar montagem real</button><button id="real-mount-release">Desabilitar montagem</button></div>'+
    '<div class="capture-actions"><button id="real-mount-park">Estacionar · REAL</button><button id="real-mount-unpark">Desestacionar · REAL</button></div>'+
    '<form id="real-mount-site"><div class="capture-grid"><label>Latitude · °<input id="real-mount-lat" type="number" min="-89" max="89" step="any" required></label><label>Longitude · °<input id="real-mount-lon" type="number" min="-180" max="180" step="any" required></label></div><label>Altitude · m<input id="real-mount-height" type="number" min="-500" max="9000" step="any" value="0" required></label></form>'+
    '<p class="hint">Use a posição REAL do equipamento e confira o relógio do Pi/KStars. GPSd ainda pendente. Alvos limitados a ALT 15–85° e ângulo horário ±5 h; limites do Ekos também são respeitados. Não verifica obstáculos físicos.</p>'+
@@ -69,7 +69,7 @@
    '<p id="real-mount-target"></p><button id="real-mount-goto" class="green">Executar GoTo REAL</button><button id="real-mount-center">GoTo e centralizar por imagem…</button><button id="real-mount-stop">Parar operação da PWA</button><p class="hint">Não usar outro controlador simultaneamente. Confira espaço livre e posição de estacionamento; Park/Unpark usam a configuração existente do driver. Setas antigas ficam desabilitadas no modo real.</p>',()=>{
     $('#utility-panel').classList.add('capture-panel');
     const site=observer;for(const [k,id] of [['latitude','#real-mount-lat'],['longitude','#real-mount-lon'],['height','#real-mount-height']])if(site)$(id).value=site[k];
-    $('#real-mount-arm').onclick=()=>command('arm');$('#real-mount-release').onclick=()=>{if(!data?.armed){enabled=false;render();}else command('release');};
+    $('#real-mount-arm').onclick=()=>command('arm');$('#real-mount-release').onclick=()=>{if(!data?.armed){enabled=true;render();}else command('release');};
     $('#real-mount-park').onclick=()=>command('park');$('#real-mount-unpark').onclick=()=>command('unpark');
     $('#real-mount-site').onsubmit=e=>e.preventDefault();
     $('#real-mount-limits').onclick=()=>{const a=$('#real-mount-min'),b=$('#real-mount-max');if(a.reportValidity()&&b.reportValidity())command('limits',{minimum:a.valueAsNumber,maximum:b.valueAsNumber});};
@@ -88,13 +88,12 @@
   if(!timer)timer=setInterval(()=>{if(enabled||$('#real-mount-status')&&!$('#utility-panel').hidden)refresh();},4000);
  }
  const button=document.createElement('button');button.type='button';button.textContent='Montagem real · Ekos';button.onclick=open;$('#mount-panel .mount-scroll').append(button);
- const previousGoto=simulateTargetGoto;
  simulateTargetGoto=async function(id=targetSession.selected?.id){
-  if(!enabled)return previousGoto(id);
+  if(!enabled){open();return false;}
   if(planningState.mode){toast('Confirme ou cancele o planejamento.');return false;}
   if(id&&!selectSessionTarget(id))return false;open();return false;
  };
  const sessionRender=renderSessionTarget;renderSessionTarget=function(){sessionRender();render();};
  const cameraRender=cameraControl.render.bind(cameraControl);cameraControl.render=function(){cameraRender();render();};
- globalThis.mountControlUI={open,refresh,get enabled(){return enabled;},get armed(){return enabled&&data?.armed===true;},get observer(){return observer;}};
+ globalThis.mountControlUI={open,refresh,start(){if(!timer)timer=setInterval(refresh,4000);refresh();},get active(){return ['slewing','parking'].includes(data?.state);},get enabled(){return enabled;},get armed(){return enabled&&data?.armed===true;},get observer(){return observer;}};
 })();

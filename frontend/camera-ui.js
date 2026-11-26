@@ -31,7 +31,7 @@
  };
  const labels={Idle:'Pronta',Running:'Capturando',Paused:'Pausada',PausePending:'Pausa após o frame atual',Complete:'Concluída',Aborted:'Interrompida',Error:'Erro',Waiting:'Aguardando',Suspended:'Suspensa',Invalid:'Indefinida'};
  const kinds=['LIGHT','DARK','FLAT','BIAS'];
- const camera={real:false,busy:false,data:null,failure:null,timer:null,loading:false,
+ const camera={real:true,busy:false,data:null,failure:null,timer:null,loading:false,
   settings:{exposure:2,quantity:1,frameType:'LIGHT',target:'',isoIndex:null,formatId:null,encoding:'FITS',separateFolders:true,gain:null,offset:null},
   active(){return this.real&&(!this.data||this.failure||this.busy||this.data.pendingCommand||this.data.run&&!['Idle','Complete','Aborted','Error'].includes(this.data.run.state));},
   notify(message){toast(message,'CÂMERA EKOS');},
@@ -64,21 +64,15 @@
    finally{this.loading=false;this.render();}
   },
   enter(){
-   if(sequence.active||rotation.pending||targetSession.pending){toast('Conclua as operações simuladas antes de trocar de modo.');return;}
+   if(sequence.active||rotation.pending||targetSession.pending){toast('Conclua as operações em andamento antes de continuar.');return;}
    this.real=true;this.settings.target=state.target?.designation||'';this.settings.frameType=state.frameType;
    document.body.classList.add('camera-real');this.open();this.refresh();
    if(!this.timer)this.timer=setInterval(()=>this.refresh(),3000);
   },
   async exit(){
-   if(this.active()){this.notify('Conclua ou interrompa a captura e atualize o estado antes de voltar à simulação.');return;}
+   if(this.active()){this.notify('Conclua a operacao em andamento antes de desabilitar.');return;}
    try{if(this.data?.armed)await this.command('release');}catch{return;}
-   this.real=false;clearInterval(this.timer);this.timer=null;document.body.classList.remove('camera-real');
-   document.querySelectorAll('.simulation').forEach(el=>el.textContent='SIMULAÇÃO');
-   $('#shutter').disabled=false;$('#capture-mode').textContent=state.mode==='Única'?'Preview':'Sequência';
-   $('#iso-value').textContent=state.iso;$('#iso-button').setAttribute('aria-label','Alterar ISO fictício');
-   $('#iso-button').hidden=false;
-   $('#exposure-value').textContent=seconds(state.exposure);$('#capture-count').textContent='Nenhuma captura real';
-   renderSequence();openCapturePanel();this.syncFrame();
+   this.real=true;this.render();this.open();
   },
   async command(action){
    if(this.busy)return;
@@ -116,7 +110,7 @@
   render(){
    this.syncFrame();if(!this.real)return;
    const d=this.data,r=d?.run,c=d?.capabilities,unknown=Boolean(this.failure||!d?.ready),running=['Running','PausePending'].includes(r?.state),paused=r?.state==='Paused';
-   document.querySelectorAll('.simulation').forEach(el=>el.textContent='CÂMERA EKOS · OUTROS SIM');
+   document.querySelectorAll('.simulation').forEach(el=>el.textContent='CONTROLE REAL · EKOS');
    $('#capture-mode').textContent='EKOS';
    $('#iso-value').textContent=this.settings.isoIndex===null?'driver':c?.iso[this.settings.isoIndex]?.label||'—';
    $('#iso-button').hidden=!c?.iso.length;
@@ -171,7 +165,7 @@
   },
   open(){
    utility('Câmera · Ekos',
-    '<p class="profile-notice">CÂMERA REAL · montagem, foco e rotador continuam simulados.</p><div class="camera-mode-actions"><button id="real-camera-sim">Simulação</button><button id="real-camera-refresh">Atualizar estado</button></div>'+
+    '<p class="profile-notice">CÂMERA REAL · recursos disponíveis conforme o driver.</p><div class="camera-mode-actions"><button id="real-camera-sim">Desabilitar câmera</button><button id="real-camera-refresh">Atualizar estado</button></div>'+
     '<p id="real-camera-name"></p><p id="real-camera-status" role="status"></p><button class="green" id="real-camera-arm">Habilitar esta câmera</button>'+
     '<form id="real-camera-form"><div class="capture-grid"><label>Exposição · s<input id="real-camera-exposure" type="number" step="any" required></label><label>Quantidade<input id="real-camera-quantity" type="number" min="1" max="999" step="1" required></label>'+
     '<label>Tipo de frame<select id="real-camera-type"></select></label><label>Arquivo<select id="real-camera-encoding"></select></label><label id="real-camera-iso-label">ISO<select id="real-camera-iso"></select></label><label id="real-camera-format-label">Modo do sensor<select id="real-camera-format"></select></label></div>'+

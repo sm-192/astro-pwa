@@ -24,7 +24,7 @@ function ekosSnapshot(data,now=Date.now()){
 }
 function openEkosStatus(){
  let request=null,timer=null,generation=0;const expanded=new Set();
- utility('Conexão · leitura do Pi','<p><strong>EKOS · SOMENTE LEITURA</strong></p><p class="hint">Consulta ao KStars no Pi. Dispositivos informados podem ser simuladores. Os comandos da PWA continuam em SIMULAÇÃO.</p><p id="ekos-summary" role="status">Consultando…</p><div id="ekos-values"></div><button id="ekos-refresh">Atualizar leitura</button><p class="hint">Nenhuma conexão de equipamento, captura ou movimento é iniciado por este painel.</p>',()=>{
+ utility('Conexão · leitura do Pi','<p><strong>EKOS · SOMENTE LEITURA</strong></p><p class="hint">Consulta ao KStars no Pi. Comandos reais exigem habilitação nos painéis de equipamentos. Perfis com simuladores não são aceitos para controle.</p><p id="ekos-summary" role="status">Consultando…</p><div id="ekos-values"></div><button id="ekos-refresh">Atualizar leitura</button><p class="hint">Nenhuma conexão de equipamento, captura ou movimento é iniciado por este painel.</p>',()=>{
   const summary=$('#ekos-summary'),values=$('#ekos-values');
   const active=()=>summary.isConnected&&!$('#utility-panel').hidden;
   const clear=()=>{request?.abort();clearTimeout(timer);};
