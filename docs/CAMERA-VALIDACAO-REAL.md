@@ -23,6 +23,7 @@ Live View exige câmera habilitada e ausência de captura. Usa o streaming do dr
 | Interromper captura | Lote de 8 s interrompido; Aborted, 0 frames confirmados, driver ocioso |
 | Live View | Três frames JPEG reais, 928 × 616; parada confirmada, streaming desativado |
 | Disparador no navegador | Formulário, habilitação e clique no botão circular produziram RAW de 1 s; contador 1/1 e arquivo associado |
+| Bulb pela PWA/Ekos | RAW de 35 s; EXIF confirmou 35,0 s, conclusão 1/1 e câmera ociosa após finalizar |
 | Reconexão pela PWA | Perfil câmera-only iniciou e preparou o trem; câmera pronta/desarmada, servidor INDI preservado durante esse teste |
 | Limpeza da fila | Apenas fila concluída; arquivos originais preservados |
 
@@ -38,7 +39,9 @@ Resultados e arquivos permanecem nas pastas `teste-pwa*` e `teste-camera_2611202
 
 ## Limites e pendências
 
-**Bulb não está resolvido.** Duas tentativas anteriores por gphoto2 causaram Device Busy e exigiram liberação manual pelo usuário. As exposições temporizadas funcionaram. Para EOS 500D, a PWA aplica limite temporário de 30 s, preserva o limite anunciado pelo driver como metadado e mostra aviso. Esse limite não se aplica automaticamente a outros modelos. Não afirmar que a causa é firmware, ausência de cartão ou defeito físico: a causa ainda não foi comprovada. Remover o limite exige corrigir e validar o caminho Bulb, sem disparos repetidos automáticos.
+**Bulb validado pelo caminho PWA/Ekos/INDI.** A propriedade nativa Force BULB se chama `CCD_FORCE_BLOB`, apesar do nome, e estava ligada. O driver usa um caminho diferente do `gphoto2 --bulb` que travou nos testes USB diretos. Uma captura de 35 s pela PWA gerou RAW com ExposureTime=35,0 s no EXIF, conclusão 1/1 e estado ocioso confirmado. O limite provisório de 30 s foi retirado; a aplicação respeita o limite anunciado pelo driver, com teto de 3600 s. Isso não significa que todos os tempos até uma hora tenham sido testados.
+
+O comando gphoto2 usado nos testes iniciais continua sem validação; não é fallback do produto. Não atribuir sua falha a firmware, cartão ou defeito físico sem investigação adicional. Não repetir automaticamente esse caminho. O relatório `validacao-bulb.json` e o RAW estão em `teste-pwa-bulb35_26112026/light/20261126-092701-bc3e97/`. Backup desta correção: `backups/camera-bulb-20261126-092614`.
 
 Light foi validado fisicamente. Dark/Flat/Bias têm configuração e nomes suportados, mas a qualidade desses quadros depende de preparação manual; não há servo/tampa/luz automática. Não foram certificados todos os modelos, opções do driver ou tempos de exposição. Foco/autofocus, montagem, GPSd e rotacionador seguem fora desta validação.
 

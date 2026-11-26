@@ -813,3 +813,11 @@ systemctl --user status astro-pwa-backend  # FastAPI :8765
 - Backup verificado no Pi: backups/camera-ekos-20261126-085123, com codigo, testes, SQLite, kstarsrc e notas Windows. Ponte propria recarregada somente ociosa. Imagens e relatorios em ~/Astroberry-Capturas/teste-pwa*. Nenhum pacote, Caddy, rede, firewall, Bluetooth, SW ou install.sh alterado; sem nova limpeza de dados.
 - Regressoes de camera, sessao, RAM, clear, sufixos, live, arquivos, preview/polar, HTTP/CSRF, assets e browsers interceptados passaram. Teste REAL tests/verify-real-camera-physical-browser.cjs exige ASTROBERRY_PHYSICAL_CAMERA_TEST=YES e aciona obturador: NUNCA executar automaticamente ou sem autorizacao presencial.
 - Ler docs/CAMERA-VALIDACAO-REAL.md. Acesso /pwa/?v=camera-ekos. Camera deixada conectada, pronta e DESARMADA, fila vazia e Live View OFF. Pendentes: Bulb, validacao Redmi, controles ampliados de perfil/driver e foco; montagem somente apos firmware e etapa presencial.
+
+
+## Bulb validado pelo Ekos/PWA - 26/11/2026
+- Investigacao adicional encontrou a propriedade nativa CCD_FORCE_BLOB (grafia do driver para Force BULB), ligada. O caminho INDI e diferente do gphoto2 --bulb que travou antes; nao repetir automaticamente o CLI como fallback. Nenhum driver ou pacote foi modificado.
+- Captura REAL pela API PWA/Ekos/INDI de 35 s, RAW, ISO1600, RAM e sem cartao: Complete1/1. RAW light-teste-pwa-bulb35-26112026-0001_1.cr2,11679289 bytes; EXIF ExposureTime confirmou35.0 s e duracao observada~39.65 s incluindo download. Diretorio teste-pwa-bulb35_26112026/light/20261126-092701-bc3e97; relatorio validacao-bulb.json preservado.
+- Estado do driver ainda Busy no instante de Complete: nenhuma nova operacao enviada. Consulta posterior confirmou ociosidade; clear da fila propria passou, imagens preservadas e camera desarmada. Nao confundir fim da fila com driver ja ocioso.
+- Limite PROVISORIO de30s retirado apos teste; substitui a restricao anotada no marco59d06dd. PWA respeita capacidades do driver ate teto3600s, sem afirmar validacao de todos os tempos. Bulb pelo produto agora validado; problema do CLI separado, causa raiz nao afirmada.
+- Backup verificado camera-bulb-20261126-092614 no Pi. Docs CAMERA-VALIDACAO-REAL.md atualizados. Nenhum foco/montagem/rotador acionado. Estado final: camera pronta/conectada e DESARMADA, fila vazia, Live ViewOFF.

@@ -189,12 +189,7 @@ def read_definitions(device):
                         el.clear()
     except (OSError, ET.ParseError):
         raise CameraError('local-indi-unavailable', 503) from None
-    caps=capabilities(vectors)
-    if re.search(r'\bEOS\s*500D\b',device,re.I):
-        caps['exposure']['driverMax']=caps['exposure']['max']
-        caps['exposure']['max']=min(30,caps['exposure']['max'])
-        caps['notice']='EOS 500D: exposicoes temporizadas ate 30 s; Bulb bloqueado enquanto o erro Device Busy nao for resolvido.'
-    return caps
+    return capabilities(vectors)
 
 
 def capabilities(vectors):
