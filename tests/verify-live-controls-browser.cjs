@@ -20,7 +20,7 @@ try{
  await send('Runtime.enable');await send('Network.enable');await send('Emulation.setDeviceMetricsOverride',{width:900,height:410,deviceScaleFactor:2.75,mobile:true,screenOrientation:{type:'landscapePrimary',angle:90}});await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
 
  const jpeg="/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAgADADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCnRRRXzJ8EFFFFABRRRQAUUUUAFFFFABRRRQB//9k=";
- const cam={schemaVersion:1,source:'ekos-camera',simulated:false,ready:true,armed:false,csrf:'fixture-token',camera:'Camera fixture',cameras:['Camera fixture'],run:null,error:null,pendingCommand:null,queueState:'Idle',capabilities:{liveView:true,liveZoom:[1,5,10],exposureBusy:false,exposure:{min:.001,max:3600},frameTypes:['LIGHT'],iso:[],formats:[],encodings:[{id:'FITS',label:'FITS'}],controls:{}},live:{active:false,owned:false,supported:true,sequence:0,error:null,zoom:1}};
+ const cam={schemaVersion:1,source:'ekos-camera',simulated:false,ready:true,armed:false,csrf:'fixture-token',camera:'Camera fixture',cameras:['Camera fixture'],run:null,error:null,pendingCommand:null,queueState:'Idle',capabilities:{liveView:true,liveZoom:[1,5,10],exposureBusy:false,exposure:{min:.001,max:3600},frameTypes:['LIGHT'],iso:[],formats:[{id:'RAW',label:'RAW',selected:true}],encodings:[{id:'FITS',label:'FITS'},{id:'Native',label:'Native'}],controls:{}},live:{active:false,owned:false,supported:true,sequence:0,error:null,zoom:1}};
  const calls=[];let frame=0;
  await send('Fetch.enable',{patterns:[{urlPattern:'*/pwa/bridge/*',requestStage:'Request'}]});
  const previous=ws.onmessage;ws.onmessage=async e=>{
@@ -49,9 +49,24 @@ try{
  assert.equal(await value("document.querySelector('#capture-mode').textContent"),'Live View');
  await value("document.querySelector('#capture-mode').click()");await until("!!document.querySelector('#real-camera-arm')");
  assert.equal(calls.filter(c=>c.method==='POST').length,0,'Unarmed live button sent a command');
+ assert.equal(await value('cameraControl.settings.encoding'),'Native','A RAW camera should initially preserve the original');
+ await value("document.querySelector('#real-camera-encoding').value='FITS';document.querySelector('#real-camera-encoding').dispatchEvent(new Event('input',{bubbles:true}))");await value('cameraControl.refresh()');assert.equal(await value('cameraControl.settings.encoding'),'FITS','Preserve explicit format choice');
  cam.run={state:'Running',completed:0,total:1,exposure:60,remaining:50};await value('cameraControl.refresh()');
  assert.equal(await value("document.querySelector('#capture-mode').disabled"),true);
  cam.run=null;await value('cameraControl.refresh()');await value("document.querySelector('#real-camera-arm').click()");await until('cameraControl.data.armed&&!cameraControl.busy');
+ const completeCaps=cam.capabilities;cam.capabilities=null;cam.capabilitiesPending=true;cam.warning='camera-capabilities-unavailable';
+ cam.run={state:'Running',completed:1,total:3,exposure:60,remaining:40,frameType:'LIGHT',saved:1,directory:'fixture'};
+ await value('cameraControl.refresh()');await until('cameraControl.data.capabilitiesPending===true');
+ assert.equal(await value("document.querySelector('#sequence-badge').hidden"),false);
+ assert.equal(await value("document.querySelector('#real-camera-start').disabled"),true);
+ assert.equal(await value("document.querySelector('#real-camera-abort').disabled"),false,'A verified own exposure must remain stoppable');
+ assert.equal(await value("document.querySelector('#real-camera-status').textContent.includes('temporariamente')"),true);
+ cam.capabilities=completeCaps;cam.capabilitiesPending=false;cam.warning=null;cam.run={state:'Complete',completed:3,total:3,saved:1,exposure:60,remaining:0,frameType:'LIGHT',directory:'fixture',latestImage:'fixture.cr2'};
+ await value('cameraControl.refresh()');await until('cameraControl.data.run?.state==="Complete"');
+ assert.equal(await value("document.querySelector('#real-camera-run').textContent.includes('1/3 confirmados no Pi')"),true);
+ assert.equal(await value("document.querySelector('#real-camera-run').textContent.includes('ainda n')"),true,'Warn even if only some files are present');
+ cam.run=null;await value('cameraControl.refresh()');await until('cameraControl.data.run===null&&!cameraControl.busy');
+
  await value("imagePreviewUI.show('fixture.cr2')");await until("document.querySelector('#stage').classList.contains('capture-preview-mode')&&document.querySelector('#capture-preview-image').naturalWidth===48");
  await value("document.querySelector('#capture-mode').click()");await until("cameraControl.data.live.owned&&document.querySelector('#live-image').naturalWidth===48&&!document.querySelector('#live-image').hidden");
  assert.equal(await value("document.querySelector('#stage').classList.contains('capture-preview-mode')"),false,'Photo preview covered live stream');

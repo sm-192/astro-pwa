@@ -269,12 +269,13 @@ def capabilities(vectors):
         frames = options('CCD_FRAME_TYPE')
         live=options('CCD_VIDEO_STREAM')
         controls={}
-        subsecond=[]
+        subsecond=[];presets=[]
         for entry in vectors.get('CCD_EXPOSURE_PRESETS',{}).get('elements',[])[:256]:
             label=str(entry.get('label',''))[:40]
             if not re.fullmatch(r'\d+(?:\.\d+)?(?:/\d+)?',label):continue
             try:
                 seconds=float(Fraction(label))
+                if lo<=seconds<=min(hi,3600):presets.append(dict(label=label,seconds=seconds))
                 if 0<seconds<1:subsecond.append(dict(label=label,seconds=seconds))
             except (ValueError,ZeroDivisionError,OverflowError):continue
         force=vectors.get('CCD_FORCE_BLOB',{})
@@ -308,6 +309,7 @@ def capabilities(vectors):
                     exposureBusy=v.get('state')=='Busy',
                     forceBulb=(next((e.get('value')=='On' for e in force.get('elements',[]) if e.get('name')=='On'),False) if force_bulb else None),
                     subsecondPresets=subsecond,
+                    exposurePresets=presets,
                     captureTargetRam=(next((e.get('value')=='On' for e in vectors['CCD_CAPTURE_TARGET']['elements'] if e['name']=='RAM'),False) if 'CCD_CAPTURE_TARGET' in vectors else None),
                     exposure=dict(min=max(lo, .000001), max=min(hi, 3600)),
                     frameTypes=[k for k in FRAME_TYPES if any(e['id'] == 'FRAME_' + k for e in frames)],
@@ -589,12 +591,15 @@ class CameraController:
         if settings.get('encoding')=='Native' and settings.get('formatLabel','').upper()=='RAW' and extension not in ['.cr2','.cr3','.nef','.arw','.dng','.raf','.orf','.rw2','.pef','.raw']:return False
         return bool(folder==r['relative'] and match and 0<int(match[2] or match[1])<=r.get('observed_completed',0))
 
-    def latest_image(self):
-        if not self.run or not self.run.get('observed_completed'):return None
+    def saved_images(self):
+        if not self.run or not self.run.get('observed_completed'):return []
         from capture_files import CaptureFiles,FileError
         try:entries=CaptureFiles(self.root).listing(self.run['relative'])['entries']
-        except FileError:return None
-        images=[e for e in entries if e['kind']=='file' and self.completed_image(e['path'])]
+        except FileError:return []
+        return [e for e in entries if e['kind']=='file' and e['size']>0 and self.completed_image(e['path'])]
+
+    def latest_image(self,images=None):
+        if images is None:images=self.saved_images()
         def index(entry):
             match=re.search(r'-(\d+)(?:_(\d+))?\.[^.]+$',entry['name'])
             return int(match[2] or match[1])
@@ -604,13 +609,19 @@ class CameraController:
         with self.lock:
             data = dict(schemaVersion=1, source='ekos-camera', simulated=False, csrf=self.csrf,
                         ready=False, armed=False, cameras=[], camera=None, capabilities=None,
-                        run=None, error=None,queueState=None, observedAt=int(time.time() * 1000))
+                        run=None, error=None,warning=None,capabilitiesPending=False,queueState=None, observedAt=int(time.time() * 1000))
             data['live']=dict(supported=False,active=None,owned=False,sequence=0,error=self.live_error)
             try:
                 cameras, current = self.ready()
                 data.update(ready=True, cameras=cameras, camera=current)
-                data['capabilities'] = self.definitions(current)
-                data['live']=self.live_snapshot(current,data['capabilities'])
+                try:data['capabilities'] = self.definitions(current)
+                except CameraError as error:
+                    if error.code not in ['camera-capabilities-unavailable','local-indi-unavailable']:raise
+                    # Option discovery can be transient during transfer. Keep
+                    # independently verified native progress, never stale options.
+                    data['warning']=error.code;data['capabilitiesPending']=True
+                if data['capabilities'] is not None:data['live']=self.live_snapshot(current,data['capabilities'])
+                elif self.live:data['live']=self.live_snapshot(current,dict(liveView=True))
                 data['queueState']=self.queue_state()
                 if self.arm and (self.arm['owner'] != self.bus.owner or self.arm['camera'] != current):
                     self.arm = None
@@ -618,7 +629,8 @@ class CameraController:
                 if self.run:
                     self.owned()
                     state = self.queue_state()
-                    self.run['finished'] = state in ['Complete', 'Aborted', 'Error', 'Idle'] and not self.pending
+                    self.run['finished'] = (state in ['Complete', 'Aborted', 'Error', 'Idle'] and not self.pending
+                                            and data['capabilities'] is not None and not data['capabilities'].get('exposureBusy'))
                     if self.pending:
                         action, since = self.pending
                         acknowledged = (state in ['Running', 'Complete', 'Error', 'Aborted'] if action in ['start', 'resume']
@@ -641,7 +653,10 @@ class CameraController:
                         exposure=self.run['settings']['exposure'], remaining=remaining,
                         frameType=self.run['settings']['frameType'], prefix=self.run['prefix'],
                         directory=self.run['relative'], date=self.run['date'])
-                    data['run']['latestImage']=self.latest_image()
+                    images=self.saved_images()
+                    indices={int((match[2] or match[1])) for image in images
+                             if (match:=re.search(r'-(\d+)(?:_(\d+))?\.[^.]+$',image['name']))}
+                    data['run'].update(saved=len(indices),savedFileCount=len(images),savedBytes=sum(image['size'] for image in images),latestImage=self.latest_image(images))
                     data['pendingCommand'] = self.pending[0] if self.pending else None
             except CameraError as e:
                 data['error'] = e.code
@@ -800,9 +815,10 @@ class CameraController:
         settings = configuration(body.get('settings'), caps)
         if settings['camera'] != current:
             raise CameraError('invalid-camera', 400)
-        if settings['exposure']>=1 and self.force_bulb_restore:
+        use_preset=(settings['exposure']<1 or any(abs(settings['exposure']-entry['seconds'])<1e-8 for entry in caps.get('exposurePresets',[])))
+        if not use_preset and self.force_bulb_restore:
             self.restore_force_bulb()
-        if settings['exposure']<1 and caps.get('forceBulb') is True:
+        if use_preset and caps.get('forceBulb') is True:
             self.force_bulb_restore=(self.bus.owner,current)
             self.bus.disable_force_bulb(current)
             self.confirm_force_bulb(current,False)
