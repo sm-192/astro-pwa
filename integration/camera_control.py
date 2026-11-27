@@ -29,7 +29,7 @@ FRAME_TYPES = {'LIGHT': 'Light', 'DARK': 'Dark', 'FLAT': 'Flat', 'BIAS': 'Bias'}
 FRAME_ENUM = {'LIGHT': 0, 'BIAS': 1, 'DARK': 2, 'FLAT': 3}
 VECTORS = {'CONNECTION', 'CCD_EXPOSURE', 'CCD_INFO', 'CCD_FRAME_TYPE',
            'CCD_ISO', 'CCD_CAPTURE_FORMAT', 'CCD_TRANSFER_FORMAT','CCD_VIDEO_STREAM',
-           'CCD_GAIN','CCD_OFFSET','CCD_CONTROLS','CCD_CAPTURE_TARGET','CCD_FORCE_BLOB','CCD_EXPOSURE_PRESETS','eoszoom'}
+           'CCD_GAIN','CCD_OFFSET','CCD_CONTROLS','CCD_CAPTURE_TARGET','CCD_FORCE_BLOB','CCD_EXPOSURE_PRESETS','eoszoom','LIMITS','CCD_STREAM_ENCODER'}
 
 
 class CameraError(Exception):
@@ -135,6 +135,26 @@ class Bus:
 
     def disable_force_bulb(self, camera):
         return self.set_force_bulb(camera,False)
+
+    def preview_fps(self,camera,value=None):
+        if camera not in getattr(self,'_connected_cameras',[]):raise CameraError('invalid-camera')
+        def call(method,*args):return self._run([self.owner,'/KStars/INDI','org.kde.kstars.INDI.'+method,*map(str,args)])
+        if value is not None:
+            try:value=finite(value,1,120)
+            except (TypeError,ValueError):raise CameraError('camera-setting-unconfirmed') from None
+            if call('setNumber',camera,'LIMITS','LIMITS_PREVIEW_FPS',value)!='true' or call('sendProperty',camera,'LIMITS')!='true':raise CameraError('camera-setting-unconfirmed')
+        try:current=finite(call('getNumber',camera,'LIMITS','LIMITS_PREVIEW_FPS'),1,120)
+        except (TypeError,ValueError):raise CameraError('camera-setting-unconfirmed') from None
+        return dict(value=current,state=call('getPropertyState',camera,'LIMITS'))
+
+    def live_encoder(self,camera,value=None):
+        if camera not in getattr(self,'_connected_cameras',[]):raise CameraError('invalid-camera')
+        def call(method,*args):return self._run([self.owner,'/KStars/INDI','org.kde.kstars.INDI.'+method,*map(str,args)])
+        if value is not None:
+            if value not in ['RAW','MJPEG']:raise CameraError('camera-setting-unconfirmed')
+            if call('setSwitch',camera,'CCD_STREAM_ENCODER',value,'On')!='true' or call('sendProperty',camera,'CCD_STREAM_ENCODER')!='true':raise CameraError('camera-setting-unconfirmed')
+        selected=next((name for name in ['RAW','MJPEG'] if call('getSwitch',camera,'CCD_STREAM_ENCODER',name)=='On'),None)
+        return dict(value=selected,state=call('getPropertyState',camera,'CCD_STREAM_ENCODER'))
 
     def live_zoom(self,camera,value=None):
         if camera not in getattr(self,'_connected_cameras',[]):raise CameraError('invalid-camera')
@@ -259,6 +279,14 @@ def capabilities(vectors):
             except (ValueError,ZeroDivisionError,OverflowError):continue
         force=vectors.get('CCD_FORCE_BLOB',{})
         force_bulb=(force.get('permission')=='rw' and {'On','Off'}<={e.get('name') for e in force.get('elements',[])})
+        preview_limit=None
+        vector=vectors.get('LIMITS',{})
+        element=next((e for e in vector.get('elements',[]) if e.get('name')=='LIMITS_PREVIEW_FPS'),None)
+        if element and vector.get('permission')=='rw':
+            try:
+                floor=finite(element.get('min'),1,120);ceiling=finite(element.get('max'),floor,1e6)
+                preview_limit=dict(value=finite(element.get('value'),floor,min(120,ceiling)),min=floor,max=min(120,ceiling))
+            except (ValueError,TypeError):pass
         for key,candidates in {'gain':[('CCD_GAIN','GAIN'),('CCD_CONTROLS','Gain')],
                                'offset':[('CCD_OFFSET','OFFSET'),('CCD_CONTROLS','Offset')]}.items():
             for prop,element in candidates:
@@ -274,6 +302,8 @@ def capabilities(vectors):
         return dict(liveView=(vectors.get('CCD_VIDEO_STREAM',{}).get('permission')=='rw' and
                              {'STREAM_ON','STREAM_OFF'} <= {e['id'] for e in live}),
                     controls=controls,
+                    previewFpsLimit=preview_limit,
+                    liveEncoder=(next((e['id'] for e in options('CCD_STREAM_ENCODER') if e['selected']),None) if vectors.get('CCD_STREAM_ENCODER',{}).get('permission')=='rw' and {'RAW','MJPEG'}<={e['id'] for e in options('CCD_STREAM_ENCODER')} else None),
                     liveZoom=([1,5,10] if vectors.get('eoszoom',{}).get('permission')=='rw' and any(e.get('name')=='eoszoom' for e in vectors.get('eoszoom',{}).get('elements',[])) else []),
                     exposureBusy=v.get('state')=='Busy',
                     forceBulb=(next((e.get('value')=='On' for e in force.get('elements',[]) if e.get('name')=='On'),False) if force_bulb else None),
@@ -373,6 +403,8 @@ class CameraController:
         self.live_owner = None
         self.live_error = None
         self.live_zoom_changed = False
+        self.live_preview_restore = None
+        self.live_encoder_restore = None
         self.force_bulb_restore = None
 
     def restore_force_bulb(self):
@@ -416,6 +448,8 @@ class CameraController:
                 try:self.set_live_zoom(self.live_owner[1],1)
                 except CameraError as error:reset_error=error
             self.bus.capture('toggleVideo','false')
+            try:self.restore_preview_fps()
+            finally:self.restore_live_encoder()
             if reset_error:raise reset_error
         finally:
             receiver.close()
@@ -423,6 +457,43 @@ class CameraController:
             self.live_owner=None
             self.live_zoom_changed=False
         return dict(ok=True)
+
+    def confirm_preview_fps(self,camera,value):
+        self.bus.preview_fps(camera,value)
+        deadline=time.monotonic()+2
+        while True:
+            observed=self.bus.preview_fps(camera)
+            if observed['state']=='Ok' and abs(observed['value']-value)<1e-6:return
+            if observed['state']=='Alert' or time.monotonic()>=deadline:raise CameraError('camera-setting-unconfirmed')
+            time.sleep(.05)
+
+    def confirm_live_encoder(self,camera,value):
+        self.bus.live_encoder(camera,value)
+        deadline=time.monotonic()+2
+        while True:
+            observed=self.bus.live_encoder(camera)
+            if observed['state']=='Ok' and observed['value']==value:return
+            if observed['state']=='Alert' or time.monotonic()>=deadline:raise CameraError('camera-setting-unconfirmed')
+            time.sleep(.05)
+
+    def restore_live_encoder(self):
+        if not self.live_encoder_restore:return
+        owner,camera,original=self.live_encoder_restore
+        self.bus.bind()
+        if owner!=self.bus.owner:raise CameraError('live-camera-changed')
+        if self.bus.indi('getSwitch',camera,'CCD_VIDEO_STREAM','STREAM_ON')!='Off':raise CameraError('live-view-active')
+        if self.bus.live_encoder(camera)['value']=='MJPEG':self.confirm_live_encoder(camera,original)
+        self.live_encoder_restore=None
+
+    def restore_preview_fps(self):
+        if not self.live_preview_restore:return
+        owner,camera,original,applied=self.live_preview_restore
+        self.bus.bind()
+        if owner!=self.bus.owner:raise CameraError('live-camera-changed')
+        if self.bus.indi('getSwitch',camera,'CCD_VIDEO_STREAM','STREAM_ON')!='Off':raise CameraError('live-view-active')
+        # Preserve a setting changed by another controller since our write.
+        if abs(self.bus.preview_fps(camera)['value']-applied)<1e-6:self.confirm_preview_fps(camera,original)
+        self.live_preview_restore=None
 
     def set_live_zoom(self,camera,value):
         self.bus.live_zoom(camera,value)
@@ -667,6 +738,8 @@ class CameraController:
             if not caps['liveView']:raise CameraError('live-unsupported')
             if self.live or self.bus.indi('getSwitch',current,'CCD_VIDEO_STREAM','STREAM_ON')!='Off':
                 raise CameraError('live-view-active')
+            self.restore_preview_fps()
+            self.restore_live_encoder()
             self.bus.contract(live=True)
             try:from PIL import Image
             except ImportError:raise CameraError('live-decoder-unavailable',503) from None
@@ -674,7 +747,19 @@ class CameraController:
             try:receiver.start()
             except ConnectionError:raise CameraError('live-stream-unavailable',503) from None
             self.live=receiver;self.live_owner=(self.bus.owner,current);self.live_error=None
-            try:self.bus.capture('toggleVideo','true')
+            try:
+                limit=caps.get('previewFpsLimit')
+                if limit:
+                    target=min(60,limit['max'])
+                    if target>limit['value']:
+                        self.live_preview_restore=(self.bus.owner,current,limit['value'],target)
+                        self.confirm_preview_fps(current,target)
+                if caps.get('liveEncoder')=='RAW':
+                    self.live_encoder_restore=(self.bus.owner,current,'RAW')
+                    self.confirm_live_encoder(current,'MJPEG')
+                    # Let the acknowledged encoder change settle before frames.
+                    time.sleep(.3)
+                self.bus.capture('toggleVideo','true')
             except CameraError:
                 try:self.stop_live()
                 except CameraError:pass

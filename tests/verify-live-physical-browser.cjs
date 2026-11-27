@@ -28,6 +28,7 @@ try{
  const until=async expression=>{for(let i=0;i<200;i++){if(await value(expression))return;await wait(100);}throw Error('Timeout '+expression);};
  await until('cameraControl.data?.ready&&!cameraControl.loading');
  assert.equal(await value('cameraControl.data.armed'),false);assert.equal(await value('cameraControl.data.run'),null);
+ const originalLiveSettings=await value('({limit:cameraControl.data.capabilities.previewFpsLimit?.value,encoder:cameraControl.data.capabilities.liveEncoder})');
  await value("document.querySelector('#capture-mode').click()");await until("!!document.querySelector('#real-camera-arm')");
  assert.equal(await value('cameraControl.data.live.owned'),false);
  await value("document.querySelector('#real-camera-arm').click()");await until('cameraControl.data.armed&&!cameraControl.busy');
@@ -42,6 +43,7 @@ try{
  console.log('REAL_MJPEG_BROWSER_BYTES',streamBytes-firstBytes,'in 1.8 seconds');
  assert.notEqual(await value("document.querySelector('#live-status').textContent"),first,'Live frame sequence did not advance');
  console.log('REAL_LIVE_IMAGE',await value("JSON.stringify({width:document.querySelector('#live-image').naturalWidth,height:document.querySelector('#live-image').naturalHeight,status:document.querySelector('#live-status').textContent})"));
+ if(process.env.ASTROBERRY_MIN_LIVE_FPS){const minimum=Number(process.env.ASTROBERRY_MIN_LIVE_FPS);await wait(2000);const status=await (await fetch(previewOrigin+'/pwa/bridge/camera/live/status')).json();assert(status.active&&status.fps>=minimum,JSON.stringify(status));console.log('REAL_MJPEG_MINIMUM_FPS',minimum,'MEASURED',status.fps);}
  assert(await value("document.querySelector('#live-image').naturalWidth>0&&document.querySelector('#live-image').naturalHeight>0"));
  if(await value('cameraControl.data.capabilities.liveZoom?.length>0')){
   for(const zoom of [5,10,1]){
@@ -56,6 +58,7 @@ try{
  assert.equal(await value("document.querySelector('#stage').classList.contains('capture-preview-mode')"),false,'Still image covered live stream');
  assert.equal(await value("document.querySelector('#capture-mode').getAttribute('aria-pressed')"),'true');
  await value("document.querySelector('#capture-mode').click()");await until('!cameraControl.busy&&!cameraControl.data.live.owned&&!cameraControl.data.live.active&&planetariumState.active');
+ assert.deepEqual(await value('({limit:cameraControl.data.capabilities.previewFpsLimit?.value,encoder:cameraControl.data.capabilities.liveEncoder})'),originalLiveSettings,'Live settings were not restored');
  await value("document.querySelector('#capture-mode').click()");await until("cameraControl.data.live.owned&&!cameraControl.busy&&!document.querySelector('#live-image').hidden");
  await value("document.querySelector('#atlas-button').click()");await until('!cameraControl.busy&&!cameraControl.data.live.owned&&!cameraControl.data.live.active&&planetariumState.active');
  await value("document.querySelector('#capture-mode').click()");await until('cameraControl.data.live.owned&&!cameraControl.busy');
