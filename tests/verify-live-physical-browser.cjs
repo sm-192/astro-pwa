@@ -8,13 +8,13 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'astroberry-touch-cdp-'));
 const proc=spawn('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',['--headless','--disable-gpu','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-first-run','--disable-background-networking','--allow-file-access-from-files','--remote-debugging-port=0','--window-size=1000,500','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:'ignore'});
 let closing=false;
-let ws,send,errors=[],requests=[],consoleMessages=[];
+let ws,send,errors=[],requests=[],consoleMessages=[];const streamRequests=new Set();let streamBytes=0;
 try{
  let port;for(let i=0;i<100;i++){try{port=fs.readFileSync(path.join(profile,'DevToolsActivePort'),'utf8').split('\n')[0];break;}catch{}await wait(100);}
  assert(port,'Edge nao iniciou');const pages=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();
  ws=new WebSocket(pages.find(x=>x.type==='page').webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});
  let id=0;const pending=new Map();
- ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const [r,j]=pending.get(m.id);pending.delete(m.id);m.error?j(Error(JSON.stringify(m.error))):r(m.result);}else if(m.method==='Runtime.consoleAPICalled')consoleMessages.push(m.params.args.map(a=>a.value||a.description).join(' '));else if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.text+' '+(m.params.exceptionDetails.exception?.description||''));else if(m.method==='Network.requestWillBeSent')requests.push(m.params.request.url);};
+ ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const [r,j]=pending.get(m.id);pending.delete(m.id);m.error?j(Error(JSON.stringify(m.error))):r(m.result);}else if(m.method==='Runtime.consoleAPICalled')consoleMessages.push(m.params.args.map(a=>a.value||a.description).join(' '));else if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.text+' '+(m.params.exceptionDetails.exception?.description||''));else if(m.method==='Network.requestWillBeSent'){requests.push(m.params.request.url);if(m.params.request.url.includes('/camera/live/stream'))streamRequests.add(m.params.requestId);}else if(m.method==='Network.dataReceived'&&streamRequests.has(m.params.requestId))streamBytes+=m.params.dataLength;};
  send=(method,params={})=>new Promise((r,j)=>{const n=++id;pending.set(n,[r,j]);ws.send(JSON.stringify({id:n,method,params}));});
  ws.onclose=()=>{for(const [,reject] of pending.values())reject(Error('Navegador encerrou antes de concluir a verificacao'));pending.clear();};
  const value=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||expression);return r.result.value;};
@@ -37,7 +37,9 @@ try{
  }
  await value("document.querySelector('#utility-close').click();document.querySelector('#capture-mode').click()");
  await until("cameraControl.data.live.owned&&!cameraControl.busy&&!document.querySelector('#live-image').hidden&&document.querySelector('#live-image').naturalWidth>0");
- const first=await value("document.querySelector('#live-status').textContent");await wait(1800);
+ const first=await value("document.querySelector('#live-status').textContent"),firstBytes=streamBytes;await wait(1800);
+ assert(streamBytes>firstBytes,'Continuous MJPEG bytes did not advance in browser');
+ console.log('REAL_MJPEG_BROWSER_BYTES',streamBytes-firstBytes,'in 1.8 seconds');
  assert.notEqual(await value("document.querySelector('#live-status').textContent"),first,'Live frame sequence did not advance');
  console.log('REAL_LIVE_IMAGE',await value("JSON.stringify({width:document.querySelector('#live-image').naturalWidth,height:document.querySelector('#live-image').naturalHeight,status:document.querySelector('#live-status').textContent})"));
  assert(await value("document.querySelector('#live-image').naturalWidth>0&&document.querySelector('#live-image').naturalHeight>0"));
@@ -62,6 +64,8 @@ try{
  await value("document.querySelector('#capture-mode').click()");await until("cameraControl.data.live.owned&&!cameraControl.busy&&!document.querySelector('#live-image').hidden");
  // Disconnect this browser's network only; no page-exit stop can mask watchdog behavior.
  await send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+ // Abort the already open image connection too; no camera stop POST or visibility event.
+ await value("document.querySelector('#live-image').removeAttribute('src')");
  let stopped=false;
  const cameraURL=previewOrigin+'/pwa/bridge/camera';
  for(let i=0;i<27;i++){

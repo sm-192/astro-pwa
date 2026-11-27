@@ -52,7 +52,7 @@ else:raise AssertionError('Truncated JPEG accepted')
 
 # Feed an actual XML stream to the receiver through a fake socket, never INDI.
 xml=(b'<defNumberVector device="FAKE" name="CCD_STREAM_FRAME"><defNumber name="WIDTH">4</defNumber><defNumber name="HEIGHT">3</defNumber></defNumberVector>'+
-     b'<setBLOBVector device="FAKE" name="CCD1"><oneBLOB name="CCD1" format=".stream" size="12">'+base64.b64encode(bytes([80])*12)+b'</oneBLOB></setBLOBVector>')
+     (b'<setBLOBVector device="FAKE" name="CCD1"><oneBLOB name="CCD1" format=".stream" size="12">'+base64.b64encode(bytes([80])*12)+b'</oneBLOB></setBLOBVector>')*10)
 class FakeSocket:
     def __init__(self):self.chunks=[xml[:41],xml[41:]];self.sent=[]
     def __enter__(self):return self
@@ -69,7 +69,8 @@ with patch('camera_live.socket.create_connection',return_value=sock):
     for _ in range(100):
         if receiver.latest:break
         time.sleep(.01)
-    assert receiver.frame()[0]==1
+    assert receiver.frame()[0]==10,'Do not throttle the source to 5 FPS'
+    assert receiver.status()['sequence']==10 and receiver.status()['fps']>0
     with Image.open(io.BytesIO(receiver.latest[2])) as image:assert image.size==(4,3)
     assert all(b'getProperties' in s or b'enableBLOB' in s for s in sock.sent)
     receiver.close();receiver.thread.join(2)
@@ -123,6 +124,24 @@ with tempfile.TemporaryDirectory() as temp:
         receiver=LiveReceiver('FAKE');receiver.active=True;receiver.latest=(1,10,b'not-current')
         assert receiver.frame() is None,'Must not replay stale frames'
         with patch.object(api.CAMERA,'live',None):assert get('/pwa/bridge/camera/live/frame?after=0')[0]==204
+        with patch.object(api.CAMERA,'live',None):
+            assert get('/pwa/bridge/camera/live/stream')[0]==409
+            assert json.loads(get('/pwa/bridge/camera/live/status')[1])['active'] is False
+        receiver=LiveReceiver('FAKE');receiver.active=True
+        receiver.latest=(1,int(time.time()*1000),buf.getvalue())
+        def publish():
+            for number in range(2,14):
+                time.sleep(.025);receiver.latest=(number,int(time.time()*1000),buf.getvalue())
+            time.sleep(.05);receiver.active=False
+        with patch.object(api.CAMERA,'live',receiver):
+            assert get('/pwa/bridge/camera/live/stream?after=1')[0]==400
+            assert get('/pwa/bridge/camera/live/stream',{'Sec-Fetch-Site':'cross-site'})[0]==403
+            publisher=threading.Thread(target=publish);publisher.start()
+            status,body,headers=get('/pwa/bridge/camera/live/stream');publisher.join()
+            assert status==200 and headers['Content-Type'].startswith('multipart/x-mixed-replace')
+            assert body.count(b'--astroberry-frame')>=8,'Continuous frames must not wait for 300ms polling'
+            assert buf.getvalue() in body and b'X-Frame-Sequence: 13' in body
+            assert api.LIVE_SLOTS.acquire(False);api.LIVE_SLOTS.release()
     finally:server.shutdown();server.server_close();thread.join()
 print('PASS: live JPEG/RAW8/RGB/zlib decode, aspect ratio, unsupported/stale frames rejected; no hardware')
 print('PASS: capture-only browsing, traversal/symlink rejection, active-file exclusion, streaming ZIP and ranged download')

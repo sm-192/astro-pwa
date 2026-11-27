@@ -29,7 +29,8 @@ try{
   if(request.method==='GET'){
    if(url.pathname.endsWith('/camera'))data=cam;
    else if(url.pathname.endsWith('/mount'))data={schemaVersion:1,source:'ekos-mount',simulated:false,ready:false,armed:false,csrf:'fixture-token',state:'idle'};
-   else if(url.pathname.endsWith('/camera/live/frame')){frame++;type='image/jpeg';body=jpeg;extra=[{name:'X-Frame-Sequence',value:String(frame)},{name:'X-Frame-Time',value:String(Date.now())}];}
+   else if(url.pathname.endsWith('/camera/live/status')){frame++;data={active:cam.live.active,sequence:frame,frameTime:Date.now(),fps:30,error:null};}
+   else if(url.pathname.endsWith('/camera/live/stream')){type='multipart/x-mixed-replace; boundary=astroberry-frame';const image=Buffer.from(jpeg,'base64');body=Buffer.concat([Buffer.from('--astroberry-frame\r\nContent-Type: image/jpeg\r\nContent-Length: '+image.length+'\r\n\r\n'),image,Buffer.from('\r\n--astroberry-frame--\r\n')]).toString('base64');}
    else if(url.pathname.endsWith('/files/image-info'))data={path:'fixture.cr2',name:'fixture.cr2',format:'CR2',width:48,height:32,histogram:Array(64).fill(10)};
    else if(url.pathname.endsWith('/files/preview')){type='image/jpeg';body=jpeg;}
   }else{

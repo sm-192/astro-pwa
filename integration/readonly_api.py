@@ -1,7 +1,7 @@
 """Loopback bridge: offline catalog GET and explicit camera-only commands."""
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import urlsplit,parse_qs,quote
-import json,threading,hmac,os,re
+import json,threading,hmac,os,re,time
 from kstars_catalog import lookup
 from camera_control import CameraController,CameraError
 from capture_files import CaptureFiles,FileError
@@ -13,6 +13,7 @@ from operation_gate import OperationGate
 from ekos_session import EkosSession
 
 SLOTS=threading.BoundedSemaphore(2)
+LIVE_SLOTS=threading.BoundedSemaphore(2)
 CAMERA=CameraController()
 GATE=OperationGate()
 MOUNT=MountController(gate=GATE,camera=CAMERA)
@@ -50,6 +51,13 @@ class Handler(BaseHTTPRequestHandler):
             if path.scheme or path.netloc:return self.reply(400,{'error':'invalid-path'})
         except ValueError:return self.reply(400,{'error':'invalid-url'})
         if path.path.startswith('/pwa/bridge/files'):return self.files(path)
+        if path.path in ['/pwa/bridge/camera/live/stream','/pwa/bridge/camera/live/status']:
+            if path.query:return self.reply(400,{'error':'invalid-query'})
+            if self.headers.get('Sec-Fetch-Site')=='cross-site':return self.reply(403,{'error':'origin-denied'})
+            receiver=CAMERA.live
+            if path.path.endswith('/status'):
+                return self.reply(200,receiver.status() if receiver else dict(active=False,sequence=0,frameTime=None,fps=0,error=None))
+            return self.live_stream(receiver)
         if path.path=='/pwa/bridge/session':
             if path.query:return self.reply(400,{'error':'invalid-query'})
             if not SLOTS.acquire(blocking=False):return self.reply(429,{'error':'busy'})
@@ -105,6 +113,35 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:return self.reply(502,{'error':'catalog-unavailable'})
         finally:SLOTS.release()
     def do_HEAD(self):self.do_GET()
+    def live_stream(self,receiver):
+        # GET never enables the camera. Only a previously started own receiver.
+        if not receiver or not receiver.active:return self.reply(409,{'error':'live-not-owned'})
+        if not LIVE_SLOTS.acquire(blocking=False):return self.reply(429,{'error':'live-viewers-busy'})
+        try:
+            self.connection.settimeout(3)
+            self.send_response(200)
+            self.send_header('Content-Type','multipart/x-mixed-replace; boundary=astroberry-frame')
+            self.send_header('Cache-Control','no-store, no-cache, must-revalidate')
+            self.send_header('X-Content-Type-Options','nosniff')
+            self.send_header('X-Accel-Buffering','no')
+            self.end_headers()
+            if self.command=='HEAD':return
+            sequence=0;started=time.monotonic()
+            while receiver.active and CAMERA.live is receiver:
+                frame=receiver.frame(sequence)
+                if not frame:
+                    latest=receiver.latest
+                    if (latest and time.time()*1000-latest[1]>5000) or (not latest and time.monotonic()-started>5):break
+                    time.sleep(.01);continue
+                sequence,stamp,data=frame
+                header=('--astroberry-frame\r\nContent-Type: image/jpeg\r\nContent-Length: '+str(len(data))+
+                        '\r\nX-Frame-Sequence: '+str(sequence)+'\r\nX-Frame-Time: '+str(stamp)+'\r\n\r\n').encode('ascii')
+                self.wfile.write(header);self.wfile.write(data);self.wfile.write(b'\r\n');self.wfile.flush()
+                # No per-viewer queue: after a slow write, take only latest.
+        except (OSError,TimeoutError):pass
+        finally:
+            self.close_connection=True
+            LIVE_SLOTS.release()
     def files(self,path):
         if self.headers.get('Sec-Fetch-Site')=='cross-site':return self.reply(403,{'error':'origin-denied'})
         if not FILE_SLOTS.acquire(blocking=False):return self.reply(429,{'error':'downloads-busy'})

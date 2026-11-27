@@ -6,7 +6,7 @@
  const bar=document.createElement('div');bar.className='live-toolbar glass';bar.id='live-toolbar';bar.hidden=true;
  bar.innerHTML='<button id="live-sky">Planetário</button><span id="live-status" role="status">Aguardando câmera…</span><div id="live-zoom" role="group" aria-label="Ampliação eletrônica da câmera" hidden><button data-live-zoom="1">1×</button><button data-live-zoom="5">5×</button><button data-live-zoom="10">10×</button></div><button id="live-stop">Parar Live View</button>';
  $('#stage').append(bar);
- let timer=null,loading=false,sequence=0,blobURL=null,lastFrame=0,epoch=0,starting=false,stopping=null;
+ let timer=null,loading=false,sequence=0,lastFrame=0,streamFailed=false,epoch=0,starting=false,stopping=null;
  function renderButton(){
   const live=camera.data?.live,active=live?.owned&&$('#stage').classList.contains('live-mode');
   const captureBusy=camera.data?.capabilities?.exposureBusy||camera.data?.run&&!['Complete','Idle','Aborted','Error'].includes(camera.data.run.state);
@@ -57,37 +57,42 @@
   $('#real-camera-live').onclick=()=>{if(camera.data?.live?.owned)show();else activate();};
   $('#real-live-off').onclick=()=>stop();camera.render();
  };
+ // The browser decodes continuous MJPEG. This poll is telemetry only, once/s.
  async function poll(){
   if(loading||document.hidden||!$('#stage').classList.contains('live-mode')||!camera.data?.live?.owned)return;
   loading=true;const generation=epoch;
   try{
-   const url=new URL('bridge/camera/live/frame',location.href);if(url.origin!==location.origin)throw Error();url.searchParams.set('after',sequence);
-   const r=await fetch(url,{method:'GET',cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(8000)});
-   if(r.status===204){if(Date.now()-lastFrame>5000){image.hidden=true;$('#live-status').textContent='Aguardando frames reais da câmera…';}return;}
-   if(!r.ok||!r.headers.get('Content-Type')?.startsWith('image/jpeg'))throw Error();
-   const blob=await r.blob(),number=Number(r.headers.get('X-Frame-Sequence')),time=Number(r.headers.get('X-Frame-Time'));
-   if(generation!==epoch||!$('#stage').classList.contains('live-mode'))return;
-   if(!Number.isInteger(number)||number<=sequence||!Number.isFinite(time)||Date.now()-time>10000)throw Error();
-   const nextURL=URL.createObjectURL(blob),next=new Image();next.src=nextURL;
-   try{await next.decode();}catch(error){URL.revokeObjectURL(nextURL);throw error;}
-   if(generation!==epoch||!$('#stage').classList.contains('live-mode')||document.hidden){URL.revokeObjectURL(nextURL);return;}
-   const old=blobURL;blobURL=nextURL;image.src=blobURL;image.hidden=false;
-   try{await image.decode();}finally{if(old)URL.revokeObjectURL(old);}
-   if(generation!==epoch||!$('#stage').classList.contains('live-mode')||document.hidden)return;
-   sequence=number;lastFrame=Date.now();
-   $('#live-status').textContent='LIVE · '+image.naturalWidth+' × '+image.naturalHeight+' · frame '+sequence;$('#image-source').textContent='Live View · câmera real · resolução nativa · sem gravação';
-  }catch{if(generation===epoch&&$('#stage').classList.contains('live-mode')){if(Date.now()-lastFrame>5000)image.hidden=true;$('#live-status').textContent='Sem novo frame confirmado · confira a conexão';}}
+   const url=new URL('bridge/camera/live/status',location.href);
+   if(url.origin!==location.origin||!url.pathname.startsWith('/pwa/bridge/'))throw Error();
+   const response=await fetch(url,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(4000)});
+   if(!response.ok)throw Error();const data=await response.json();
+   if(generation!==epoch)return;
+   if(!data.active||!Number.isInteger(data.sequence)||!Number.isFinite(data.frameTime)||Date.now()-data.frameTime>5000){
+    if(Date.now()-lastFrame>5000){image.hidden=true;$('#live-status').textContent='Aguardando vídeo da câmera…';}return;
+   }
+   if(data.sequence!==sequence){sequence=data.sequence;lastFrame=Date.now();}
+   if(streamFailed||!image.naturalWidth)return;
+   image.hidden=false;
+   $('#live-status').textContent='LIVE · '+image.naturalWidth+' × '+image.naturalHeight+' · '+data.fps+' fps no Pi · frame '+sequence;
+   $('#image-source').textContent='Live View · vídeo contínuo · câmera real · sem gravação';
+  }catch{if(generation===epoch&&Date.now()-lastFrame>5000){image.hidden=true;$('#live-status').textContent='Sem vídeo confirmado · confira a conexão';}}
   finally{loading=false;}
  }
+ image.onerror=()=>{
+  if(!$('#stage').classList.contains('live-mode'))return;
+  streamFailed=true;image.hidden=true;image.removeAttribute('src');
+  $('#live-status').textContent='Vídeo interrompido. Pare e abra o Live View novamente.';
+ };
  function show(){
   globalThis.imagePreviewUI?.clear();
   leavePlanetarium();$('#stage').classList.add('live-mode');image.hidden=true;$('#demo-label').hidden=true;$('#image-source').textContent='Live View · aguardando câmera real';
-  $('#utility-panel').hidden=true;bar.hidden=false;sequence=0;lastFrame=Date.now();epoch++;
-  if(!timer)timer=setInterval(poll,300);renderButton();poll();
+  $('#utility-panel').hidden=true;bar.hidden=false;sequence=0;lastFrame=Date.now();epoch++;streamFailed=false;
+  image.src=new URL('bridge/camera/live/stream',location.href).href;
+  if(!timer)timer=setInterval(poll,1000);renderButton();poll();
  }
  function clear(){
   epoch++;clearInterval(timer);timer=null;bar.hidden=true;image.hidden=true;$('#stage').classList.remove('live-mode');
-  if(blobURL)URL.revokeObjectURL(blobURL);blobURL=null;renderButton();
+  image.removeAttribute('src');streamFailed=false;renderButton();
  }
  function stop(){
   if(stopping)return stopping;

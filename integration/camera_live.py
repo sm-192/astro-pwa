@@ -6,6 +6,7 @@ import threading
 import time
 import xml.etree.ElementTree as ET
 import zlib
+from collections import deque
 
 MAX_BYTES = 24 * 1024 * 1024
 MAX_PIXELS = 8 * 1024 * 1024
@@ -57,6 +58,15 @@ class LiveReceiver:
         self.sequence = 0
         self.accessed = time.monotonic()
         self.thread = None
+        self.frame_times = deque(maxlen=120)
+
+    def status(self):
+        frame=self.latest
+        times=list(self.frame_times)
+        return dict(active=self.active,sequence=frame[0] if frame else 0,
+                    frameTime=frame[1] if frame else None,
+                    fps=round((len(times)-1)/(times[-1]-times[0]),1) if len(times)>1 and times[-1]>times[0] else 0,
+                    error=self.error)
 
     def start(self):
         self.active = True
@@ -83,7 +93,7 @@ class LiveReceiver:
         parser = ET.XMLPullParser(['start', 'end'])
         parser.feed('<stream>')
         root = next(parser.read_events())[1]
-        outstanding, tail, last = 0, b'', 0
+        outstanding, tail = 0, b''
         try:
             with socket.create_connection(('127.0.0.1', 7624), timeout=2) as conn:
                 self.sock = conn
@@ -112,7 +122,7 @@ class LiveReceiver:
                                 for child in el:
                                     try:values[(name, child.get('name'))] = int(float(child.text))
                                     except (ValueError, TypeError, OverflowError):pass
-                            if el.tag == 'setBLOBVector' and name == 'CCD1' and time.monotonic() - last > .18:
+                            if el.tag == 'setBLOBVector' and name == 'CCD1':
                                 for blob in el.findall('oneBLOB'):
                                     if blob.get('name') != 'CCD1':continue
                                     encoded = ''.join((blob.text or '').split())
@@ -123,7 +133,7 @@ class LiveReceiver:
                                     height=values.get(('CCD_STREAM_FRAME','HEIGHT')) or values.get(('CCD_FRAME','HEIGHT'),0)//by
                                     frame=jpeg_frame(raw,blob.get('format',''),width,height)
                                     self.sequence+=1;self.latest=(self.sequence,int(time.time()*1000),frame)
-                                    last=time.monotonic()
+                                    self.frame_times.append(time.monotonic())
                         el.clear()
                         root.clear()
                         outstanding = 0
