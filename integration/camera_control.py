@@ -21,6 +21,7 @@ import sqlite3
 from contextlib import closing
 from fractions import Fraction
 from camera_live import LiveReceiver
+from camera_state import SessionJournal
 
 SERVICE = 'org.kde.kstars'
 CAPTURE = 'org.kde.kstars.Ekos.Capture'
@@ -101,6 +102,11 @@ class Bus:
     def prop(self, module, interface, name):
         return self._run([self.owner, module, GET, interface, name])
 
+    def session_identity(self):
+        value=self._run(['org.freedesktop.DBus','/','org.freedesktop.DBus.GetId'])
+        if not re.fullmatch(r'[a-f0-9]{32}',value):raise CameraError('dbus-unavailable',503)
+        return value
+
     def indi(self, method, *args):
         if method not in ['getDevices', 'getProperties', 'getSwitch','getText']:
             raise CameraError('method-denied', 400)
@@ -135,6 +141,15 @@ class Bus:
 
     def disable_force_bulb(self, camera):
         return self.set_force_bulb(camera,False)
+
+    def verify_recovery_train(self,camera,train):
+        # Read-only lookup; never initializes a train or edits the native DB.
+        try:
+            db=Path.home()/'.local/share/kstars/userdb.sqlite'
+            with closing(sqlite3.connect(db.as_uri()+'?mode=ro',uri=True)) as connection:
+                row=connection.execute('SELECT camera FROM opticaltrains WHERE name=?',(train,)).fetchall()
+            return len(row)==1 and row[0][0]==camera and self._run([self.owner,'/KStars/Ekos/Capture',CAPTURE+'.findCameraPosition',train,'false'])=='0'
+        except (sqlite3.Error,OSError):return False
 
     def preview_fps(self,camera,value=None):
         if camera not in getattr(self,'_connected_cameras',[]):raise CameraError('invalid-camera')
@@ -356,7 +371,7 @@ def configuration(data, caps):
         raise CameraError('invalid-settings', 400) from None
 
 
-def sequence_xml(settings, directory, date):
+def sequence_xml(settings, directory, date, session_tag=None):
     """Minimal native ESQ. Intentionally no scripts/filter/rotation/cooling/ADU."""
     root = ET.Element('SequenceQueue', version='2.6')
     for tag in ['GuideDeviation', 'GuideStartDeviation', 'RefocusOnTemperatureDelta', 'RefocusEveryN', 'RefocusOnMeridianFlip']:
@@ -364,6 +379,9 @@ def sequence_xml(settings, directory, date):
     ET.SubElement(root, 'HFRCheck', enabled='false')
     job = ET.SubElement(root, 'Job')
     prefix = f"{settings['frameType'].lower()}-{settings['target']}-{date}"
+    if session_tag:
+        if not re.fullmatch(r'\d{6}-[a-f0-9]{6}',session_tag):raise CameraError('invalid-settings',400)
+        prefix+='-'+session_tag
     fields = {'Exposure': str(settings['exposure']), 'Encoding': settings['encoding'],
               'Type': FRAME_TYPES[settings['frameType']], 'Count': str(settings['quantity']),
               'Delay': '0', 'TargetName': settings['target'], 'GuideDitherPerJob': '-1',
@@ -408,6 +426,32 @@ class CameraController:
         self.live_preview_restore = None
         self.live_encoder_restore = None
         self.force_bulb_restore = None
+        self.journal=SessionJournal(self.root)
+
+    def storage_status(self):
+        reserve=256*1024*1024
+        try:
+            probe=self.root
+            while not probe.exists() and probe.parent!=probe:probe=probe.parent
+            free=shutil.disk_usage(probe).free
+            return dict(freeBytes=free,reserveBytes=reserve,canStart=free>=reserve,error=None)
+        except OSError:return dict(freeBytes=None,reserveBytes=reserve,canStart=False,error='storage-unavailable')
+
+    def persist_session(self,stage,run=None):
+        try:self.journal.save(run or self.run,stage,self.force_bulb_restore is not None,self.bus.session_identity() if hasattr(self.bus,'session_identity') else None)
+        except (OSError,ValueError):
+            self.journal.error=True
+            raise CameraError('session-recording-failed',503) from None
+
+    def recovery_snapshot(self,current=None):
+        record=self.journal.record
+        if not record:return dict(error='session-record-invalid') if self.journal.error else None
+        run=record['run'];settings=run['settings'];eligible=False
+        same_boot=bool(self.journal.boot and record['boot']==self.journal.boot)
+        if not self.run and record['stage']=='started' and same_boot and self.bus.owner==run['owner'] and current==run['camera']:
+            try:eligible=bool(record.get('busId') and hasattr(self.bus,'session_identity') and self.bus.session_identity()==record['busId'] and self.bus.capture('getJobCount')=='1')
+            except CameraError:pass
+        return dict(id=run['id'],directory=run['relative'],date=run['date'],camera=run['camera'],exposure=settings['exposure'],quantity=settings['quantity'],frameType=settings['frameType'],sameBoot=same_boot,stage=record['stage'],canRecover=eligible,error='session-record-invalid' if self.journal.error else None)
 
     def restore_force_bulb(self):
         if not self.force_bulb_restore:return
@@ -666,10 +710,12 @@ class CameraController:
                 data['error'] = 'capture-data-invalid'
                 data['ready'] = False
                 data['armed'] = False
+            data['storage']=self.storage_status()
+            data['recovery']=self.recovery_snapshot(data.get('camera') if data['ready'] else None)
             return data
 
     def command(self, action, body):
-        if action not in ['arm', 'release', 'start', 'pause', 'resume', 'abort','live-start','live-stop','live-zoom','clear']:
+        if action not in ['arm', 'release', 'recover', 'start', 'pause', 'resume', 'abort','live-start','live-stop','live-zoom','clear']:
             raise CameraError('action-denied', 404)
         if not isinstance(body, dict) or not re.fullmatch(r'[a-zA-Z0-9-]{16,80}', str(body.get('requestId', ''))):
             raise CameraError('invalid-request', 400)
@@ -708,7 +754,8 @@ class CameraController:
             self.restore_force_bulb()
             self.bus.capture('clearSequenceQueue')
             if self.bus.capture('getJobCount')!='0':raise CameraError('capture-state-changed')
-            self.run=None;self.arm=None
+            previous=self.run;self.run=None;self.arm=None
+            self.persist_session('cleared',previous)
             return dict(ok=True)
         if action == 'release':
             if self.live:raise CameraError('live-view-active')
@@ -716,15 +763,32 @@ class CameraController:
                 raise CameraError('capture-active')
             self.restore_force_bulb()
             self.arm = None
+            if self.run:self.persist_session('started')
             return dict(ok=True)
         camera = body.get('camera')
         if not isinstance(camera, str):
             raise CameraError('invalid-camera', 400)
         _, current = self.ready(camera)
         if action in ['start','live-start'] and self.equipment_guard:self.equipment_guard()
+        if action=='recover':
+            record=self.journal.record
+            if self.run or self.live or self.arm:raise CameraError('capture-active')
+            if not record or record['stage']!='started' or not self.journal.boot or record['boot']!=self.journal.boot or body.get('sessionId')!=record['run']['id']:raise CameraError('recovery-unavailable')
+            if not record.get('busId') or not hasattr(self.bus,'session_identity') or self.bus.session_identity()!=record['busId']:raise CameraError('recovery-unavailable')
+            run=json.loads(json.dumps(record['run']))
+            if run['owner']!=self.bus.owner or run['camera']!=current:raise CameraError('recovery-unavailable')
+            if not self.bus.verify_recovery_train(current,run['train']):raise CameraError('capture-train-unavailable')
+            self.definitions(current)
+            self.run=run
+            try:self.owned()
+            except (CameraError,ValueError,TypeError):self.run=None;raise CameraError('recovery-queue-mismatch') from None
+            self.force_bulb_restore=(run['owner'],current) if record['restoreBulb'] else None
+            public={k:run['settings'].get(k) for k in ['exposure','quantity','frameType','target','isoIndex','formatId','encoding','separateFolders','gain','offset']}
+            return dict(ok=True,recovered=True,settings=public)
         if action == 'arm':
             if self.queue_state() not in ['Invalid', 'Idle', 'Complete', 'Aborted', 'Error']:
-                raise CameraError('capture-active')
+                if not self.run:raise CameraError('capture-active')
+                self.owned()
             if self.bus.capture('getJobCount') != '0':
                 if not self.run:
                     raise CameraError('existing-ekos-queue')
@@ -788,6 +852,8 @@ class CameraController:
                 self.pending = action, time.monotonic()
                 self.bus.capture('pause')
             elif action == 'resume' and status == 'Paused':
+                storage=self.storage_status()
+                if not storage['canStart']:raise CameraError(storage['error'] or 'capture-storage-low',507)
                 self.pending = action, time.monotonic()
                 # start() starts a pending job; it does NOT resume its paused continuation.
                 self.bus.capture('toggleSequence')
@@ -815,6 +881,8 @@ class CameraController:
         settings = configuration(body.get('settings'), caps)
         if settings['camera'] != current:
             raise CameraError('invalid-camera', 400)
+        storage=self.storage_status()
+        if not storage['canStart']:raise CameraError(storage['error'] or 'capture-storage-low',507)
         use_preset=(settings['exposure']<1 or any(abs(settings['exposure']-entry['seconds'])<1e-8 for entry in caps.get('exposurePresets',[])))
         if not use_preset and self.force_bulb_restore:
             self.restore_force_bulb()
@@ -831,11 +899,14 @@ class CameraController:
             directory /= settings['frameType'].lower()
         directory /= run_id
         directory.mkdir(parents=True, exist_ok=False)
-        xml, prefix = sequence_xml(settings, directory, date)
+        xml, prefix = sequence_xml(settings, directory, date,run_id[9:])
         queue = directory / 'sequence.esq'
         queue.write_bytes(xml)
         (directory / 'session.json').write_text(json.dumps(dict(settings=settings, date=date,
             dateSource='Pi local timezone at sequence start', id=run_id), ensure_ascii=True, indent=2))
+        candidate=dict(owner=self.bus.owner,camera=current,id=run_id,settings=settings,
+                       placeholder='/'+prefix+'-%s4',prefix=prefix,date=date,relative=directory.relative_to(self.root).as_posix())
+        self.persist_session('prepared',candidate)
         if self.bus.capture('loadSequenceQueue', str(queue), '', 'true', settings['target']) != 'true':
             raise CameraError('queue-load-failed', 502)
         self.run = dict(owner=self.bus.owner, camera=current, id=run_id, settings=settings,
@@ -849,4 +920,5 @@ class CameraController:
         if not train or len(train) > 96 or any(ord(c) < 32 for c in train):
             raise CameraError('capture-train-unavailable')
         self.run['train'] = train
+        self.persist_session('started')
         return dict(ok=True, accepted=True, id=run_id)

@@ -36,11 +36,12 @@ try{
   }else{
    assert.equal(request.headers['X-Astroberry-CSRF']||request.headers['x-astroberry-csrf'],'fixture-token');
    if(url.pathname.endsWith('/camera/arm'))cam.armed=true;
+   else if(url.pathname.endsWith('/camera/recover')){assert.equal(JSON.parse(request.postData).sessionId,cam.recovery.id);cam.recovery.canRecover=false;cam.run={state:'Complete',completed:1,total:1,saved:1,exposure:60,remaining:0,frameType:'LIGHT',directory:'fixture',latestImage:'fixture.cr2'};data.settings={exposure:60,quantity:1,frameType:'LIGHT',target:'m42',encoding:'Native'};}
    else if(url.pathname.endsWith('/camera/live-start')){assert(cam.armed&&!cam.run&&!cam.live.active);cam.live.active=cam.live.owned=true;frame=0;}
    else if(url.pathname.endsWith('/camera/live-stop')){cam.live.active=cam.live.owned=false;cam.live.zoom=1;}
    else if(url.pathname.endsWith('/camera/live-zoom')){const payload=JSON.parse(request.postData);assert([1,5,10].includes(payload.zoom));assert(cam.live.owned);cam.live.zoom=payload.zoom;}
    else throw Error('Unexpected command '+url.pathname);
-   data={ok:true};
+   data={...data,ok:true};
   }
   try{await send('Fetch.fulfillRequest',{requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:type},...extra],body:body||Buffer.from(JSON.stringify(data)).toString('base64')});}catch(error){if(!closing)throw error;}
  };
@@ -51,9 +52,27 @@ try{
  assert.equal(calls.filter(c=>c.method==='POST').length,0,'Unarmed live button sent a command');
  assert.equal(await value('cameraControl.settings.encoding'),'Native','A RAW camera should initially preserve the original');
  await value("document.querySelector('#real-camera-encoding').value='FITS';document.querySelector('#real-camera-encoding').dispatchEvent(new Event('input',{bubbles:true}))");await value('cameraControl.refresh()');assert.equal(await value('cameraControl.settings.encoding'),'FITS','Preserve explicit format choice');
+ cam.recovery={id:'fixture-session',directory:'m42_26112026/light/fixture',canRecover:true,stage:'started'};
+ await value('cameraControl.refresh()');await until('cameraControl.data.recovery?.canRecover===true');
+ assert.equal(await value("document.querySelector('#real-camera-arm').disabled"),true);
+ const recoveryPosts=calls.filter(c=>c.method==='POST').length;
+ await value("document.querySelector('#real-camera-recover').click()");await until('!cameraControl.busy&&cameraControl.data.run?.state==="Complete"');
+ assert.equal(await value('cameraControl.data.armed'),false,'Recovery must never rearm automatically');
+ assert.equal(calls.filter(c=>c.method==='POST').length,recoveryPosts+1,'Recovery sent an extra hardware command');
+ cam.run=null;cam.recovery.canRecover=false;cam.recovery.stage='cleared';await value('cameraControl.refresh()');await until('cameraControl.data.run===null');
  cam.run={state:'Running',completed:0,total:1,exposure:60,remaining:50};await value('cameraControl.refresh()');
  assert.equal(await value("document.querySelector('#capture-mode').disabled"),true);
  cam.run=null;await value('cameraControl.refresh()');await value("document.querySelector('#real-camera-arm').click()");await until('cameraControl.data.armed&&!cameraControl.busy');
+ cam.storage={freeBytes:1024,reserveBytes:268435456,canStart:false,error:null};
+ await value('cameraControl.refresh()');await until('cameraControl.data.storage?.canStart===false');
+ assert.equal(await value("document.querySelector('#real-camera-start').disabled"),true);
+ assert.equal(await value("document.querySelector('#shutter').disabled"),true);
+ cam.run={state:'Running',completed:0,total:1,exposure:60,remaining:40,frameType:'LIGHT'};
+ await value('cameraControl.refresh()');await until('cameraControl.data.run?.state==="Running"');
+ assert.equal(await value("document.querySelector('#real-camera-abort').disabled"),false);
+ cam.run.state='Paused';await value('cameraControl.refresh()');await until('cameraControl.data.run?.state==="Paused"');
+ assert.equal(await value("document.querySelector('#real-camera-pause').disabled"),true,'Low disk must block resume');
+ cam.storage={freeBytes:17179869184,reserveBytes:268435456,canStart:true,error:null};
  const completeCaps=cam.capabilities;cam.capabilities=null;cam.capabilitiesPending=true;cam.warning='camera-capabilities-unavailable';
  cam.run={state:'Running',completed:1,total:3,exposure:60,remaining:40,frameType:'LIGHT',saved:1,directory:'fixture'};
  await value('cameraControl.refresh()');await until('cameraControl.data.capabilitiesPending===true');

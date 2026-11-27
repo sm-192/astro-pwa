@@ -120,7 +120,7 @@ with tempfile.TemporaryDirectory() as folder:
  expect('request-id-reused',lambda:c.command('start',dict(req,settings=dict(settings,quantity=2))))
  expect('command-pending',lambda:c.command('start',body(settings=settings)))
  data=c.snapshot();assert data['run']['completed']==0 and data['run']['remaining']==.25
- assert data['run']['prefix']=='light-m42-24112026' and data['run']['state']=='Running'
+ assert data['run']['prefix']=='light-m42-24112026-'+data['run']['id'][9:] and data['run']['state']=='Running'
  directory=Path(folder)/data['run']['directory'];assert (directory/'session.json').is_file()
  assert data['run']['directory'].startswith('m42_24112026/light/')
  c.command('pause',body());b.state='PausePending'
@@ -130,7 +130,7 @@ with tempfile.TemporaryDirectory() as folder:
  c.command('resume',body());assert c.snapshot()['run']['state']=='Running'
  c.command('abort',body());assert c.snapshot()['run']['state']=='Aborted'
  old=directory;c.command('start',body(settings=dict(settings,frameType='DARK',target='')))
- data=c.snapshot();assert data['run']['prefix']=='dark-sem-alvo-24112026'
+ data=c.snapshot();assert data['run']['prefix']=='dark-sem-alvo-24112026-'+data['run']['id'][9:]
  assert Path(folder)/data['run']['directory']!=old and (old/'sequence.esq').is_file()
  b.camera='Other Camera'
  expect('camera-not-armed',lambda:c.command('abort',body()))
