@@ -679,3 +679,11 @@ Validacao final: LiveView fisico com zoom1x/5x/10x, novosframes, stop/restart/pl
 - Backup datado/verificado no Pi: backups/repo-logo-20261129-030852, incluindo fontes e notas locais. Nenhuma instalacao, reinicio de servico, captura ou movimento nesta entrega.
 
 Conectividade nesta entrega: Pi parou de responder antes da transferencia dos novos arquivos; aplicacao de logo/fontes e configuracao persistente dos hooks no Pi aguardam restauracao SSH. GitHub default ja desenvolvimento; salvamento do trabalho local nao depende do Pi.
+
+
+## Atualizacao concluida apos religar o Pi - 29/11/2026
+- Pi retornou no mesmo alias/IP apos usuario informar desligamento por bateria. Identidade hostname/usuario astroberry confirmada; nenhum ajuste de rede feito.
+- Backup verificado backups/repo-logo-resume-20261129-031857, incluindo arquivos afetados, configsGit Pi/Windows e notaslocais; complemento post-pull preserva auditor/CONTEXTO/ESPEC atuais antes deste registro.
+- Pull fast-forward de desenvolvimento aplicado no Pi; logo correta da barra/favicon publicada. Protecoes persistentes core.hooksPath=.githooks e push origin desenvolvimento:desenvolvimento ativadas NOS DOIS clones, sem configglobal. Hooks executaveis e LF versionados; outrasbranches historicas preservadas. GitHub HEAD ja desenvolvimento.
+- verify-assets e verify-published-static passaram (42recursos), sem GPS/hardware. Auditor confirmou as tres receitas implantadas iguais ao Git e modulosPython presentes. Ajustada deteccao de executaveis em sbin, pois PATH de SSH nao inclui necessariamente /usr/sbin; essa verificacao so consulta arquivos, nao executa gpsd.
+- Nenhum servico reiniciado, nenhuma captura/movimento/testeGPS, nenhum pacote/Tailscale/rede alterado. Aguardar autorizacao especifica para Tailscale e confirmacao para consultaGPS. Trava GPS permanece ausente. Instalador completo em imagemlimpa continua pendente, conforme deploy/REPRODUCAO.md.

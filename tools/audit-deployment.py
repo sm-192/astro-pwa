@@ -2,6 +2,7 @@
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -32,7 +33,10 @@ def main():
         except (ValueError, ImportError):
             modules[name] = False
     print(json.dumps(dict(readOnly=True, recipes=recipes, pythonModules=modules,
-                         executables={name:shutil.which(name) is not None for name in ['kstars','indiserver','qdbus6','solve-field','gpsd','caddy']},
+                         executables={name:bool(shutil.which(name) or any(
+                             (Path(folder)/name).is_file() and os.access(Path(folder)/name, os.X_OK)
+                             for folder in ['/usr/bin','/usr/sbin','/bin','/sbin']))
+                             for name in ['kstars','indiserver','qdbus6','solve-field','gpsd','caddy']},
                          cleanInstallValidated=False), indent=2))
 
 
