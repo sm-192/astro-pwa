@@ -692,3 +692,14 @@ Conectividade nesta entrega: Pi parou de responder antes da transferencia dos no
 ## Cores oficiais da logo - 29/11/2026
 - Usuario forneceu referencia colorida oficial: orbitas brancas, fruto vermelho e folha verde sobre fundo escuro. Aplicadas variaveis morango/folha e currentColor branco na barra e no SVG do favicon/PWA, preservando os caminhos fornecidos. Icone externo com fundo preto para manter contraste. Versao do favicon atualizada.
 - Backup verificado no Pi: backups/logo-colors-20261129-032149. Somente assets e registros, sem servicos/rede/equipamentos. Commit exclusivamente em desenvolvimento. GPS segue sem consulta/autorizacao.
+
+
+## Tailscale autorizado e operacional - 29/11/2026
+- Usuario autorizou instalar/preparar Pi e Windows e confirmou autorizacao dos dois dispositivos na mesma conta. Versao1.104.7 em ambos; Pi Debian13/trixie ARM64 com repo oficial assinado, Windows pacote oficial winget AMD64/hashverificado. Pi instalou somente tailscale+iptables+libip4tc2+libip6tc2,0upgrades/0remocoes.
+- Backup verificado somentePi: backups/tailscale-20261129-032348, incluindo documentos, configSSHWindows privado e PIDsantes. Fontes/chaves publicas APT oficiais reobtidas; estado privado em /var/lib/tailscale e login nunca no Git. Receita sanitizada em docs/ACESSO-REMOTO.md.
+- DNS/rotas anunciadas por outrosnodes desativados nosdois. Sem exitnode, sub-redes anunciadas, Funnel ou TailscaleSSH. Pi usa OpenSSHexistente; Windowscliente shields-up=true e unattended=true. ServicosTailscale ativos, Pi enabled. Nenhuma mudanca de WiFi/apagamento de perfis/reinicio dosservicosoriginais: KStars/INDI/Caddy mantiveramPIDs.
+- AliasWindows Astroberry agora aponta para IPv4Tailscale doPi, conservando HostKeyAlias da identidade antiga ja conhecida. SSH StrictHostKeyChecking=yes confirmou hostname/usuario/diretorio. AliasAstroberry-LAN/astroberry.local preserva rotaanterior. Configpessoal/enderecos ficam somente no backupprivado, foraGit.
+- Tailscaleping e HTTP200 PWA/SVG passaram peloIPvirtual, mesma tailnet/usuario conferidos sem publicardadosda conta. Teste ainda na mesmaLAN, transporte direto; acessoexterno/operadora/roaming dohotspot PENDENTE. Nao prometer validacaoWAN sem moverPi comusuariopronto.
+- Windows suspendena tomada apos2h/bateria15min. Usuario EXPLICITAMENTE escolheu manterconfiguracao; nenhuma energia alterada. ManterPCacordado/janelaaberta/internet durante testes.
+- Proximo passo comusuario: ativardados/hotspotRedmi e conectarPi aoSSID, senha SOMENTE no prompt local nmcli --ask via SSHinterativo ou redeoriginal; nunca pedir/enviar senha chat/Git. Sem redecelular, usarAP offlineoriginal. Tailscale ehopcional para manutencao; GPSnaodependeinternet.
+- GPSseguebloqueado: marcador run/gps-monitor.enabled ausente; rota retornou awaiting-authorization semabrirsocketgpsd. Nenhuma captura/motor/testeGPS. AutorizacaoTailscale nao autoriza novos testesfisicosGPS. Commits exclusivamente desenvolvimento.
