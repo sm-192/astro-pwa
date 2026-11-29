@@ -42,7 +42,7 @@
   zoomAt(factor,x,y){if(!(factor>0&&Number.isFinite(factor)))return;const m=this.module;m._core_on_zoom(1/factor,x,y);m._core_update();this.view?.readNative();}
   getPose(){const m=this.module,convert=v=>m.convertFrame(m.observer,'VIEW','MOUNT',[...v,0]).slice(0,3);return {right:convert([1,0,0]),up:convert([0,1,0]),direction:convert([0,0,-1])};}
   applyPose(pose){const m=this.module,o=m.observer;m.lookAt(pose.direction,0);o.roll=0;m._core_update();const up=m.convertFrame(o,'MOUNT','VIEW',[...pose.up,0]),angle=Math.atan2(up[0],up[1]);o.roll=angle;m._core_update();const check=m.convertFrame(o,'MOUNT','VIEW',[...pose.up,0]);if(Math.abs(check[0])>Math.abs(up[0])+1e-10){o.roll=-angle;m._core_update();}this.view?.readNative();}
-  applyObserver(state){const m=this.module,o=m.observer;if(state.positionValid){o.latitude=state.latitude*R;o.longitude=state.longitude*R;o.elevation=state.elevation;}o.utc=m.date2MJD(state.utc);m.core.time_speed=1;m._core_update();this.view?.readNative();}
+  applyObserver(state){const m=this.module,o=m.observer;if(state.positionValid){o.latitude=state.latitude*R;o.longitude=state.longitude*R;o.elevation=Number.isFinite(state.elevation)?state.elevation:0;}o.utc=m.date2MJD(state.utc);m.core.time_speed=1;m._core_update();this.view?.readNative();}
   render(view,layers){
    const m=this.module,c=m.core,ratio=this.scale(view.width,view.height);
    const w=Math.round(view.width*ratio),h=Math.round(view.height*ratio);if(this.canvas.width!==w)this.canvas.width=w;if(this.canvas.height!==h)this.canvas.height=h;

@@ -25,7 +25,7 @@ Ver [política e proteções do repositório](docs/REPOSITORIO.md).
 - Stellarium Web Engine local, busca, Gaia até G16 e DSS regional offline. Dados grandes ficam no Pi; receitas e procedência versionadas.
 - OnStepX Bluetooth: transporte e telemetria real verificados. Motores, precisão do GoTo e alinhamento presencial ainda não validados.
 - Plate solving offline e assistente polar próprio de três imagens; não controla o assistente polar nativo do KStars.
-- Indicador GPS preparado, com leitura física aguardando autorização. Bateria permanece desconhecida sem sensor.
+- GPS real com contagem em uso/visíveis e observador do planetário; posição, altitude e horário 3D validados no Pi. Preenchimento GPS3D dos formulários é explícito e não move/captura. Bateria permanece desconhecida sem sensor.
 
 ## Instalação e acesso
 

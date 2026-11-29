@@ -22,9 +22,12 @@
 - Não executar `install.sh`/`uninstall.sh`, instalar pacotes, alterar rede/Caddy ou
   reiniciar serviços originais sem autorização específica. Testes de hardware
   requerem autorização da etapa; não executar regressões físicas automaticamente.
-- GPS: leitura real ainda depende da confirmação explícita do usuário. Não criar
-  `run/gps-monitor.enabled` nem acessar gpsd/UART para testar sem essa confirmação.
-  Pinos informados são GPIO14/15, equivalentes aos físicos8/10.
+- GPS real autorizado em29/11/2026, após confirmação de fix pelo usuário. Marcador
+  local `run/gps-monitor.enabled` habilita leitura contínua gpsd e não vai ao Git.
+  Contagem e posição/UTC reais validados no planetário; botões GPS3D só preenchem
+  formulários, sem ações físicas. Não alterar UART/gpsd/relógio/KStars nem acionar
+  outros equipamentos por inferência. GPIO14/15 equivalem aos físicos8/10.
+  Nunca versionar/exibir em logs coordenadas reais ou relatórios brutos do GPS.
 - Nunca reiniciar a ponte própria durante captura, Live View ou movimento. Ações
   físicas dependem de habilitação explícita, capacidades e guardas existentes.
 - Interface isolada em `/pwa/`, sem rotas globais `/api` ou `/ws`, recursos externos,

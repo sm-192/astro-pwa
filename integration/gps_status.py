@@ -1,9 +1,11 @@
-"""Satellite-only gpsd monitor. No coordinates, serial access or device commands.
+"""Read-only gpsd monitor. No serial access or device commands.
 
 Opening the fixed loopback subscription requires an operator-created runtime
 authorization file. Installing this code alone never contacts gpsd.
 """
 import json
+import datetime
+import math
 import socket
 import threading
 import time
@@ -15,6 +17,10 @@ FRESH_SECONDS = 15
 
 def count(value):
     return value if type(value) is int and 0 <= value <= 512 else None
+
+
+def numeric(value, low, high):
+    return type(value) in [int, float] and math.isfinite(value) and low <= value <= high
 
 
 def satellite_counts(report):
@@ -62,13 +68,57 @@ class GPSMonitor:
                 return
             rec = self.records.setdefault(device, {})
             if report['class'] == 'SKY':
+                # gpsd interleaves DOP-only reports with complete satellite lists.
+                # An omitted field is not a new zero or a refreshed measurement.
+                if not any(k in report for k in ['satellites', 'nSat', 'uSat']):
+                    return
                 rec['used'], rec['visible'] = satellite_counts(report)
                 rec['skyAt'] = self.clock()
             else:
                 mode = report.get('mode')
-                # Ignore simulated fixes. Never retain lat/lon/time or raw reports.
+                # Ignore simulated fixes. Retain only validated fields in RAM.
                 rec['mode'] = mode if type(mode) is int and mode in [0, 1, 2, 3] and report.get('status') != 8 else None
                 rec['fixAt'] = self.clock()
+                if rec['mode'] not in [2, 3]:
+                    for key in ['position', 'positionAt', 'height', 'heightAt', 'ellipsoidHeight', 'ellipsoidAt', 'gpsUTC', 'timeSequence', 'timeCount']:
+                        rec.pop(key, None)
+                    return
+                lat, lon = report.get('lat'), report.get('lon')
+                if mode == 3 and numeric(report.get('altHAE'), -500, 20000):
+                    rec['ellipsoidHeight'], rec['ellipsoidAt'] = report['altHAE'], self.clock()
+                if numeric(lat, -90, 90) and numeric(lon, -180, 180):
+                    height = report.get('altMSL') if mode == 3 else None
+                    if numeric(height, -500, 20000):
+                        rec['height'], rec['heightAt'] = height, self.clock()
+                    elif mode == 3 and self.clock()-rec.get('heightAt', -1e9) <= FRESH_SECONDS:
+                        height = rec.get('height')
+                    rec['position'] = dict(latitude=lat, longitude=lon,
+                                           elevation=height if numeric(height, -500, 20000) else None)
+                    rec['positionAt'] = self.clock()
+                elif 'lat' in report or 'lon' in report:
+                    rec.pop('position', None);rec.pop('positionAt', None)
+                if mode != 3:
+                    rec.pop('gpsUTC', None);rec.pop('timeSequence', None);rec['timeCount'] = 0
+                    rec.pop('height', None);rec.pop('heightAt', None)
+                    rec.pop('ellipsoidHeight', None);rec.pop('ellipsoidAt', None)
+                    if rec.get('position'):rec['position']['elevation'] = None
+                else:
+                    try:
+                        instant = datetime.datetime.fromisoformat(report.get('time', '').replace('Z', '+00:00'))
+                        assert instant.tzinfo is not None and 2020 <= instant.year <= 2100
+                        utc = instant.timestamp()
+                        previous = rec.get('timeSequence')
+                        if previous is None or utc != previous[0]:
+                            continuous = previous and 0 < utc-previous[0] <= 5 and abs((utc-previous[0])-(self.clock()-previous[1])) < 1.5
+                            if previous and not continuous:rec.pop('gpsUTC', None)
+                            rec['timeCount'] = rec.get('timeCount', 0)+1 if continuous else 1
+                            rec['timeSequence'] = (utc, self.clock())
+                        # Leap-second knowledge is required before using GNSS UTC.
+                        if rec.get('timeCount', 0) >= 3 and type(report.get('leapseconds')) is int and 0 < report['leapseconds'] < 64 and (not rec.get('gpsUTC') or rec['gpsUTC'][0] != utc):
+                            rec['gpsUTC'] = (utc, self.clock())
+                    except (ValueError, TypeError, AttributeError, AssertionError, OverflowError):
+                        if 'time' in report:
+                            rec.pop('gpsUTC', None);rec.pop('timeSequence', None);rec['timeCount'] = 0
 
     def snapshot(self):
         result = dict(schemaVersion=1, source='gpsd', simulated=False,
@@ -97,6 +147,28 @@ class GPSMonitor:
             mode = rec.get('mode') if now - rec.get('fixAt', -1e9) <= FRESH_SECONDS else None
             return dict(result, state='fix' if mode in [2, 3] else 'searching',
                         used=used, visible=visible, fix=mode if mode in [2, 3] else None)
+
+    def observer_snapshot(self):
+        """Precise location only for the local observer endpoint, never logs/disk."""
+        result = dict(self.snapshot(), observer=None)
+        with self.lock:
+            if not self.authorized() or not self.connected:
+                return result
+            now = self.clock()
+            active = [r for r in self.records.values() if now-max(r.get('skyAt', -1e9), r.get('fixAt', -1e9)) <= FRESH_SECONDS]
+            if len(active) != 1:return result
+            rec = active[0]
+            if rec.get('mode') not in [2, 3] or now-rec.get('fixAt', -1e9)>FRESH_SECONDS or now-rec.get('positionAt', -1e9)>FRESH_SECONDS:
+                return result
+            utc = rec.get('gpsUTC')
+            trusted = bool(utc and now-utc[1] <= FRESH_SECONDS and rec['mode']==3)
+            position = dict(rec['position'])
+            if now-rec.get('heightAt', -1e9) > FRESH_SECONDS:position['elevation'] = None
+            result['observer'] = dict(position, source='gpsd', fix=rec['mode'],
+                heightEllipsoid=rec.get('ellipsoidHeight') if rec['mode']==3 and now-rec.get('ellipsoidAt', -1e9)<=FRESH_SECONDS else None,
+                utc=(utc[0]+now-utc[1] if trusted else time.time())*1000,
+                timeSource='gpsd' if trusted else 'pi-clock', elevationReference='MSL' if position['elevation'] is not None else None)
+            return result
 
     def _monitor(self):
         while self.authorized():

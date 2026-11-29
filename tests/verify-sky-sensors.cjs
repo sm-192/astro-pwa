@@ -7,3 +7,8 @@ track.reset();near(track.sample(P.devicePose(359,90,0,90),view).direction,view.d
 let time=100000;const observer=new P.ObserverContext(()=>time),seen=[];const off=observer.subscribe(x=>seen.push(x));assert.equal(observer.snapshot().positionValid,false);assert.equal(observer.snapshot().latitude,null);
 observer.update({latitude:-23,longitude:-46,elevation:800,utc:200000,source:'simulation'});time+=500;assert.equal(observer.snapshot().utc,200500);assert(observer.snapshot().positionValid);assert.throws(()=>observer.update({latitude:91,longitude:0,elevation:0,utc:1,source:'gpsd'}));assert.equal(observer.snapshot().latitude,-23);observer.clear();assert.equal(observer.snapshot().positionValid,false);off();assert.equal(seen.length,3);
 console.log('PASS: pose W3C em paisagem, bases ortogonais, giro relativo/360, recalibracao, contexto futuro gpsd, tempo e invalidacao sem hardware');
+const real=new P.ObserverContext(()=>time);
+real.update({latitude:-10,longitude:30,elevation:null,utc:300000,source:'gpsd',timeSource:'pi-clock'});
+assert.equal(real.snapshot().elevation,null);assert(real.snapshot().positionValid);
+time+=15001;assert.equal(real.snapshot().positionValid,false);
+assert.throws(()=>real.update({latitude:0,longitude:0,elevation:null,utc:1,source:'manual'}));

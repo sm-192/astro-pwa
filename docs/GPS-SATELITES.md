@@ -14,35 +14,61 @@ conexões de rede: são satélites usados na solução e relatados na visão do 
 
 `GET /pwa/bridge/gps` usa `integration/gps_status.py`, com uma única assinatura
 JSON WATCH no gpsd já existente em `127.0.0.1:2947`. Não abre UART, altera baud,
-envia DEVICE, inicia/reinicia gpsd ou interfere no INDI. Guarda apenas contagens,
-modo do fix e tempos monotônicos em memória; não armazena/publica coordenadas,
-horário do GPS, identificadores de dispositivos ou relatórios brutos.
+envia DEVICE, inicia/reinicia gpsd ou interfere no INDI. O endpoint de contagem
+continua sem coordenadas. `GET /pwa/bridge/gps/observer` fornece posição/horário
+validados à própria PWA, pelo acesso LAN/privado existente. Valores ficam apenas
+em RAM e no navegador; não são gravados no Git, arquivos, logs ou armazenamento
+do navegador. Não expor essa rota publicamente; não há nova autenticação nela.
 
 SKY fornece satélites e o indicador `used`; gnssid/svid (ou PRN legado) evitam
 duplicar bandas do mesmo satélite. Se não houver lista, nSat/uSat podem fornecer
-contagens. TPV fornece mode, sem usar status de posição simulada. Dados vencem
+contagens. SKY somente com DOP não renova nem apaga a contagem anterior; lista
+explicitamente vazia continua significando zero. TPV fornece mode, sem usar
+status de posição simulada. Dados vencem
 em 15 segundos, inclusive o fix, e somem ao perder conexão. Mais de um receptor
 recente produz estado indisponível em vez de somar equipamentos diferentes.
 
 Protocolo: [documentação oficial gpsd JSON](https://gpsd.gitlab.io/gpsd/gpsd_json.html).
-Neste indicador, mode é somente estado informado; não certifica precisão ou hora
-nem sincroniza automaticamente o observador do Stellarium/KStars ou a montagem.
+Mode é estado informado, sem certificado de precisão. O observador do Stellarium
+agora recebe a posição. KStars/Ekos, INDI, relógio do sistema e montagem não são
+sincronizados/acionados automaticamente.
 
-## Autorização presencial pendente
+## Autorização concedida e validação real — 29/11/2026
 
-O usuário condicionou testes/leitura reais à confirmação de que o GPS conectou.
-Por isso, **nenhuma assinatura gpsd começa enquanto não existir**
-`~/astro-pwa/run/gps-monitor.enabled`. O arquivo não foi criado nesta entrega.
-A rota retorna `awaiting-authorization` sem abrir socket. Depois da confirmação,
-o operador poderá criar esse arquivo no Pi e verificar os dados. Não é preciso
-reiniciar a ponte para ativar; remover o arquivo interrompe a assinatura em até
+O usuário confirmou aquisição GPS e autorizou testes/implementação. Criado neste
+Pi o marcador privado `~/astro-pwa/run/gps-monitor.enabled`; é persistente e não
+versionado. Sem ele, a rota retorna `awaiting-authorization` sem abrir socket.
+Outro Pi precisa de autorização própria. Remover o arquivo interrompe a assinatura em até
 cerca de dois segundos, limpa o estado e bloqueia novas leituras.
 
 O arquivo é uma trava operacional local, não autenticação de usuários. Não há
-botão HTTP para habilitá-lo, não é versionado e não deve ser criado por testes.
+botão HTTP para habilitá-lo e não deve ser criado por testes.
 Ao habilitar, a contagem começa quando uma página visível consulta a rota.
 Atualização visual a cada cinco segundos, sem consultas do navegador em segundo
 plano. Sem dados válidos, nunca mostrar números fictícios.
+
+## Posição, altitude e tempo
+
+- Fix2D fornece latitude/longitude. Altitude de relatórios 2D não é tratada como
+  medida válida. A projeção usa referência0m enquanto a interface informa altitude
+  indisponível; isso não é leitura nem é levado aos botões de controle.
+- Fix3D usa altMSL no planetário e altHAE (elipsoidal) nos formulários, quando
+  finitas/recentes. Não confundir esses referenciais de altitude.
+- UTC GNSS exige três épocas 3D distintas consecutivas/consistentes e informação
+  válida de segundos intercalares. Até lá, hora do Pi, explicitamente identificada.
+  Não alterar relógios/sincronização do SO. Perda de fix/dados vencidos limpa o
+  contexto vivo; a projeção pode manter a última localização visual, sem fix ativo.
+- Botões “Usar localização GPS3D” em montagem e polar só copiam campos. Exigem
+  fix3D recente e altitude elipsoidal. Não submetem formulários, armam dispositivos,
+  capturam ou iniciam GoTo/PAH. A cópia não acompanha mudanças futuras: revisar
+  antes de preparar/mover. Guardas de KStars/local/horário/limites continuam ativos.
+- Giroscópio continua relativo: GPS não calibra bússola nem apontamento absoluto.
+
+Real no Pi: fix evoluiu2D→3D,5satélites usados e16–19visíveis durante amostras.
+Endpoint/planetário móvel emulado confirmaram posição/altura/UTC GNSS aplicados
+ao motor Stellarium sem imprimir coordenadas. Preenchimento dos dois formulários
+passou com todos os POSTs bloqueados; nenhum comando foi emitido. Não substitui
+validação de precisão astronômica, do Redmi físico, de motores ou alinhamento.
 
 ## Verificação
 
@@ -50,9 +76,10 @@ plano. Sem dados válidos, nunca mostrar números fictícios.
 expiração, desconexão e privacidade com transporte falso. `verify-gps-ui.cjs`
 testa os estados DOM sem rede. `verify-readonly-api.py` usa monitor substituído,
 HTTP loopback isolado e valida origem, caminho e ausência de comandos POST.
-Esses testes não validam o GPS físico nem o sinal da antena.
+Esses testes são fixtures; a aquisição física e o caminho visual real também
+foram verificados nesta sessão, sem desligar/reconfigurar gpsd/UART ou a antena.
 
 Correção do esclarecimento anterior: o usuário informou **GPIO14/15**, equivalentes
 aos pinos físicos **8/10**. A sugestão anterior de corrigir pinos físicos 14/15
 foi baseada numa informação posteriormente corrigida; não prescrever troca de
-fiação sem conferir TX/RX cruzados e GND. Diagnóstico real permanece pendente.
+fiação sem conferir TX/RX cruzados e GND. Comunicação real agora confirmada.

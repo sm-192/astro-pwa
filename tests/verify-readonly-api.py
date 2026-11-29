@@ -22,6 +22,12 @@ try:
         assert request('/pwa/bridge/gps',headers={'Sec-Fetch-Site':'cross-site'})[0]==403
         assert request('/pwa/bridge/gps','POST')[0]==405
         gps.assert_called_once()
+    with patch.object(api.GPS,'observer_snapshot',return_value={'source':'gpsd','observer':None}) as observer:
+        assert request('/pwa/bridge/gps/observer')[0]==200
+        observer.assert_called_once()
+        assert request('/pwa/bridge/gps/observer?device=anything')[0]==400
+        assert request('/pwa/bridge/gps/observer',headers={'Sec-Fetch-Site':'cross-site'})[0]==403
+        observer.assert_called_once()
     with patch.object(api,'lookup',return_value=None) as lookup:
         assert request('/pwa/bridge/health')[1]['commandsEnabled']==['camera','mount','session']
         assert request('/pwa/bridge/health')[1]['mountCommandsEnabled'] is True

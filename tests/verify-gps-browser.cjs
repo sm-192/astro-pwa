@@ -20,7 +20,7 @@ try{
 
  let fixture={schemaVersion:1,source:'gpsd',simulated:false,state:'searching',used:0,visible:7};
  ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.method==='Fetch.requestPaused')send('Fetch.fulfillRequest',{requestId:m.params.requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify(fixture)).toString('base64')}).catch(()=>{});});
- await send('Fetch.enable',{patterns:[{urlPattern:'*/pwa/bridge/gps',requestStage:'Request'}]});
+ await send('Fetch.enable',{patterns:[{urlPattern:'*/pwa/bridge/gps/observer',requestStage:'Request'}]});
  await send('Page.navigate',{url:previewUrl});
  for(let i=0;i<120;i++){if(await value("document.querySelector('#gps-count')?.textContent==='0/7'"))break;await wait(100);}
  assert.equal(await value("document.querySelector('#gps-count').textContent"),'0/7');

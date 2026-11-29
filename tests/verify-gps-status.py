@@ -25,7 +25,11 @@ r = m.snapshot()
 assert (r['state'],r['used'],r['visible'],r['fix']) == ('searching',2,3,None)
 m.ingest({'class':'TPV','device':'fixture','mode':3,'lat':-10,'lon':30,'time':'private'})
 assert m.snapshot()['state'] == 'fix'
-assert all(k not in str(m.records) for k in ['lat', 'lon', 'private'])
+assert 'latitude' not in str(m.snapshot()) and 'private' not in str(m.records)
+before=m.records['fixture']['skyAt']
+m.ingest({'class':'SKY','device':'fixture','hdop':1.2})
+assert (m.snapshot()['used'],m.snapshot()['visible'])==(2,3)
+assert m.records['fixture']['skyAt']==before
 now[0] += 16
 r = m.snapshot()
 assert r['state'] == 'no-data' and r['used'] is None and r['fix'] is None
@@ -43,6 +47,37 @@ assert satellite_counts({'nSat':2,'uSat':8}) == (None,None)
 assert satellite_counts({'satellites':[{'PRN':1}]}) == (None,None)
 assert satellite_counts({'satellites':[dict(gnssid=0,svid=1,sigid=0,used=False),dict(gnssid=0,svid=1,sigid=1,used=True)]}) == (1,1)
 assert satellite_counts({'nSat':True,'uSat':False}) == (None,None)
+
+# Observer: 2D never invents altitude; position/UTC stay out of count endpoint.
+now[0]=200
+m=GPSMonitor(authorized=lambda:True,clock=lambda:now[0],connector=connector)
+m.thread=Mock();m.thread.is_alive.return_value=True;m.connected=True
+m.ingest({'class':'SKY','device':'fixture','nSat':11,'uSat':3})
+m.ingest({'class':'TPV','device':'fixture','mode':2,'lat':-10,'lon':30,'altMSL':800,'time':'2026-11-29T12:00:00Z'})
+o=m.observer_snapshot()['observer']
+assert o['latitude']==-10 and o['elevation'] is None and o['timeSource']=='pi-clock'
+assert 'latitude' not in str(m.snapshot())
+for i in range(3):
+ now[0]=201+i
+ m.ingest({'class':'TPV','device':'fixture','mode':3,'lat':-10,'lon':30,'altMSL':500,'altHAE':530,'time':f'2026-11-29T12:00:0{i}Z','leapseconds':18})
+ if i<2:assert m.observer_snapshot()['observer']['timeSource']=='pi-clock'
+o=m.observer_snapshot()['observer'];assert o['timeSource']=='gpsd' and o['elevation']==500 and o['heightEllipsoid']==530
+now[0]=204
+anchor=m.records['fixture']['gpsUTC']
+m.ingest({'class':'TPV','device':'fixture','mode':3,'lat':-10,'lon':30,'time':'2026-11-29T12:00:02Z','leapseconds':18})
+assert m.records['fixture']['gpsUTC']==anchor  # Duplicate epochs cannot refresh a frozen clock.
+m.ingest({'class':'TPV','device':'fixture','mode':3,'lat':-10,'lon':30,'time':'2026-11-29T11:00:00Z','leapseconds':18})
+assert m.observer_snapshot()['observer']['timeSource']=='pi-clock'
+m.ingest({'class':'TPV','device':'fixture','mode':2,'lat':-10,'lon':30})
+assert m.observer_snapshot()['observer']['elevation'] is None
+m.ingest({'class':'TPV','device':'fixture','mode':2,'lat':91,'lon':30})
+assert m.observer_snapshot()['observer'] is None
+m.ingest({'class':'TPV','device':'fixture','mode':3,'lat':-10,'lon':30,'status':8})
+assert m.observer_snapshot()['observer'] is None
+m.ingest({'class':'TPV','device':'fixture','mode':2,'lat':-10,'lon':30})
+now[0]+=16
+assert m.observer_snapshot()['observer'] is None
+m.connected=False;assert m.observer_snapshot()['observer'] is None
 
 # Transport is fake too: fixed WATCH only, fragmented lines, reconnect cleanup.
 allowed = [True]

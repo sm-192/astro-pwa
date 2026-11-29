@@ -37,8 +37,9 @@ nome histórico readonly-api, mas também controla câmera/montagem sob guardas.
    Não distribuir MAC, PIN ou chaves de outro Pi.
 6. **GPS:** Pi5 atual usa `/dev/ttyAMA0`, UART0 habilitada, gpsd `-n`. GPIO14/15
    são TX/RX nos físicos8/10; `/dev/serial0` pode apontar outra UART no Pi5. Não
-   aplicar cegamente a outro modelo. Recepção/fix não validados. Marcador
-   `run/gps-monitor.enabled` ausente até autorização do usuário.
+   aplicar cegamente a outro modelo. Recepção/fix3D e PWA validados em29/11/2026.
+   Marcador `run/gps-monitor.enabled` criado somente neste Pi após autorização;
+   não vai ao Git nem deve ser copiado como autorização para outro equipamento.
 7. **Dados:** Gaia16 e DSS detalhado ficam fora do clone; receitas em
    `tools/build-gaia16.py`, `tools/build-dss-regions.py`,
    `tools/download-offline-sky-packs.py` e docs de catálogo/DSS. Preparação requer

@@ -52,10 +52,10 @@ class Handler(BaseHTTPRequestHandler):
             if path.scheme or path.netloc:return self.reply(400,{'error':'invalid-path'})
         except ValueError:return self.reply(400,{'error':'invalid-url'})
         if path.path.startswith('/pwa/bridge/files'):return self.files(path)
-        if path.path=='/pwa/bridge/gps':
+        if path.path in ['/pwa/bridge/gps','/pwa/bridge/gps/observer']:
             if path.query:return self.reply(400,{'error':'invalid-query'})
             if self.headers.get('Sec-Fetch-Site')=='cross-site':return self.reply(403,{'error':'origin-denied'})
-            return self.reply(200,GPS.snapshot())
+            return self.reply(200,GPS.observer_snapshot() if path.path.endswith('/observer') else GPS.snapshot())
         if path.path in ['/pwa/bridge/camera/live/stream','/pwa/bridge/camera/live/status']:
             if path.query:return self.reply(400,{'error':'invalid-query'})
             if self.headers.get('Sec-Fetch-Site')=='cross-site':return self.reply(403,{'error':'origin-denied'})

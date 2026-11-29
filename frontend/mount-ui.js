@@ -64,7 +64,7 @@
    '<div class="capture-actions"><button id="real-mount-arm" class="green">Habilitar montagem real</button><button id="real-mount-release">Desabilitar montagem</button></div>'+
    '<div class="capture-actions"><button id="real-mount-park">Estacionar · REAL</button><button id="real-mount-unpark">Desestacionar · REAL</button></div>'+
    '<form id="real-mount-site"><div class="capture-grid"><label>Latitude · °<input id="real-mount-lat" type="number" min="-89" max="89" step="any" required></label><label>Longitude · °<input id="real-mount-lon" type="number" min="-180" max="180" step="any" required></label></div><label>Altitude · m<input id="real-mount-height" type="number" min="-500" max="9000" step="any" value="0" required></label></form>'+
-   '<p class="hint">Use a posição REAL do equipamento e confira o relógio do Pi/KStars. GPSd ainda pendente. Alvos limitados a ALT 15–85° e ângulo horário ±5 h; limites do Ekos também são respeitados. Não verifica obstáculos físicos.</p>'+
+   '<button id="real-mount-gps" type="button">Usar localização GPS 3D</button><p class="hint">Revise a posição REAL e o relógio do Pi/KStars. GPS apenas preenche os campos, sem sincronizar KStars ou movimentar. Alvos limitados a ALT 15–85° e ângulo horário ±5 h; limites do Ekos também são respeitados. Não verifica obstáculos físicos.</p>'+
    '<div class="capture-grid"><label>Altitude mínima · °<input id="real-mount-min" type="number" min="15" max="75" value="20" required></label><label>Altitude máxima · °<input id="real-mount-max" type="number" min="20" max="85" value="85" required></label></div><button id="real-mount-limits">Aplicar e ativar limites no Ekos</button><p id="real-mount-native-limits"></p>'+
    '<p id="real-mount-target"></p><button id="real-mount-goto" class="green">Executar GoTo REAL</button><button id="real-mount-center">GoTo e centralizar por imagem…</button><button id="real-mount-stop">Parar operação da PWA</button><p class="hint">Não usar outro controlador simultaneamente. Confira espaço livre e posição de estacionamento; Park/Unpark usam a configuração existente do driver. Setas antigas ficam desabilitadas no modo real.</p>',()=>{
     $('#utility-panel').classList.add('capture-panel');
@@ -72,6 +72,7 @@
     $('#real-mount-arm').onclick=()=>command('arm');$('#real-mount-release').onclick=()=>{if(!data?.armed){enabled=true;render();}else command('release');};
     $('#real-mount-park').onclick=()=>command('park');$('#real-mount-unpark').onclick=()=>command('unpark');
     $('#real-mount-site').onsubmit=e=>e.preventDefault();
+    $('#real-mount-gps').onclick=()=>{try{const gps=globalThis.gpsObserverForControl();for(const [key,id] of [['latitude','#real-mount-lat'],['longitude','#real-mount-lon'],['height','#real-mount-height']])$(id).value=gps[key];readObserver();toast('Localização GPS preenchida. Confira o KStars antes de qualquer movimento.','GPS');}catch(error){toast(error.message,'GPS');}};
     $('#real-mount-limits').onclick=()=>{const a=$('#real-mount-min'),b=$('#real-mount-max');if(a.reportValidity()&&b.reportValidity())command('limits',{minimum:a.valueAsNumber,maximum:b.valueAsNumber});};
     $('#real-mount-goto').onclick=()=>{
      try{const site=readObserver(),t=state.target;if(!t)return;command('goto',{observer:site,target:{name:t.designation,raDegrees:t.ra*15,decDegrees:t.dec,frame:t.frame||'J2000'}});}
