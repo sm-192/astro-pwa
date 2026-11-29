@@ -30,6 +30,8 @@
 - Tailscale autorizado e instalado no Pi/Windows em29/11/2026. Ambos autenticados;
   alias SSH `Astroberry` usa Tailscale e `Astroberry-LAN` preserva a rota anterior.
   Preservar DNS/rotas locais, SSH nativo e chave conhecida. Não publicar via Funnel,
-  anunciar exit node/sub-redes ou versionar estado/chaves/links de login. Teste
-  pela internet móvel ainda pendente; não trocar Wi-Fi sem coordenar com usuário.
+  anunciar exit node/sub-redes ou versionar estado/chaves/links de login. SSH/PWA
+  pela internet móvel validados no hotspot Redmi em29/11, com dados móveis
+  confirmados pelo usuário. Perfil Redmi salvo/autoconnect, prioridade abaixo
+  da Martins; AP original preservado. Não trocar Wi-Fi sem coordenar com usuário.
   Usuário decidiu manter a suspensão atual do Windows; não alterar energia.

@@ -87,31 +87,46 @@ de instalação; conferir `tailscale status` depois da autorização.
    `backups/tailscale-20261129-032348/windows-ssh-config` no Pi. Restaurar somente
    após conferir mudanças posteriores; não sobrescrever cegamente outros hosts.
 
-## Teste no hotspot — próximo passo presencial
+## Teste no hotspot — concluído em29/11/2026
 
 Manter Windows ligado, esta janela aberta e internet ativa. Ativar dados móveis e
 hotspot no Redmi. Conectar o Wi-Fi do Pi ao SSID do celular; não é preciso instalar
 Tailscale no celular apenas para fornecer internet ao Pi.
 
-Pode-se usar o terminal local, digitando a senha SOMENTE no prompt:
+Foi criado um perfil NetworkManager Wi-Fi `Redmi`, WPA2/PSK, DHCP IPv4/IPv6.
+Após validar a conexão, autoconnect foi habilitado com prioridade abaixo da
+Martins e acima do AP original. Nenhuma senha consta deste repositório.
 
-```powershell
-ssh -t Astroberry "nmcli --ask device wifi connect 'NOME_DO_HOTSPOT'"
-```
+Não depender de `nmcli --ask connection up` pela mesma interface Wi-Fi que será
+trocada: o prompt de senha e a sessão SSH podem ser interrompidos. A senha deve
+ser salva ANTES da ativação, sem aparecer em argumentos/logs ou arquivos Windows.
 
-Trocar o nome pelo SSID real; não enviar senha pelo chat nem salvá-la no Git.
-O comando cria/usa um perfil Wi-Fi no Pi e pode interromper momentaneamente SSH.
-Não apagar os perfis Martins/Hotspot existentes. Após conectar, repetir
-`ssh Astroberry` e abrir `http://<IP_TAILSCALE_DO_PI>/pwa/` no Windows. Não mudar a
-rede automaticamente durante captura/stream ou sem o usuário pronto para o teste.
+`tools/connect-hotspot-windows.py` contém esse procedimento: entrada oculta no
+console local, envio por stdin SSH com chave conhecida, Update D-Bus do perfil
+preparado no NetworkManager e ativação em unidade systemd TRANSITÓRIA independente
+da sessão. Falha de ativação tenta retornar ao perfil anterior. A chave fica
+somente no armazenamento próprio do NetworkManager, nunca em argv ou no Git.
+Requer perfil Wi-Fi previamente criado, root via sudo não interativo e Python
+dbus no Pi; não rodar como teste automático. O prompt Windows teve falha de
+comunicação nesta sessão; a conclusão foi pelo mesmo procedimento remoto via
+assistente. Não afirmar validação integral da interface interativa do helper.
+
+Na sessão houve falha inicial de console e perda de conexão durante tentativa
+interativa. Usuário desligou o hotspot/reiniciou o Pi, que retornou à Martins.
+Depois, salvar a credencial antes e ativar independentemente do SSH funcionou.
+Não apagar perfis Martins/Hotspot. Para novas trocas, verificar primeiro acesso e
+combinar com o usuário; nunca trocar durante captura/stream.
 
 ## Verificação feita
 
 Mesma tailnet/usuário confirmados sem publicar dados de conta. Tailscale ping,
 SSH com chave conhecida e HTTP200 da PWA/SVG passaram pelo IP virtual. A rota GPS
 responde awaiting-authorization sem consultar o receptor. KStars, indiserver e
-Caddy conservaram os PIDs originais. Esse teste ocorreu ainda na mesma LAN,
-com transporte direto: não prova acesso de operadora/relay nem roaming no hotspot.
+Caddy conservaram os PIDs originais durante a instalação. O usuário reiniciou o
+Pi posteriormente para recuperar a rede. No teste final, perfil ativo Redmi,
+SSH pelo alias Tailscale, ping e HTTP200 da PWA foram confirmados. O usuário
+confirmou Wi-Fi do celular desligado e internet por dados móveis: acesso entre
+redes validado. Não houve consulta GPS ou comandos físicos de câmera/montagem.
 
 Fontes de instalação: [Debian oficial](https://pkgs.tailscale.com/stable/#debian-trixie),
 [Windows](https://tailscale.com/docs/install/windows),
