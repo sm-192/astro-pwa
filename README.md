@@ -1,33 +1,39 @@
-# Astroberry PWA — protótipo v2
+# Astroberry PWA
 
-Interface de astrofotografia para Redmi Note 12S em paisagem, inspirada na organização do ASIAIR e na identidade do Astroberry. **SIMULAÇÃO LOCAL: não controla equipamentos.**
+Interface local de astrofotografia para Astroberry/Raspberry Pi 5, otimizada para celular em paisagem. O acesso atual é servido **diretamente pelo Pi em `/pwa/`**, sem servidor Windows.
+
+## Branch de trabalho
+
+**Todos os commits, inclusive mudanças feitas no Pi, pertencem à branch `desenvolvimento`.** Não usar branches históricas de tarefas como destino.
+
+```sh
+git clone --branch desenvolvimento --single-branch https://github.com/sm-192/astro-pwa.git astro-pwa
+cd astro-pwa
+git config --local core.hooksPath .githooks
+git config --local remote.origin.push refs/heads/desenvolvimento:refs/heads/desenvolvimento
+git config --local push.default simple
+```
+
+Ver [política e proteções do repositório](docs/REPOSITORIO.md).
 
 ## Estado atual
 
-- Interface escura com imagem local, painéis flutuantes e orientação horizontal obrigatória.
+- Interface escura, painéis flutuantes e orientação horizontal obrigatória.
 - Perfis de equipamentos no navegador, com importação/exportação JSON.
-- Sequência fictícia: iniciar, pausar, retomar e cancelar; progresso no aro do disparador e contador no campo.
-- Campo centralizado proporcional ao sensor, distância focal configurável e rotação com dois dedos. Ângulo desejado separado do informado fictício; confirmação somente MockBridge.
-- Planetário local: 15.544 estrelas, 304 estrelas nomeadas e 3.309 objetos de céu profundo; busca, navegação, seleção e GoTo simulado. Sem horizonte, planetas, precessão ou efemérides atuais.
-- Live View real, captura real e integração INDI/Ekos/OnStepX ainda não implementados nesta interface.
+- Captura real por Ekos/INDI, ISO, sequência, pausa/retomada/abort, prévia e downloads no Pi. Live View MJPEG validado com EOS500D; outros modelos dependem de driver e testes.
+- Campo proporcional ao sensor, focal configurável, planejamento de rotação e mosaicos. Foco/rotador físicos ainda pendentes.
+- Stellarium Web Engine local, busca, Gaia até G16 e DSS regional offline. Dados grandes ficam no Pi; receitas e procedência versionadas.
+- OnStepX Bluetooth: transporte e telemetria real verificados. Motores, precisão do GoTo e alinhamento presencial ainda não validados.
+- Plate solving offline e assistente polar próprio de três imagens; não controla o assistente polar nativo do KStars.
+- Indicador GPS preparado, com leitura física aguardando autorização. Bateria permanece desconhecida sem sensor.
 
-## Visualização estática segura
+## Instalação e acesso
 
-Não execute install.sh, uninstall.sh, backend ou testes de hardware para visualizar esta versão. A documentação antiga é histórica e não constitui instrução para instalar serviços.
+O objetivo é reproduzir o estado do projeto a partir do clone. **Ainda não há instalação automática completa validada em um Pi limpo.** Código, units PWA, fragmento Caddy e receitas estão versionados; perfis, pareamento e dados grandes exigem preparação própria.
 
-Copie frontend/ para uma pasta temporária com o nome pwa/ e sirva **a pasta pai**, preservando o caminho /pwa/:
+**Não executar `install.sh` ou `uninstall.sh`: são legados anteriores à arquitetura atual.** Não são necessários para atualizar o frontend. Ver [estado reproduzível e pendências](deploy/REPRODUCAO.md).
 
-```text
-<pasta-temporaria>/pwa/index.html
-```
-
-Exemplo restrito ao próprio computador:
-
-```sh
-python -m http.server 8766 --bind 127.0.0.1 --directory <pasta-temporaria>
-```
-
-Abra http://127.0.0.1:8766/pwa/ . Encerre com Ctrl+C. Para teste no celular, use o IPv4 da rede local como bind e uma regra de firewall restrita ao IP do telefone; não configure encaminhamento de portas no roteador. Não há registro automático de service worker nem instalação PWA.
+No Pi configurado, abrir `http://astroberry.local/pwa/` quando o nome resolver, ou usar o IP do Pi seguido de `/pwa/`. Sensores do celular requerem HTTPS confiável. Não há registro automático de service worker nem instalação PWA.
 
 ## Verificações sem hardware
 
@@ -41,12 +47,13 @@ node tests/verify-two-fingers.cjs
 node tests/verify-profile-json.cjs
 ```
 
-Os demais verify-*.cjs em tests/ também verificam apenas frontend/modelos locais. Scripts test_camera.py/test_capture*.py e resultados históricos ficam fora deste marco e não devem ser executados como regressões.
+Não executar indiscriminadamente todos os testes: scripts com `physical` no nome podem acionar a câmera e exigem autorização presencial. `python3 tools/audit-deployment.py` compara receitas instaladas e pré-requisitos sem alterar arquivos ou consultar equipamentos.
 
 ## Estrutura e preservação
 
 - frontend/: fonte da interface, imagem e fonte locais, catálogos e bibliotecas acompanhadas de atribuição/licenças existentes.
-- tests/: verificações estáticas e de modelos, sem backend/hardware.
+- integration/: ponte Python atual Ekos/INDI; deploy/ e tools/: receitas e reprodução.
+- tests/: fixtures e verificações; testes físicos são separados e exigem autorização.
 - ESPECIFICACAO.md: requisitos e limites vigentes.
 - CONTEXTO.md: histórico da implementação; prevalecem os registros mais recentes.
 - docs/README-historico.md: README anterior, preservado para consulta, não para execução.

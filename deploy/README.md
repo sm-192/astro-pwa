@@ -1,3 +1,12 @@
+# Estado atual da implantacao
+
+Este documento abaixo registra a publicacao ESTATICA inicial de18/11. Desde entao
+ha ponte Ekos/INDI real em /pwa/bridge/ e units proprias. Para reproduzir o estado
+atual, consultar [REPRODUCAO.md](REPRODUCAO.md) e o README principal.
+Nao executar o install.sh legado. Todos os commits devem ir para desenvolvimento.
+
+---
+
 # Acesso direto pelo Raspberry Pi - 18/11/2026
 
 A publicacao estatica esta ativa em /pwa/, pelo Caddy existente, sem backend da PWA e sem Windows.
