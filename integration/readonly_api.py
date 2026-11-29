@@ -11,6 +11,7 @@ from plate_alignment import PlateAlignment
 from mount_control import MountController
 from operation_gate import OperationGate
 from ekos_session import EkosSession
+from gps_status import GPS
 
 SLOTS=threading.BoundedSemaphore(2)
 LIVE_SLOTS=threading.BoundedSemaphore(2)
@@ -51,6 +52,10 @@ class Handler(BaseHTTPRequestHandler):
             if path.scheme or path.netloc:return self.reply(400,{'error':'invalid-path'})
         except ValueError:return self.reply(400,{'error':'invalid-url'})
         if path.path.startswith('/pwa/bridge/files'):return self.files(path)
+        if path.path=='/pwa/bridge/gps':
+            if path.query:return self.reply(400,{'error':'invalid-query'})
+            if self.headers.get('Sec-Fetch-Site')=='cross-site':return self.reply(403,{'error':'origin-denied'})
+            return self.reply(200,GPS.snapshot())
         if path.path in ['/pwa/bridge/camera/live/stream','/pwa/bridge/camera/live/status']:
             if path.query:return self.reply(400,{'error':'invalid-query'})
             if self.headers.get('Sec-Fetch-Site')=='cross-site':return self.reply(403,{'error':'origin-denied'})

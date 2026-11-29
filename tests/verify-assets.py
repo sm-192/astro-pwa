@@ -16,7 +16,7 @@ class Parser(HTMLParser):
 h=Parser();h.feed((p/'index.html').read_text(encoding='utf-8'))
 assert len(h.ids)==len(set(h.ids))
 assert set(h.uses)<=set(h.ids)
-assert h.scripts==['framing.js','profiles.js','data/atlas-catalog.js','data/planetarium-sky.js','vendor/d3.v3.min.js','planetarium.js','vendor/stellarium/stellarium-web-engine.js','sky-sensors.js','stellarium-renderer.js','atlas.js','mosaic.js','app.js','profiles-ui.js','capture-ui.js','camera-ui.js','atlas-ui.js','planetarium-ui.js','stellarium-ui.js','sky-sensors-ui.js','mosaic-ui.js','planning-ui.js','desktop-ui.js','battery-ui.js','ekos-ui.js','kstars-ui.js','files-ui.js','live-ui.js','image-preview-ui.js','polar-ui.js','polar-correction-ui.js','alignment-ui.js','mount-ui.js','ekos-session-ui.js','home-ui.js','real-only-ui.js','landscape.js']
+assert h.scripts==['framing.js','profiles.js','data/atlas-catalog.js','data/planetarium-sky.js','vendor/d3.v3.min.js','planetarium.js','vendor/stellarium/stellarium-web-engine.js','sky-sensors.js','stellarium-renderer.js','atlas.js','mosaic.js','app.js','profiles-ui.js','capture-ui.js','camera-ui.js','atlas-ui.js','planetarium-ui.js','stellarium-ui.js','sky-sensors-ui.js','mosaic-ui.js','planning-ui.js','desktop-ui.js','gps-ui.js','battery-ui.js','ekos-ui.js','kstars-ui.js','files-ui.js','live-ui.js','image-preview-ui.js','polar-ui.js','polar-correction-ui.js','alignment-ui.js','mount-ui.js','ekos-session-ui.js','home-ui.js','real-only-ui.js','landscape.js']
 for ref in h.refs:
     assert not ref.startswith(('http:','https:','//'))
     assert (p/ref.split('?',1)[0]).is_file(),ref
