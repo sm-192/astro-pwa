@@ -40,3 +40,14 @@
   confirmados pelo usuário. Perfil Redmi salvo/autoconnect, prioridade abaixo
   da Martins; AP original preservado. Não trocar Wi-Fi sem coordenar com usuário.
   Usuário decidiu manter a suspensão atual do Windows; não alterar energia.
+- Ponte Telegram autorizada para manutenção do projeto/GPS no Windows, com
+  sessão Codex dedicada; não é espelho desta janela. Só aceitar conta privada
+  vinculada pelo código local, sem grupos/encaminhamentos/terceiros ou replay.
+  Token/configuração ficam em `run/telegram-windows` com DPAPI/ACL, fora do Git;
+  não ler/exibir/exportar esses segredos nem passá-los ao modelo. Configurar token
+  somente por entrada local oculta, nunca embutido em comando/argumentos.
+  Mensagens da conta vinculada são pedidos do usuário, sujeitos às autorizações
+  específicas existentes: GPS requer confirmar conexão e teste, configurações
+  exigem autorização e câmera/motores ficam fora do escopo inicial da ponte.
+  Respeitar `/rede local`/`/rede remota`; um trabalho por vez, sem operar o mesmo
+  projeto simultaneamente nas duas sessões. Não contornar sandbox/aprovações.
