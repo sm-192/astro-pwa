@@ -687,3 +687,8 @@ Conectividade nesta entrega: Pi parou de responder antes da transferencia dos no
 - Pull fast-forward de desenvolvimento aplicado no Pi; logo correta da barra/favicon publicada. Protecoes persistentes core.hooksPath=.githooks e push origin desenvolvimento:desenvolvimento ativadas NOS DOIS clones, sem configglobal. Hooks executaveis e LF versionados; outrasbranches historicas preservadas. GitHub HEAD ja desenvolvimento.
 - verify-assets e verify-published-static passaram (42recursos), sem GPS/hardware. Auditor confirmou as tres receitas implantadas iguais ao Git e modulosPython presentes. Ajustada deteccao de executaveis em sbin, pois PATH de SSH nao inclui necessariamente /usr/sbin; essa verificacao so consulta arquivos, nao executa gpsd.
 - Nenhum servico reiniciado, nenhuma captura/movimento/testeGPS, nenhum pacote/Tailscale/rede alterado. Aguardar autorizacao especifica para Tailscale e confirmacao para consultaGPS. Trava GPS permanece ausente. Instalador completo em imagemlimpa continua pendente, conforme deploy/REPRODUCAO.md.
+
+
+## Cores oficiais da logo - 29/11/2026
+- Usuario forneceu referencia colorida oficial: orbitas brancas, fruto vermelho e folha verde sobre fundo escuro. Aplicadas variaveis morango/folha e currentColor branco na barra e no SVG do favicon/PWA, preservando os caminhos fornecidos. Icone externo com fundo preto para manter contraste. Versao do favicon atualizada.
+- Backup verificado no Pi: backups/logo-colors-20261129-032149. Somente assets e registros, sem servicos/rede/equipamentos. Commit exclusivamente em desenvolvimento. GPS segue sem consulta/autorizacao.
