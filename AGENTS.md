@@ -28,7 +28,12 @@
 - Interface isolada em `/pwa/`, sem rotas globais `/api` ou `/ws`, recursos externos,
   registro automático de service worker ou acesso público automático.
 - Tailscale autorizado e instalado no Pi/Windows em29/11/2026. Ambos autenticados;
-  alias SSH `Astroberry` usa Tailscale e `Astroberry-LAN` preserva a rota anterior.
+  **SSH direto é prioritário quando Pi e computador estão na mesma rede.** Alias
+  `Astroberry` usa LAN por padrão. Tailscale somente para uma ação solicitada pelo
+  usuário quando o Pi estiver fora dessa rede; não usar como fallback de simples
+  falha do SSH local sem confirmar o contexto de rede, nem iniciar tarefas por
+  estar disponível. A rota privada fica em `Astroberry-Tailscale`; ferramentas
+  continuam usando alias `Astroberry` com HostName explícito somente nesse caso.
   Preservar DNS/rotas locais, SSH nativo e chave conhecida. Não publicar via Funnel,
   anunciar exit node/sub-redes ou versionar estado/chaves/links de login. SSH/PWA
   pela internet móvel validados no hotspot Redmi em29/11, com dados móveis

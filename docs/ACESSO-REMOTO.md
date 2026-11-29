@@ -37,8 +37,13 @@ O GPS físico continua aguardando confirmação específica antes de consultas/t
   e15min na bateria. Não alteramos essas opções.
 - Tailscale gerencia suas próprias regras normais de túnel. Não houve abertura
   manual de portas WAN, alteração de Caddy/rede STA/AP ou reinício do Astroberry.
-- `Astroberry` nesta máquina usa o IPv4 Tailscale do Pi. O bloco antigo foi
-  preservado como `Astroberry-LAN`/`astroberry.local`. HostKeyAlias conserva a
+- Por preferência explícita do usuário, `Astroberry` nesta máquina usa SSH LAN
+  como padrão. **Na mesma rede, priorizar sempre o SSH direto.** Usar Tailscale
+  somente para executar uma ação solicitada quando o Pi estiver fora dessa rede,
+  sem failover automático por mera falha local e sem tarefas espontâneas.
+  Rota Tailscale preservada como `Astroberry-Tailscale`; ferramentas usam
+  `ssh -o HostName=<IP_TAILSCALE> Astroberry` somente nesse contexto. Também foram
+  preservados `Astroberry-LAN`/`astroberry.local`. HostKeyAlias conserva a
   identidade antiga já conhecida; validação StrictHostKeyChecking=yes passou.
   Endereços e configuração SSH pessoais ficam fora do repositório.
 
@@ -81,8 +86,9 @@ de instalação; conferir `tailscale status` depois da autorização.
    status/debug, que pode conter dados da conta ou chaves.
 2. Usar primeiro `ssh -o HostName=<IP_TAILSCALE> -o HostKeyAlias=<IDENTIDADE_ANTIGA> Astroberry`.
    Validar chave já conhecida e hostname/usuário; nunca desativar checagem de chave.
-3. Só depois alterar HostName do alias principal e preservar o bloco LAN. A chave
-   privada e configurações de outros hosts permanecem intactas.
+3. Preservar LAN como HostName padrão do alias principal. Após validar o túnel,
+   guardar o endereço Tailscale no alias separado; para ações solicitadas com Pi
+   fora da LAN, usar HostName explícito. A chave privada e outros hosts ficam intactos.
 4. Backup privado do config original em
    `backups/tailscale-20261129-032348/windows-ssh-config` no Pi. Restaurar somente
    após conferir mudanças posteriores; não sobrescrever cegamente outros hosts.

@@ -712,3 +712,9 @@ Conectividade nesta entrega: Pi parou de responder antes da transferencia dos no
 - PerfilRedmi conectou; SSH/Tailscaleping e HTTP200 daPWA/SVG confirmados. Usuario confirmou celularcomWiFidesligado e dadosmoveis: acessoexterno por operadora agora VALIDADO. AliasAstroberry segueTailscale; nao trocar Windows derede.
 - Redmi salvo com autoconnectyes e prioridade abaixoMartins/acimaAP. RedeoriginalMartins e AP preservados; sem novas unidadespersistentes. Nenhuma captura/movimento/GPS. TravaGPS retornou awaiting-authorization semconsultarreceptor. Windowsenergia permanece inalterada conformeusuario.
 - Backupmetadados/documentacao noPi: backups/redmi-wifi-20261129-034007 (docs-before), semcopiar credenciais paraoprojeto. Novos commits exclusivamente desenvolvimento. Configuracao deWiFi pelaPWA ainda naoimplementada; nao sugerir ao usuario que controles inexistentes ja existem.
+
+
+## Prioridade SSH direto determinada pelo usuario - 29/11/2026
+- Quando Pi/computador estiverem na mesma rede, priorizar SSH LOCAL direto. Tailscale somente para executar acao solicitada pelo usuario quando Pi estiver fora dessa rede. Nao interpretar simples timeout local como prova de redeexterna nem iniciar trabalho espontaneo.
+- AliasWindows Astroberry restaurado para LAN. RotaTailscale guardada em Astroberry-Tailscale, preservando HostKeyAlias/chaveconhecida e aliasesLAN/mdns. Ferramentas usam sempre aliasAstroberry; em tarefaexplicitamente solicitada comPiforadarede, HostNameTailscale pode ser passado explicitamente. Nenhuma trocaWiFi/energia/servico ou testeGPS.
+- Backup verificado noPi: backups/ssh-priority-20261129-035218, inclusive SSHconfig/notasWindows. Preferencia registrada noAGENTS versionado e docs. Commit somente desenvolvimento.
