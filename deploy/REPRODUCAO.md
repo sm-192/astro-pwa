@@ -60,3 +60,5 @@ offline da PWA no AP; não é pré-requisito do controle local.
 
 ## Hora offline por GNSS
 Em01/12 foi aplicado o perfil versionado `chrony-gps.conf` ao Chrony existente: SHM0gpsd como unica fonteajustavel, NTPnoselect apenascomparacao, semfontesDHCP. Ler [procedimento e validacao](../docs/GPS-HORA-SISTEMA.md). Ooffsetserial eespecificodestehardware e exigerecalibracao emoutroPi/receptor. Clonar nao altera automaticamente /etc/chrony/chrony.conf, naoconcedeCAP_SYS_TIME e naoconfiguraUART/gpsd. Nao iniciarsegundodaemonhora nemhabilitarPPSsemhardware.
+
+PPS opcional Pi5: `pps-gpio18-boot.txt` em [all], helper `gps-pps-config.py` em /usr/local/lib/astroberry, drop-in `chrony-pps.conf` em /etc/systemd/system/chrony.service.d/astroberry-pps.conf e Chronyconfig atualizado. Sem pacotes novos; requer overlay/kernel pps-rp1 disponivel. ConferirGPIO18livre e nivel3.3V; nao habilitar echo. Geracao em /run omite refclock se dispositivo nao existe/ambiguo, preservandoUART. Ver docs/GPS-HORA-SISTEMA.md.

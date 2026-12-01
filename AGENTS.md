@@ -58,3 +58,9 @@
   para comparacao. Esta excecao substitui a proibicao anterior apenas para
   sincronizacao do SO. Nao ativar PPS sem sinal fisico verificado; pps0 atual ePTP.
   Preservar gpsd/UART/rede. Backup/validacao antes de alterar Chrony.
+
+- PPS GPIO18 opcional autorizado01/12 mesmo sem fio: overlay pps-rp1/input/pulldown,
+  Chrony lockGPS/preferPPS, fallbackserial. Helper identifica DeviceTree/GPIO18
+  sem assumir ppsN; ausencia gera config vazia. Esta autorizacao substitui a
+  restricao anterior de preparar PPS apenas apos fio. Nao gerar pulsos nem
+  afirmar validacao fisica/precisao enquanto o sinal nao estiver conectado.

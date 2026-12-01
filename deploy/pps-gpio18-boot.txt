@@ -1,0 +1,3 @@
+# Append in [all] in /boot/firmware/config.txt, Raspberry Pi 5.
+# GPIO18 = physical pin12; rising edge, internal pull-down; echo remains disabled.
+dtoverlay=pps-rp1,pin=18,pull-down=on
