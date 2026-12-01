@@ -1,6 +1,16 @@
 /* Céu de catálogo em tela cheia. Gestos de navegação e seleção não comandam hardware. */
 'use strict';
 const planetariumState={active:false,view:new AstroPlanetarium.SkyView(),preview:null,lines:true,names:true,milkyWay:true,grid:false,art:false,bounds:false,atmosphere:false,landscape:false,dss:true,points:new Map(),frame:null,hitObjects:[],photoField:false,lastSelected:null};
+// Persist only visual layer switches; never observer coordinates or live state.
+const skyLayerKeys=['lines','names','milkyWay','grid','art','bounds','atmosphere','landscape','dss'];
+const skyLayerStorageKey='astroberry.sky.layers.v1';
+try{
+ const saved=JSON.parse(localStorage.getItem(skyLayerStorageKey));
+ if(saved&&typeof saved==='object'&&!Array.isArray(saved))for(const key of skyLayerKeys)if(typeof saved[key]==='boolean')planetariumState[key]=saved[key];
+}catch{} // Storage unavailable/corrupt: keep the normal visual defaults.
+function saveSkyLayers(){
+ try{localStorage.setItem(skyLayerStorageKey,JSON.stringify(Object.fromEntries(skyLayerKeys.map(key=>[key,planetariumState[key]]))));}catch{}
+}
 const skyStars=AstroSkyData.stars.map(s=>({id:s[0],v:AstroPlanetarium.vector(s[1],s[2]),mag:s[3],color:s[4]<.2?'#bfd8ff':s[4]>1?'#ffd3a2':'#f1f3ff'}));
 const skyObjects=atlasCatalog.records.filter(r=>r.type!=='star').map(r=>({record:r,v:AstroPlanetarium.vector(r.ra,r.dec)}));
 const skyLabels=AstroSkyData.constellations.map(r=>({...r,v:AstroPlanetarium.vector(r.ra,r.dec)}));
@@ -127,7 +137,7 @@ function skySearch(){
 function openSkySettings(){
  // A imagem fotográfica tem resolução finita, distinta do catálogo de objetos.
  utility('Camadas do planetário','<p class="hint">Visualização nativa do Stellarium. Hora provisória do navegador; posição do Pi aguardando gpsd. O céu não é uma leitura da montagem.</p><label><input id="sky-lines-option" type="checkbox"> Linhas das constelações</label><label><input id="sky-names-option" type="checkbox"> Nomes e designações</label><label><input id="sky-mw-option" type="checkbox"> Via Láctea</label><label><input id="sky-grid-option" type="checkbox"> Grade equatorial</label><label><input id="sky-art-option" type="checkbox"> Figuras das constelações</label><label><input id="sky-bounds-option" type="checkbox"> Limites das constelações</label><label><input id="sky-atmosphere-option" type="checkbox"> Atmosfera</label><p class="hint" id="sky-depth-info"></p><label><input id="sky-dss-option" type="checkbox"> Imagens DSS locais</label><label><input id="sky-landscape-option" type="checkbox"> Horizonte e pontos cardeais</label><p class="hint">DSS offline: imagens detalhadas em 13 regiões, até cerca de 3,2 segundos de arco por pixel. Fora dessas áreas, base geral de cerca de 52 segundos de arco por pixel. Aproxime para ver os detalhes. Profundidade estelar conforme pacote local, zoom e brilho; G e V sao bandas diferentes. Arraste com um dedo e use pinça para aproximar ou afastar. Toque na borda do campo para editar a rotação com dois dedos; Navegar sai da edição.</p>',()=>{
-  for(const [id,key] of [['#sky-lines-option','lines'],['#sky-names-option','names'],['#sky-mw-option','milkyWay'],['#sky-grid-option','grid'],['#sky-art-option','art'],['#sky-bounds-option','bounds'],['#sky-atmosphere-option','atmosphere'],['#sky-landscape-option','landscape'],['#sky-dss-option','dss']]){$(id).checked=planetariumState[key];$(id).addEventListener('change',e=>{planetariumState[key]=e.target.checked;requestSkyDraw();});}
+  for(const [id,key] of [['#sky-lines-option','lines'],['#sky-names-option','names'],['#sky-mw-option','milkyWay'],['#sky-grid-option','grid'],['#sky-art-option','art'],['#sky-bounds-option','bounds'],['#sky-atmosphere-option','atmosphere'],['#sky-landscape-option','landscape'],['#sky-dss-option','dss']]){$(id).checked=planetariumState[key];$(id).addEventListener('change',e=>{planetariumState[key]=e.target.checked;saveSkyLayers();requestSkyDraw();});}
   const native=typeof stellariumState!=='undefined'&&stellariumState.active,available=native&&stellariumState.renderer.gaiaAvailable;$('#sky-depth-info').textContent=available?'Catálogo Gaia G ≤ 16 disponível offline. Magnitudes V quando fornecidas; caso contrário, G.':native?'Base até magnitude 12. Gaia não disponível neste servidor.':'Visualização de contingência: estrelas até magnitude 7.';
  });
 }
