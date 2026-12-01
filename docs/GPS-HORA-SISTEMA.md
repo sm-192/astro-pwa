@@ -58,3 +58,9 @@ Rollback administrativo, somente ocioso: restaurar esse arquivo em
 
 Referencias: [Chrony 4.6](https://chrony-project.org/doc/4.6/chrony.conf.html),
 [gpsd Time Service HOWTO](https://gpsd.gitlab.io/gpsd/gpsd-time-service-howto.html).
+
+
+## Validacao de reinicializacao - 01/12/2026
+Reboot solicitado pelo usuario, executado apos confirmar camera/montagem desarmadas e ausencia de captura, Live View, alinhamento, polar e sessao Ekos ativa. Identificador de boot mudou, comprovando reinicio real. SSH LAN e PWA HTTP200 retornaram; Chrony, gpsd, Caddy, KStars e ponte PWA iniciaram automaticamente, sem reinicio manual de unidades.
+GPS inicialmente buscou sinal e o sistema corretamente aguardou GNSS, embora NTP estivesse acessivel. Em aproximadamente tres minutos de uptime, GPS voltou ao fix3D com4 satelites usados, UTCgpsd e KStars synchronized; Chrony mostrou #*GPS, ReferenceIDGPS, stratum1, LeapNormal e NTPSynchronizedyes. Localizacao do KStars conferiu com GPS; verificacao independente do horario astronomico por tempo sideral indicou diferenca equivalente0.43s. NTP permaneceu noselect e serviu apenas de comparacao (~49-66ms de diferenca nesta partida, compativel com limitacao serial semPPS; nao prometer estabilidade submilissegundo entre boots).
+Backup dos documentos antes de registrar: backups/gps-reboot-validation-20261201-094805. Nenhum ajuste de codigo/configuracao foi necessario; sem comandos de captura/motores. Validacao fisica do caminho Ekos conectado e ocioso continua separada.
