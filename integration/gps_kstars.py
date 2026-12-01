@@ -4,6 +4,7 @@ import json
 import math
 import threading
 import time
+import xml.etree.ElementTree as ET
 
 
 class NativeObserver:
@@ -17,14 +18,80 @@ class NativeObserver:
 
     def idle(self):
         p = self.bus.get_object(self.owner, '/KStars/Ekos', introspect=False)
-        return all(int(p.Get('org.kde.kstars.Ekos', k,
-                   dbus_interface='org.freedesktop.DBus.Properties', timeout=2)) == 0
-                   for k in ['ekosStatus', 'indiStatus'])
+        def prop(proxy, interface, name):
+            return int(proxy.Get(interface, name,
+                dbus_interface='org.freedesktop.DBus.Properties', timeout=2))
+        states = [prop(p, 'org.kde.kstars.Ekos', k) for k in ['ekosStatus', 'indiStatus']]
+        # Pending, partial connection or an error is not an idle session.
+        if states not in ([0, 0], [2, 2]):
+            return False
+        tree = ET.fromstring(p.Introspect(dbus_interface='org.freedesktop.DBus.Introspectable', timeout=2))
+        children = {n.get('name') for n in tree.findall('node')}
+        allowed = {'Scheduler': {0}, 'Capture': {0, 6, 19},
+                   'Focus': {0, 1, 2, 3}, 'Align': {0, 1, 2, 3},
+                   'Guide': {0, 1, 2, 3, 10, 11}}
+        for module, terminal in allowed.items():
+            if module not in children:
+                continue
+            proxy = self.bus.get_object(self.owner, '/KStars/Ekos/'+module, introspect=False)
+            if prop(proxy, 'org.kde.kstars.Ekos.'+module, 'status') not in terminal:
+                return False
+        if states == [0, 0]:
+            return True
+        if 'Mount' in children:
+            proxy = self.bus.get_object(self.owner, '/KStars/Ekos/Mount', introspect=False)
+            if prop(proxy, 'org.kde.kstars.Ekos.Mount', 'slewStatus') not in [0, 1]:
+                return False
+            if prop(proxy, 'org.kde.kstars.Ekos.Mount', 'meridianFlipStatus') != 0:
+                return False
+        return self.devices_idle(children)
+
+    def devices_idle(self, modules):
+        """Read actual device activity too, including captures outside Ekos."""
+        indi = self.bus.get_object(self.owner, '/KStars/INDI', introspect=False)
+        def read(method, *args):
+            return getattr(indi, method)(*args, dbus_interface='org.kde.kstars.INDI', timeout=2)
+        devices = read('getDevices')
+        if len(devices) > 32:
+            return False
+        for name in devices:
+            properties = read('getProperties', name)
+            if len(properties) > 4096:
+                return False
+            groups = {str(v).split('.')[1] for v in properties if str(v).startswith(str(name)+'.') and len(str(v).split('.')) == 3}
+            if 'CONNECTION' not in groups:
+                return False
+            connected = str(read('getSwitch', name, 'CONNECTION', 'CONNECT'))
+            if connected == 'Off':
+                continue
+            if connected != 'On':
+                return False
+            if 'CCD_EXPOSURE' in groups and 'Capture' not in modules:
+                return False  # Cannot establish an uninitialized capture module's state.
+            if 'EQUATORIAL_EOD_COORD' in groups and 'Mount' not in modules:
+                return False
+            activity = {'CCD_EXPOSURE', 'GUIDER_EXPOSURE', 'CCD_VIDEO_STREAM',
+                        'EQUATORIAL_EOD_COORD', 'TELESCOPE_PARK', 'TELESCOPE_MOTION_NS',
+                        'TELESCOPE_MOTION_WE', 'ABS_FOCUS_POSITION', 'REL_FOCUS_POSITION',
+                        'FOCUS_TIMER', 'ABS_ROTATOR_ANGLE', 'REL_ROTATOR_ANGLE'}
+            for group in groups & activity:
+                if str(read('getPropertyState', name, group)) not in ['Idle', 'Ok']:
+                    return False
+            for group, switch in [('CCD_VIDEO_STREAM', 'STREAM_ON'),
+                                  ('TELESCOPE_TRACK_STATE', 'TRACK_ON'),
+                                  ('TELESCOPE_MOTION_NS', 'MOTION_NORTH'),
+                                  ('TELESCOPE_MOTION_NS', 'MOTION_SOUTH'),
+                                  ('TELESCOPE_MOTION_WE', 'MOTION_WEST'),
+                                  ('TELESCOPE_MOTION_WE', 'MOTION_EAST')]:
+                if group in groups and str(read('getSwitch', name, group, switch)) != 'Off':
+                    return False
+        return True
 
     def location(self):
         return json.loads(str(self.root.location(dbus_interface='org.kde.kstars', timeout=2)))
 
     def apply(self, observer):
+        started = time.monotonic()
         if not self.idle():
             raise RuntimeError('session-active')
         d = self.dbus
@@ -41,9 +108,10 @@ class NativeObserver:
         offset = float(site['tz'])
         if not math.isfinite(offset) or not -14 <= offset <= 14:
             raise RuntimeError('timezone-invalid')
-        local = dt.datetime.fromtimestamp(observer['utc']/1000, dt.timezone.utc) + dt.timedelta(hours=offset)
         if not self.idle():
             raise RuntimeError('session-active')
+        local = dt.datetime.fromtimestamp(observer['utc']/1000 + time.monotonic()-started,
+                                         dt.timezone.utc) + dt.timedelta(hours=offset)
         self.root.setLocalTime(*[d.Int32(v) for v in
             (local.year, local.month, local.day, local.hour, local.minute, local.second)],
             dbus_interface='org.kde.kstars', timeout=3)
@@ -65,10 +133,11 @@ class GPSSynchronizer:
             return dict(state=self.state, source='gpsd', automatic=True)
 
     def tick(self):
-        observer = self.gps.observer_snapshot().get('observer')
         state = 'waiting-gps'
         try:
+            observer = self.gps.observer_snapshot().get('observer')
             if not observer or observer.get('fix') != 3 or observer.get('timeSource') != 'gpsd':
+                self.last = None  # Reacquisition must synchronize again, not reuse an old success.
                 return
             if not all(type(observer.get(k)) in (int, float) and math.isfinite(observer[k])
                        for k in ['latitude', 'longitude', 'elevation', 'utc']):
@@ -89,7 +158,10 @@ class GPSSynchronizer:
                 if previous and previous[0] == native.owner:
                     old = previous[2]
                     unchanged = abs(old['latitude']-observer['latitude']) < .001 and abs(old['longitude']-observer['longitude']) < .001 and abs(old['elevation']-observer['elevation']) < 20
-                    if unchanged and self.clock()-previous[1] < 900:
+                    actual = native.location()
+                    matches = all(abs(float(actual[k])-observer[k]) < t for k, t in
+                                  [('latitude', .001), ('longitude', .001), ('elevation', 20)])
+                    if unchanged and matches and self.clock()-previous[1] < 900:
                         state = 'synchronized'
                         return
                 state = 'sync-unconfirmed'

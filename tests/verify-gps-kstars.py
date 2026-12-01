@@ -10,6 +10,7 @@ from gps_kstars import GPSSynchronizer, NativeObserver
 site=dict(latitude=10., longitude=20., elevation=100., utc=1796169600000., fix=3, timeSource='gpsd')
 gps=Mock();gps.observer_snapshot.return_value=dict(observer=site)
 native=Mock(owner=':1.fixture');native.idle.return_value=True
+native.location.return_value=dict(site)
 safe=Mock(return_value=True);now=[10.]
 sync=GPSSynchronizer(gps,SimpleNamespace(hold=lambda _:nullcontext()),safe,native=lambda:native,clock=lambda:now[0])
 sync.tick();assert sync.snapshot()['state']=='synchronized';native.apply.assert_called_once()
@@ -34,3 +35,27 @@ args=adapter.root.setLocalTime.call_args.args
 assert args==(2026,12,1,21,0,0),args
 adapter.bus.get_object.return_value.start.assert_called_once()
 print('PASS GPS native guards, no-fix/2D/UTC, session deferral, throttling, owner changes, timezone rollover, private status')
+
+# Real adapter guard exercised against a fake D-Bus inventory, never hardware.
+states={'ekosStatus':2,'indiStatus':2,'Scheduler.status':0,'Capture.status':0,
+        'Focus.status':0,'Align.status':0,'Guide.status':0,'Mount.slewStatus':0,
+        'Mount.meridianFlipStatus':0}
+class Proxy:
+ def __init__(self,path):self.module=path.rsplit('/',1)[-1]
+ def Get(self,interface,name,**kwargs):return states[name if self.module=='Ekos' else self.module+'.'+name]
+ def Introspect(self,**kwargs):return '<node>'+''.join('<node name="'+m+'"/>' for m in ['Scheduler','Capture','Focus','Align','Guide','Mount'])+'</node>'
+ def getDevices(self,**kwargs):return ['Camera','Mount']
+ def getProperties(self,name,**kwargs):return [name+'.'+g+'.VALUE' for g in ['CONNECTION','CCD_EXPOSURE'] if name=='Camera'] or ['Mount.'+g+'.VALUE' for g in ['CONNECTION','EQUATORIAL_EOD_COORD','TELESCOPE_TRACK_STATE']]
+ def getPropertyState(self,name,group,**kwargs):return device_state.get(group,'Ok')
+ def getSwitch(self,name,group,switch,**kwargs):return switches.get((group,switch),'On' if switch=='CONNECT' else 'Off')
+guard=object.__new__(NativeObserver);guard.owner=':fixture';guard.bus=SimpleNamespace(get_object=lambda owner,path,**kw:Proxy(path))
+device_state={};switches={}
+assert guard.idle()  # Connected and truly idle is allowed.
+for key,value in [('ekosStatus',1),('indiStatus',3),('Scheduler.status',2),('Capture.status',2),('Capture.status',4),('Focus.status',5),('Align.status',7),('Guide.status',12),('Mount.slewStatus',2),('Mount.meridianFlipStatus',1)]:
+ old=states[key];states[key]=value;assert not guard.idle(),key;states[key]=old
+device_state['CCD_EXPOSURE']='Busy';assert not guard.idle();device_state.clear()
+switches[('TELESCOPE_TRACK_STATE','TRACK_ON')]='On';assert not guard.idle();switches.clear()
+states['ekosStatus']=0;states['indiStatus']=0;assert guard.idle()
+gps.observer_snapshot.side_effect=OSError('private-error');sync.tick()
+assert sync.snapshot()['state']=='waiting-gps'  # Worker survives transport exceptions.
+print('PASS connected idle, native capture/pause/focus/align/guide/scheduler/slew/flip, INDI busy/tracking, receiver failures')

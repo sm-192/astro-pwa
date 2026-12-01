@@ -32,10 +32,9 @@ ALIGNMENT=PlateAlignment(FILES,completed=CAMERA.completed_image,camera=CAMERA,mo
 
 
 def gps_sync_safe():
-    # Conservative: never replace the observer of an enabled equipment session
-    # or a prepared polar measurement, even before its first exposure.
-    return not (CAMERA.arm or CAMERA.pending or CAMERA.live or
-                CAMERA.run and not CAMERA.run.get('finished') or MOUNT.arm or
+    # Armed/connected is permitted; actual operations keep their observer fixed.
+    return not (CAMERA.pending or CAMERA.live or
+                CAMERA.run and not CAMERA.run.get('finished') or
                 MOUNT.issued_owner or MOUNT.state in ['slewing','parking'] or
                 SESSION.state=='connecting' or POLAR.site or
                 POLAR.state=='solving' or ALIGNMENT.state not in ['idle','complete','error'])

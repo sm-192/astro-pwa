@@ -62,4 +62,4 @@ Não executar indiscriminadamente todos os testes: scripts com `physical` no nom
 
 O repositório permanece privado. Antes de torná-lo público, revisar documentação histórica, dados identificáveis e proveniência/licenças dos assets. As licenças dos componentes terceiros estão em frontend/data/ e frontend/vendor/. Não presumir que uma licença única substitui as licenças desses componentes.
 
-GPS automatico: planetario/formularios ociosos e sincronizacao nativa KStars autorizada; exige fix3D+UTC GNSS, Ekos desconectado e nenhuma operacao preparada/ativa. Estado no painel GPS. Nao inicia drivers nem envia comandos fisicos. Ver docs/GPS-SATELITES.md.
+GPS automatico: planetario/formularios ociosos e sincronizacao nativa KStars autorizada; exige fix3D+UTC GNSS, Ekos conectado ou desconectado, equipamentos ociosos e nenhuma operacao preparada/ativa. Estado no painel GPS. Nao inicia drivers nem envia comandos fisicos. Ver docs/GPS-SATELITES.md.
