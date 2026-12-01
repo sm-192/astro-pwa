@@ -52,3 +52,9 @@
   Permite Ekos conectado e controles habilitados quando ociosos; requer ausencia de operacao ou
   medicao polar preparada. Esta autorizacao substitui a restricao acima para
   KStars apenas; nao permite alterar relogio do SO, UART/gpsd ou acionar hardware.
+
+- Autorizacao expressa01/12: relogio do SO deve usar GPS como unica fonte de ajuste.
+  Chrony existente configurado por deploy/chrony-gps.conf, NTP somente noselect
+  para comparacao. Esta excecao substitui a proibicao anterior apenas para
+  sincronizacao do SO. Nao ativar PPS sem sinal fisico verificado; pps0 atual ePTP.
+  Preservar gpsd/UART/rede. Backup/validacao antes de alterar Chrony.

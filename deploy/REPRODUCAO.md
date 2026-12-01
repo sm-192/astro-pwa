@@ -57,3 +57,6 @@ em imagem separada do Pi em uso. Essa validação ainda não ocorreu.
 
 Tailscale será opcional para manutenção pela internet, separado da operação
 offline da PWA no AP; não é pré-requisito do controle local.
+
+## Hora offline por GNSS
+Em01/12 foi aplicado o perfil versionado `chrony-gps.conf` ao Chrony existente: SHM0gpsd como unica fonteajustavel, NTPnoselect apenascomparacao, semfontesDHCP. Ler [procedimento e validacao](../docs/GPS-HORA-SISTEMA.md). Ooffsetserial eespecificodestehardware e exigerecalibracao emoutroPi/receptor. Clonar nao altera automaticamente /etc/chrony/chrony.conf, naoconcedeCAP_SYS_TIME e naoconfiguraUART/gpsd. Nao iniciarsegundodaemonhora nemhabilitarPPSsemhardware.
