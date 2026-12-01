@@ -2,7 +2,15 @@
 'use strict';
 (function(){
  const camera=cameraControl;
- let data=null,selected='',pending=false,loading=false,timer=null;
+ let data=null,selected='',pending=false,loading=false,timer=null,observerGPS=false;
+ function syncGPS(force=false){
+  if(!$('#polar-setup')||pending||data?.state==='solving')return;
+  if(data?.observer&&!force){if($('#polar-gps-status'))$('#polar-gps-status').textContent='Localização fixada para esta medição. Um novo preparo usa o GPS atual.';return;}
+  let gps=null;try{gps=globalThis.gpsObserverForControl();}catch{}
+  for(const [key,id] of [['latitude','#polar-lat'],['longitude','#polar-lon'],['height','#polar-height']])if(gps)$(id).value=gps[key];else if(observerGPS)$(id).value='';
+  observerGPS=Boolean(gps);
+  if($('#polar-gps-status'))$('#polar-gps-status').textContent=gps?'Localização sincronizada automaticamente pelo GPS 3D.':'Sem GPS 3D recente. Aguarde o fix ou informe a localização manualmente.';
+ }
  const errors={'invalid-observer':'Informe latitude, longitude, altitude e pressão válidas.',
   'observer-required':'Prepare a medição com a localização do equipamento.',
   'solver-unavailable':'Solver offline não disponível no Pi.','indexes-unavailable':'Os índices offline ainda não estão prontos.',
@@ -58,6 +66,7 @@
    for(const [key,id] of [['latitude','#polar-lat'],['longitude','#polar-lon'],['height','#polar-height'],['pressure','#polar-pressure']])if(document.activeElement!==$(id))$(id).value=data.observer[key];
    $('#polar-setup').dataset.observerLoaded='true';
   }
+  syncGPS();
   $('#polar-file').value=selected;
   $('#polar-measure').disabled=pending||solving||!data?.observer||!selected||count>=3;
   $('#polar-cancel').disabled=!solving||pending;
@@ -84,7 +93,7 @@
   utility('Alinhamento polar · 3 imagens',
    '<div id="polar-panel"><p class="profile-notice">Método de três soluções, baseado no KStars. Rotação de AR e ajustes MANUAIS; nenhum comando à montagem.</p>'+
    '<form id="polar-setup"><div class="capture-grid"><label>Latitude · °<input id="polar-lat" type="number" min="-89" max="89" step="any" required></label><label>Longitude · °<input id="polar-lon" type="number" min="-180" max="180" step="any" required></label></div>'+
-   '<button id="polar-gps" type="button">Usar localização GPS 3D</button><details><summary>Localização e atmosfera · revise antes de preparar</summary><div class="capture-grid"><label>Altitude · m<input id="polar-height" type="number" min="-500" max="9000" step="any" value="0" required></label><label>Pressão · hPa<input id="polar-pressure" type="number" min="0" max="1100" step="any" value="0" required></label></div><p class="hint">Pressão 0 desativa refração. GPS 3D preenche altitude elipsoidal sem iniciar medição ou captura.</p></details><button class="green" type="submit">Preparar nova medição</button></form>'+
+   '<p id="polar-gps-status" class="hint"></p><details><summary>Localização e atmosfera · sincronização GPS automática</summary><div class="capture-grid"><label>Altitude · m<input id="polar-height" type="number" min="-500" max="9000" step="any" value="0" required></label><label>Pressão · hPa<input id="polar-pressure" type="number" min="0" max="1100" step="any" value="0" required></label></div><p class="hint">Pressão 0 desativa refração. O GPS 3D fornece altitude elipsoidal automaticamente. A localização é fixada ao preparar a medição, sem captura ou movimento.</p></details><button class="green" type="submit">Preparar nova medição</button></form>'+
    '<p id="polar-state" role="status"></p><p id="polar-observer-readout" class="hint"></p><p id="polar-instructions"></p><ol id="polar-points"></ol>'+
    '<div class="capture-grid"><label>Exposição · s<input id="polar-exposure" type="number" min="0.001" max="3600" step="any" required></label><label>Campo aproximado · °<input id="polar-fov" type="number" min="0.1" max="120" step="any"></label></div>'+
    '<button id="polar-capture" class="green">Capturar e medir · REAL</button><button id="polar-stop-capture">Interromper esta captura</button><button id="polar-open-camera">Configurar câmera</button><p id="polar-camera-note" class="hint"></p>'+
@@ -95,8 +104,7 @@
     for(const [key,id] of [['latitude','#polar-lat'],['longitude','#polar-lon'],['height','#polar-height'],['pressure','#polar-pressure']])if(data?.observer)$(id).value=data.observer[key];
     $('#polar-exposure').value=camera.settings.exposure;$('#polar-fov').value=Math.min(120,F.fieldOfView(state.focal,state.camera).width).toFixed(2);
     if(camera.data?.capabilities){$('#polar-exposure').min=camera.data.capabilities.exposure.min;$('#polar-exposure').max=camera.data.capabilities.exposure.max;}
-    $('#polar-setup').onsubmit=e=>{e.preventDefault();if(!e.target.reportValidity())return;command('reset',{observer:{latitude:$('#polar-lat').valueAsNumber,longitude:$('#polar-lon').valueAsNumber,height:$('#polar-height').valueAsNumber,pressure:$('#polar-pressure').valueAsNumber}});};
-    $('#polar-gps').onclick=()=>{try{const gps=globalThis.gpsObserverForControl();for(const [key,id] of [['latitude','#polar-lat'],['longitude','#polar-lon'],['height','#polar-height']])$(id).value=gps[key];toast('Localização GPS preenchida. Revise e prepare a medição quando desejar.','GPS');}catch(error){toast(error.message,'GPS');}};
+    $('#polar-setup').onsubmit=e=>{e.preventDefault();syncGPS(true);if(!e.target.reportValidity())return;command('reset',{observer:{latitude:$('#polar-lat').valueAsNumber,longitude:$('#polar-lon').valueAsNumber,height:$('#polar-height').valueAsNumber,pressure:$('#polar-pressure').valueAsNumber}});};
     $('#polar-file').oninput=e=>{selected=e.target.value;render();};
     $('#polar-measure').onclick=()=>{const f=$('#polar-fov');if(!f.reportValidity())return;command('measure',{path:selected,fov:f.value===''?null:f.valueAsNumber});};
     $('#polar-cancel').onclick=()=>command('cancel');$('#polar-capture').onclick=capture;$('#polar-open-camera').onclick=()=>camera.real?camera.open():camera.enter();render();refresh();
@@ -107,5 +115,6 @@
  const cameraRender=camera.render.bind(camera);
  camera.render=function(){cameraRender();render();};
  $('#polar-button').addEventListener('click',open);
+ if(typeof skyObserver!=='undefined')skyObserver.subscribe(()=>syncGPS());
  globalThis.polarAlignmentUI={open,command,async cancel(){if(!data)await refresh();return request('cancel',{});},get snapshot(){return data;},get busy(){return pending||loading;},useImage(path){selected=path;open();}};
 })();

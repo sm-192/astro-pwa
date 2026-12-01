@@ -12,6 +12,7 @@ from mount_control import MountController
 from operation_gate import OperationGate
 from ekos_session import EkosSession
 from gps_status import GPS
+from gps_kstars import GPSSynchronizer
 
 SLOTS=threading.BoundedSemaphore(2)
 LIVE_SLOTS=threading.BoundedSemaphore(2)
@@ -28,6 +29,19 @@ PREVIEW=ImagePreview(FILES,CAMERA.completed_image)
 POLAR=PolarAlignment(FILES,completed=CAMERA.completed_image,camera=CAMERA,gate=GATE)
 POLAR.tracking_reader=lambda:MOUNT.read()['tracking'] if MOUNT.arm else None
 ALIGNMENT=PlateAlignment(FILES,completed=CAMERA.completed_image,camera=CAMERA,mount=MOUNT,gate=GATE)
+
+
+def gps_sync_safe():
+    # Conservative: never replace the observer of an enabled equipment session
+    # or a prepared polar measurement, even before its first exposure.
+    return not (CAMERA.arm or CAMERA.pending or CAMERA.live or
+                CAMERA.run and not CAMERA.run.get('finished') or MOUNT.arm or
+                MOUNT.issued_owner or MOUNT.state in ['slewing','parking'] or
+                SESSION.state=='connecting' or POLAR.site or
+                POLAR.state=='solving' or ALIGNMENT.state not in ['idle','complete','error'])
+
+
+GPS_SYNC=GPSSynchronizer(GPS,GATE,gps_sync_safe)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -55,7 +69,8 @@ class Handler(BaseHTTPRequestHandler):
         if path.path in ['/pwa/bridge/gps','/pwa/bridge/gps/observer']:
             if path.query:return self.reply(400,{'error':'invalid-query'})
             if self.headers.get('Sec-Fetch-Site')=='cross-site':return self.reply(403,{'error':'origin-denied'})
-            return self.reply(200,GPS.observer_snapshot() if path.path.endswith('/observer') else GPS.snapshot())
+            data=GPS.observer_snapshot() if path.path.endswith('/observer') else GPS.snapshot()
+            return self.reply(200,dict(data,kstarsSync=GPS_SYNC.snapshot()))
         if path.path in ['/pwa/bridge/camera/live/stream','/pwa/bridge/camera/live/status']:
             if path.query:return self.reply(400,{'error':'invalid-query'})
             if self.headers.get('Sec-Fetch-Site')=='cross-site':return self.reply(403,{'error':'origin-denied'})
@@ -250,6 +265,7 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     server=ThreadingHTTPServer(('127.0.0.1',8767),Handler)
     server.daemon_threads=True
+    GPS_SYNC.start()
     server.serve_forever()
 
 

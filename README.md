@@ -25,7 +25,7 @@ Ver [política e proteções do repositório](docs/REPOSITORIO.md).
 - Stellarium Web Engine local, busca, Gaia até G16 e DSS regional offline. Dados grandes ficam no Pi; receitas e procedência versionadas.
 - OnStepX Bluetooth: transporte e telemetria real verificados. Motores, precisão do GoTo e alinhamento presencial ainda não validados.
 - Plate solving offline e assistente polar próprio de três imagens; não controla o assistente polar nativo do KStars.
-- GPS real com contagem em uso/visíveis e observador do planetário; posição, altitude e horário 3D validados no Pi. Preenchimento GPS3D dos formulários é explícito e não move/captura. Bateria permanece desconhecida sem sensor.
+- GPS real com contagem em uso/visíveis e observador do planetário; posição, altitude e horário 3D validados no Pi. Localização sincroniza automaticamente nos formulários ociosos, preservando o local de operações iniciadas; não move/captura. Bateria permanece desconhecida sem sensor.
 
 ## Instalação e acesso
 
@@ -61,3 +61,5 @@ Não executar indiscriminadamente todos os testes: scripts com `physical` no nom
 - Backups, resultados, caches, ambientes virtuais, credenciais e configurações locais não são enviados ao GitHub.
 
 O repositório permanece privado. Antes de torná-lo público, revisar documentação histórica, dados identificáveis e proveniência/licenças dos assets. As licenças dos componentes terceiros estão em frontend/data/ e frontend/vendor/. Não presumir que uma licença única substitui as licenças desses componentes.
+
+GPS automatico: planetario/formularios ociosos e sincronizacao nativa KStars autorizada; exige fix3D+UTC GNSS, Ekos desconectado e nenhuma operacao preparada/ativa. Estado no painel GPS. Nao inicia drivers nem envia comandos fisicos. Ver docs/GPS-SATELITES.md.

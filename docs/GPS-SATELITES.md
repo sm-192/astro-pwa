@@ -58,10 +58,14 @@ plano. Sem dados válidos, nunca mostrar números fictícios.
   válida de segundos intercalares. Até lá, hora do Pi, explicitamente identificada.
   Não alterar relógios/sincronização do SO. Perda de fix/dados vencidos limpa o
   contexto vivo; a projeção pode manter a última localização visual, sem fix ativo.
-- Botões “Usar localização GPS3D” em montagem e polar só copiam campos. Exigem
-  fix3D recente e altitude elipsoidal. Não submetem formulários, armam dispositivos,
-  capturam ou iniciam GoTo/PAH. A cópia não acompanha mudanças futuras: revisar
-  antes de preparar/mover. Guardas de KStars/local/horário/limites continuam ativos.
+- Montagem e polar sincronizam os campos automaticamente ao receber fix3D recente
+  com altitude elipsoidal, sem botão de cópia. Não submetem formulários, armam
+  dispositivos, capturam ou iniciam GoTo/PAH. Durante movimento/operação, o local
+  da montagem fica fixado; o assistente polar fixa o local ao preparar a medição,
+  preservando-o nas três imagens. Um novo preparo usa o GPS atual. Perda de fix
+  limpa campos derivados de GPS quando o formulário ainda está ocioso; não apaga
+  medições preparadas. Sem GPS, entrada manual continua disponível. As guardas de
+  KStars/local/horário/limites continuam ativas; sincronização KStars ainda separada.
 - Giroscópio continua relativo: GPS não calibra bússola nem apontamento absoluto.
 
 Real no Pi: fix evoluiu2D→3D,5satélites usados e16–19visíveis durante amostras.
@@ -83,3 +87,9 @@ Correção do esclarecimento anterior: o usuário informou **GPIO14/15**, equiva
 aos pinos físicos **8/10**. A sugestão anterior de corrigir pinos físicos 14/15
 foi baseada numa informação posteriormente corrigida; não prescrever troca de
 fiação sem conferir TX/RX cruzados e GND. Comunicação real agora confirmada.
+
+
+## Sincronizacao nativa automatica GPS - 01/12/2026
+Usuario confirmou incluir KStars/Ekos. integration/gps_kstars.py acompanha GPS autorizado na ponte existente, independentemente do navegador. Requer fix3D recente, altitude MSL valida e UTC GNSS confiavel. Resolve somente KStars ja aberto, sem iniciar Ekos/drivers. Usa setGPSLocation, confirma leitura e converte UTC pelo fuso retornado antes de setLocalTime; relogio astronomico em velocidade1 e ativo. Nao modifica relogio do SO. Sincronizacao adiada enquanto Ekos/INDI da sessao estiver conectado, controles armados, captura/live/movimento ou polar preparado; nenhum reset automatico. Reaplica no novo processo, mudanca de local/altitude significativa ou apos15min ociosos; evita jitter. API GET so consulta estado, sem executar setters; worker iniciado apenas no main. Status sanitizado em kstarsSync no GPS, sem coordenadas/logs na ponte. KStars pode registrar localizacao em logs privados nativos; nunca exportar esses logs/configuracoes para Git. Backup verificado backups/gps-kstars-20261201-085509. Testes fixtures sem hardware incluem guardas/fuso/meia-noite/reinicio/throttle. Validacao fisica GPS atual registrada ao final da entrega.
+
+Conclusao01/12: fonte e worker publicados, ponte propria recarregada apos conferir controles desarmados/ociosos e ausencia de LiveView/captura/polar/alinhamento. Testes GPS, observador, DOM, guardas nativas, API e assets passaram. GPS real no momento retornou no-data/waiting-gps; portanto sincronizacao nativa com fix real ainda NAO validada. Nenhuma coordenada ficticia foi aplicada no KStars e nenhum equipamento acionado. Atualizar /pwa/?v=gps-kstars-20261201. Sem pacote/rede/Caddy/UART/gpsd/clockSO alterados. A autorizacao expressa para KStars substitui a restricao da fase29/11; notas historicas de pergunta pendente referem-se ao estado anterior.

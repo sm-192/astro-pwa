@@ -17,7 +17,10 @@
   const number=v=>Number.isInteger(v)&&v>=0&&v<=512?String(v):'—';
   counter.textContent=valid?number(data.used)+'/'+number(data.visible):'—/—';
   button.dataset.state=state;
+  const syncLabels={'synchronized':'KStars sincronizado','waiting-gps':'KStars aguardando GPS 3D e hora confiavel','waiting-idle':'KStars aguardando sessao desconectada/operacao concluida','kstars-unavailable':'KStars indisponivel','sync-unconfirmed':'KStars: sincronizacao nao confirmada'};
+  const syncStatus=syncLabels[data?.kstarsSync?.state];
   button.title='GPS · '+labels[state]+(valid&&[2,3].includes(data.fix)?' · '+data.fix+'D':'')+' · '+counter.textContent+' satélites em uso/visíveis';
+  if(syncStatus)button.title+=' ? '+syncStatus;
   button.setAttribute('aria-label',button.title);
   if(document.querySelector('#gps-detail-status'))document.querySelector('#gps-detail-status').textContent=button.title+(data?.observer?' · posição aplicada ao planetário · '+(Number.isFinite(data.observer.elevation)?'altitude GPS 3D':'altitude indisponível')+' · hora '+(data.observer.timeSource==='gpsd'?'GPS':'do Pi'):'');
  }
@@ -36,7 +39,7 @@
   }catch{render(null);observer(null);}finally{clearTimeout(timeout);busy=false;}
  }
  button.addEventListener('click',()=>{
-  utility('GPS · satélites','<p id="gps-detail-status"></p><p class="hint">Contagem: satélites em uso / visíveis. Verde indica posição válida; laranja indica busca. — significa dado indisponível, não zero satélites. Posição usada apenas no planetário. Fix 2D não fornece altitude confiável; a visualização usa referência de 0 m. Hora GPS exige três épocas 3D estáveis e segundos intercalares conhecidos; enquanto isso usa a hora do Pi. Nenhum relógio do sistema, KStars ou equipamento é alterado.</p>');
+  utility('GPS - satelites','<p id="gps-detail-status"></p><p class="hint">Contagem: satelites em uso / visiveis. GPS 3D sincroniza os formularios ociosos. KStars recebe localizacao e hora GPS automaticamente com Ekos desconectado e sem operacoes ativas ou polar preparado. Fix 2D permite apenas posicao no planetario; altitude de referencia 0 m. UTC GPS exige tres epocas 3D estaveis e segundos intercalares conhecidos. Sem UTC confiavel, o planetario usa a hora do Pi e KStars aguarda. Nenhum relogio do sistema operacional, captura ou movimento e acionado.</p>');
   render(latest);
  });
  document.addEventListener('visibilitychange',()=>{clearInterval(timer);if(document.hidden){render(null);observer(null);return;}refresh();timer=setInterval(refresh,5000);});

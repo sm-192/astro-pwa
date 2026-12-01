@@ -2,7 +2,15 @@
 'use strict';
 (function(){
  let data=null,enabled=true,loading=false,pending=false,timer=null;
- let observer=null;
+ let observer=null,observerGPS=false;
+ function syncGPS(){
+  if(pending||['slewing','parking'].includes(data?.state)){if($('#real-mount-gps-status'))$('#real-mount-gps-status').textContent='Localização fixada para a operação atual.';return;}
+  let gps=null;try{gps=globalThis.gpsObserverForControl();}catch{}
+  if(gps){observer=gps;observerGPS=true;}
+  else if(observerGPS){observer=null;observerGPS=false;for(const id of ['#real-mount-lat','#real-mount-lon','#real-mount-height'])if($(id))$(id).value='';}
+  for(const [key,id] of [['latitude','#real-mount-lat'],['longitude','#real-mount-lon'],['height','#real-mount-height']])if($(id)){$(id).readOnly=Boolean(gps);if(gps)$(id).value=gps[key];}
+  if($('#real-mount-gps-status'))$('#real-mount-gps-status').textContent=gps?'Localização sincronizada automaticamente pelo GPS 3D.':'Sem GPS 3D recente. Aguarde o fix ou informe a localização manualmente.';
+ }
  const errors={'ekos-not-ready':'Ekos ainda não conectado.',
   'select-one-ekos-mount':'Conecte e selecione uma única montagem no Ekos.',
   'mount-not-armed':'Habilite a montagem real primeiro.',
@@ -38,6 +46,7 @@
   finally{while(loading)await new Promise(r=>setTimeout(r,50));await refresh();pending=false;render();}
  }
  function render(){
+  syncGPS();
   const real=enabled,m=data?.mount;
   document.querySelectorAll('.simulation').forEach(el=>el.textContent=data?.ready||cameraControl.data?.ready?'CONTROLE REAL':'SEM EQUIPAMENTO');
   $('#mount-panel .panel-head small').textContent=data?.ready?'EKOS':'INDISPONIVEL';
@@ -55,6 +64,7 @@
   $('#real-mount-native-limits').textContent=m?'Limites do Ekos: '+(m.limitsEnabled?m.limits.join('° a ')+'°':'desativados'):'';
  }
  function readObserver(){
+  syncGPS();
   if(!$('#real-mount-site').reportValidity())throw Error('Confira a localização.');
   observer={latitude:$('#real-mount-lat').valueAsNumber,longitude:$('#real-mount-lon').valueAsNumber,height:$('#real-mount-height').valueAsNumber,pressure:0};return observer;
  }
@@ -64,7 +74,7 @@
    '<div class="capture-actions"><button id="real-mount-arm" class="green">Habilitar montagem real</button><button id="real-mount-release">Desabilitar montagem</button></div>'+
    '<div class="capture-actions"><button id="real-mount-park">Estacionar · REAL</button><button id="real-mount-unpark">Desestacionar · REAL</button></div>'+
    '<form id="real-mount-site"><div class="capture-grid"><label>Latitude · °<input id="real-mount-lat" type="number" min="-89" max="89" step="any" required></label><label>Longitude · °<input id="real-mount-lon" type="number" min="-180" max="180" step="any" required></label></div><label>Altitude · m<input id="real-mount-height" type="number" min="-500" max="9000" step="any" value="0" required></label></form>'+
-   '<button id="real-mount-gps" type="button">Usar localização GPS 3D</button><p class="hint">Revise a posição REAL e o relógio do Pi/KStars. GPS apenas preenche os campos, sem sincronizar KStars ou movimentar. Alvos limitados a ALT 15–85° e ângulo horário ±5 h; limites do Ekos também são respeitados. Não verifica obstáculos físicos.</p>'+
+   '<p id="real-mount-gps-status" class="hint"></p><p class="hint">A localização acompanha automaticamente o GPS 3D enquanto o controle está ocioso. Confira o relógio e o local no KStars. Alvos limitados a ALT 15–85° e ângulo horário ±5 h; limites do Ekos também são respeitados. Não verifica obstáculos físicos.</p>'+
    '<div class="capture-grid"><label>Altitude mínima · °<input id="real-mount-min" type="number" min="15" max="75" value="20" required></label><label>Altitude máxima · °<input id="real-mount-max" type="number" min="20" max="85" value="85" required></label></div><button id="real-mount-limits">Aplicar e ativar limites no Ekos</button><p id="real-mount-native-limits"></p>'+
    '<p id="real-mount-target"></p><button id="real-mount-goto" class="green">Executar GoTo REAL</button><button id="real-mount-center">GoTo e centralizar por imagem…</button><button id="real-mount-stop">Parar operação da PWA</button><p class="hint">Não usar outro controlador simultaneamente. Confira espaço livre e posição de estacionamento; Park/Unpark usam a configuração existente do driver. Setas antigas ficam desabilitadas no modo real.</p>',()=>{
     $('#utility-panel').classList.add('capture-panel');
@@ -72,7 +82,6 @@
     $('#real-mount-arm').onclick=()=>command('arm');$('#real-mount-release').onclick=()=>{if(!data?.armed){enabled=true;render();}else command('release');};
     $('#real-mount-park').onclick=()=>command('park');$('#real-mount-unpark').onclick=()=>command('unpark');
     $('#real-mount-site').onsubmit=e=>e.preventDefault();
-    $('#real-mount-gps').onclick=()=>{try{const gps=globalThis.gpsObserverForControl();for(const [key,id] of [['latitude','#real-mount-lat'],['longitude','#real-mount-lon'],['height','#real-mount-height']])$(id).value=gps[key];readObserver();toast('Localização GPS preenchida. Confira o KStars antes de qualquer movimento.','GPS');}catch(error){toast(error.message,'GPS');}};
     $('#real-mount-limits').onclick=()=>{const a=$('#real-mount-min'),b=$('#real-mount-max');if(a.reportValidity()&&b.reportValidity())command('limits',{minimum:a.valueAsNumber,maximum:b.valueAsNumber});};
     $('#real-mount-goto').onclick=()=>{
      try{const site=readObserver(),t=state.target;if(!t)return;command('goto',{observer:site,target:{name:t.designation,raDegrees:t.ra*15,decDegrees:t.dec,frame:t.frame||'J2000'}});}
@@ -96,5 +105,6 @@
  };
  const sessionRender=renderSessionTarget;renderSessionTarget=function(){sessionRender();render();};
  const cameraRender=cameraControl.render.bind(cameraControl);cameraControl.render=function(){cameraRender();render();};
- globalThis.mountControlUI={open,refresh,start(){if(!timer)timer=setInterval(refresh,4000);refresh();},get active(){return ['slewing','parking'].includes(data?.state);},get enabled(){return enabled;},get armed(){return enabled&&data?.armed===true;},get observer(){return observer;}};
+ if(typeof skyObserver!=='undefined')skyObserver.subscribe(syncGPS);
+ globalThis.mountControlUI={open,refresh,start(){if(!timer)timer=setInterval(refresh,4000);refresh();},get active(){return ['slewing','parking'].includes(data?.state);},get enabled(){return enabled;},get armed(){return enabled&&data?.armed===true;},get observer(){syncGPS();return observer;}};
 })();
