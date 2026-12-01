@@ -20,7 +20,7 @@
   const syncLabels={'synchronized':'KStars sincronizado','waiting-gps':'KStars aguardando GPS 3D e hora confiavel','waiting-idle':'KStars aguardando sessao desconectada/operacao concluida','kstars-unavailable':'KStars indisponivel','sync-unconfirmed':'KStars: sincronizacao nao confirmada'};
   const syncStatus=syncLabels[data?.kstarsSync?.state];
   button.title='GPS · '+labels[state]+(valid&&[2,3].includes(data.fix)?' · '+data.fix+'D':'')+' · '+counter.textContent+' satélites em uso/visíveis';
-  if(syncStatus)button.title+=' ? '+syncStatus;
+  if(syncStatus)button.title+=' | '+syncStatus;
   button.setAttribute('aria-label',button.title);
   if(document.querySelector('#gps-detail-status'))document.querySelector('#gps-detail-status').textContent=button.title+(data?.observer?' · posição aplicada ao planetário · '+(Number.isFinite(data.observer.elevation)?'altitude GPS 3D':'altitude indisponível')+' · hora '+(data.observer.timeSource==='gpsd'?'GPS':'do Pi'):'');
  }

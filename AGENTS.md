@@ -46,3 +46,9 @@
   confirmados pelo usuário. Perfil Redmi salvo/autoconnect, prioridade abaixo
   da Martins; AP original preservado. Não trocar Wi-Fi sem coordenar com usuário.
   Usuário decidiu manter a suspensão atual do Windows; não alterar energia.
+
+- Excecao expressa confirmada pelo usuario: sincronizar automaticamente localizacao
+  e horario astronomico do KStars/Ekos a partir de GPS3D+UTC GNSS confiavel.
+  Requer sessao Ekos desconectada, controles desarmados e ausencia de operacao ou
+  medicao polar preparada. Esta autorizacao substitui a restricao acima para
+  KStars apenas; nao permite alterar relogio do SO, UART/gpsd ou acionar hardware.
