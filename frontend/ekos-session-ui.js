@@ -1,6 +1,7 @@
 /* Existing real Ekos profiles. No automatic driver start, simulator or RPC. */
 'use strict';
 (function(){
+ const attachMessages={'shared-profile-attach-only':'Este perfil apenas anexa a montagem ja conectada. Nao reconecta dispositivos automaticamente.','connect-one-shared-mount-first':'Conecte uma montagem OnStep no servidor INDI existente antes de anexar.','mount-tracking-active':'Desligue o tracking antes de anexar a sessao.','mount-operation-active':'A montagem esta ocupada; nenhuma conexao foi alterada.','unsupported-shared-mount':'Este modo aceita somente a montagem OnStep existente.'};
  let data=null,pending=false,loading=false,timer=null;
  const messages={'simulator-not-allowed':'Perfil ou dispositivo de simulação bloqueado.',
   'indi-server-already-running':'Já existe um servidor INDI na porta 7624. Confira o Web Manager antes de iniciar outro.',
@@ -18,6 +19,7 @@
   'shared-server-stop-not-supported':'Servidor compartilhado preservado; não é permitido desconectar todos os dispositivos por este painel.',
   'indi-server-unavailable':'O servidor INDI local existente não está disponível.',
   'select-one-camera':'O perfil precisa corresponder a uma única câmera anunciada pelo driver.'});
+ Object.assign(messages,attachMessages);
  Object.assign(messages,{'capture-train-unavailable':'Configure o trem óptico principal da câmera no Ekos antes de conectar por este perfil.',
   'camera-only-train-required':'Este perfil precisa de um trem óptico somente de câmera, sem acessórios conectados.'});
  async function request(action,body){
@@ -46,13 +48,14 @@
   if([...select.options].some(o=>o.value===selected&&!o.disabled))select.value=selected;
   else select.value=data?.selectedProfile||(data?.profiles||[]).find(p=>p.eligible&&p.serverMode==='existing')?.name||(data?.profiles||[]).find(p=>p.eligible)?.name||'';
   $('#session-status').textContent=!data?'Consultando perfis no Pi…':data.error?messages[data.error]||data.error:data.state==='connecting'?'Iniciando/conectando perfil real…':'Ekos: '+(['inativo','iniciando','ativo','erro'][data.ekosStatus]||'indisponível')+' · INDI: '+(['inativo','conectando','conectado','parcial/erro'][data.indiStatus]||'indisponível');
-  const existing=(data?.profiles||[]).find(p=>p.name===select.value)?.serverMode==='existing';
+  const profile=(data?.profiles||[]).find(p=>p.name===select.value),existing=profile?.serverMode==='existing';
+  $('#session-start').textContent=profile?.attachOnly?'Anexar OnStep/GPS ja conectado':'Iniciar e conectar perfil REAL';
   $('#session-conflict').hidden=!data?.serverConflict||existing;
-  $('#session-start').disabled=pending||!select.value||data?.ekosStatus!==0||(data?.serverConflict&&!existing)||data?.state==='connecting';
-  $('#session-connect').disabled=pending||!data?.owned||data?.state==='connecting';
+  $('#session-start').disabled=pending||!select.value||(data?.ekosStatus!==0&&!(profile?.attachOnly&&data?.ekosStatus===2))||(data?.serverConflict&&!existing)||data?.state==='connecting';
+  $('#session-connect').disabled=pending||!data?.owned||data?.attachOnly||data?.state==='connecting';
   $('#session-stop').disabled=pending||!data?.owned||data?.sharedServer||data?.state==='connecting';
   $('#session-cancel').disabled=pending||data?.state!=='connecting';
-  $('#session-drivers').textContent=((data?.profiles||[]).find(p=>p.name===select.value)?.drivers.map(d=>d.role+': '+d.label).join(' · ')||'Nenhum perfil real elegível.')+(existing?' · Usa o servidor local existente; conecta somente a câmera.':'');
+  $('#session-drivers').textContent=(profile?.drivers.map(d=>d.role+': '+d.label).join(' | ')||'Nenhum perfil real elegivel.')+(profile?.attachOnly?' | Anexa os dispositivos existentes, sem reconectar ou iniciar tracking. Camera declarada pode permanecer ausente.':existing?' | Usa servidor existente; conecta somente a camera.':'');
   const blocked=(data?.profiles||[]).filter(p=>!p.eligible);$('#session-blocked').textContent=blocked.map(p=>p.name+': '+(messages[p.reason]||p.reason)).join(' / ');
  }
  function open(){

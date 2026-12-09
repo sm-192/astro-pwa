@@ -61,6 +61,7 @@
   $('#real-mount-park').disabled=pending||!data?.armed||data.state==='slewing'||data.state==='parking';$('#real-mount-unpark').disabled=pending||!data?.armed||!m?.parked;
   $('#real-mount-limits').disabled=pending||!data?.armed;$('#real-mount-goto').disabled=pending||!real||!data?.armed||!state.target||data.state==='slewing';
   $('#real-mount-target').textContent=state.target?'Destino: '+state.target.designation:'Selecione um alvo no planetário.';
+  if($('#real-mount-home-status'))$('#real-mount-home-status').textContent=m?.home?(m.home.sensorSearchAdvertised?'Home: busca anunciada pelo driver; sensores e motores ainda precisam de validacao presencial.':m.home.goAdvertised||m.home.setAdvertised?'Home: driver anuncia Go/Set, sem busca por sensores Hall confirmada. Referencia desconhecida; nenhum comando Home habilitado.':'Home: nenhuma acao anunciada pelo driver; referencia desconhecida.'):'Home: capacidades ainda indisponiveis.';
   $('#real-mount-native-limits').textContent=m?'Limites do Ekos: '+(m.limitsEnabled?m.limits.join('° a ')+'°':'desativados'):'';
  }
  function readObserver(){
@@ -70,7 +71,7 @@
  }
  function open(){
   utility('Montagem real · Ekos',
-   '<p class="profile-notice">Habilitar não movimenta. GoTo real movimenta o equipamento. Bluetooth continua sob responsabilidade do driver no Pi; não há pareamento automático.</p><p id="real-mount-status" role="status"></p><p id="real-mount-coordinates"></p>'+
+   '<p class="profile-notice">Habilitar não movimenta. GoTo real movimenta o equipamento. Bluetooth continua sob responsabilidade do driver no Pi; não há pareamento automático.</p><p id="real-mount-status" role="status"></p><p id="real-mount-coordinates"></p><p id="real-mount-home-status" class="hint"></p>'+
    '<div class="capture-actions"><button id="real-mount-arm" class="green">Habilitar montagem real</button><button id="real-mount-release">Desabilitar montagem</button></div>'+
    '<div class="capture-actions"><button id="real-mount-park">Estacionar · REAL</button><button id="real-mount-unpark">Desestacionar · REAL</button></div>'+
    '<form id="real-mount-site"><div class="capture-grid"><label>Latitude · °<input id="real-mount-lat" type="number" min="-89" max="89" step="any" required></label><label>Longitude · °<input id="real-mount-lon" type="number" min="-180" max="180" step="any" required></label></div><label>Altitude · m<input id="real-mount-height" type="number" min="-500" max="9000" step="any" value="0" required></label></form>'+

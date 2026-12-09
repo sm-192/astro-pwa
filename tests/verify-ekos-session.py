@@ -81,3 +81,52 @@ denied('simulator-not-allowed',lambda:session.command('start',dict(body,requestI
 session.owned=None
 denied('session-not-owned',lambda:session.command('stop',dict(requestId='request-foreign-fixture-001')))
 print('PASS: read-only profiles, hidden simulators, native connection, explicit ownership, conflict, idempotency; fixtures only')
+
+class AttachedBus(FakeBus):
+    def verify_attached_mount(self):
+        self.calls.append(('verify-attached',()))
+        if getattr(self,'tracking',False):raise CameraError('mount-tracking-active')
+    def manager(self,method,*args):
+        if method=='start':self.i=3  # Optional declared camera is absent.
+        return super().manager(method,*args)
+
+attached=dict(record,serverMode='existing',attachOnly=True)
+bus=AttachedBus();session=EkosSession(OperationGate(),camera,mount,bus,lambda:[attached],lambda:True)
+body=dict(requestId='attach-shared-onstep-fixture-01',profile='Real')
+session.command('start',body)
+for _ in range(100):
+    if session.state!='connecting':break
+    time.sleep(.01)
+assert session.state=='attached',session.error
+assert session.snapshot()['attachOnly'] and session.snapshot()['sharedServer']
+assert not any(method in ['connectDevices','connect_camera','initialize_camera'] for method,args in bus.calls)
+session.command('start',body);assert [c[0] for c in bus.calls].count('start')==1
+denied('shared-profile-attach-only',lambda:session.command('connect',dict(requestId='deny-global-connect-shared-01')))
+bus=AttachedBus();bus.tracking=True
+session=EkosSession(OperationGate(),camera,mount,bus,lambda:[attached],lambda:True)
+session.command('start',dict(body,requestId='deny-attach-tracking-fixture-01'))
+for _ in range(100):
+    if session.state!='connecting':break
+    time.sleep(.01)
+assert session.state=='error' and session.error=='mount-tracking-active'
+assert not any(method in ['connectDevices','connect_camera'] for method,args in bus.calls)
+bus=AttachedBus();bus.e=bus.i=2
+session=EkosSession(OperationGate(),camera,mount,bus,lambda:[attached],lambda:True)
+result=session.command('start',dict(body,requestId='adopt-existing-shared-session-01'))
+assert result['attachedExisting'] and session.state=='attached' and session.selected is None
+assert not any(method in ['start','setProfile','connectDevices','disconnectDevices','stop'] for method,args in bus.calls)
+with tempfile.TemporaryDirectory() as tmp:
+    db=Path(tmp)/'profiles.sqlite'
+    with closing(sqlite3.connect(db)) as c:
+        c.executescript('CREATE TABLE profile(id,name,host,autoconnect,remotedrivers,scripts,port); CREATE TABLE driver(label,role,profile);')
+        for ident,name,auto in [(1,'OnStep safe',0),(2,'OnStep auto',1),(3,'OnStep accessory',0)]:
+            c.execute('INSERT INTO profile VALUES(?,?,?,? ,?,?,?)',(ident,name,'localhost',auto,'','',7624))
+            c.execute('INSERT INTO driver VALUES(?,?,?)',('LX200 OnStep','Telescopes',ident))
+            c.execute('INSERT INTO driver VALUES(?,?,?)',('GPSD','Auxiliary',ident))
+        c.execute('INSERT INTO driver VALUES(?,?,?)',('Unsafe accessory','Auxiliary',3))
+        c.commit()
+    before=db.read_bytes();items={p['name']:p for p in profiles(db)}
+    assert items['OnStep safe']['eligible'] and items['OnStep safe']['attachOnly']
+    assert not items['OnStep auto']['eligible'] and not items['OnStep accessory']['eligible']
+    assert db.read_bytes()==before
+print('PASS shared OnStep attach: no device-connect commands, absent camera, tracking guard, profile roles/autoconnect, no database writes')

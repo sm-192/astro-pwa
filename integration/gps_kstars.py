@@ -5,6 +5,19 @@ import math
 import threading
 import time
 import xml.etree.ElementTree as ET
+import sqlite3
+from pathlib import Path
+from contextlib import closing
+
+
+def focus_train_names():
+    # Private names are read only, never logged or exported in status/Git.
+    path=Path.home()/'.local/share/kstars/userdb.sqlite'
+    with closing(sqlite3.connect(path.as_uri()+'?mode=ro',uri=True)) as connection:
+        names=[r[0] for r in connection.execute('SELECT DISTINCT name FROM opticaltrains LIMIT 65')]
+    if not names or len(names)>64 or any(not isinstance(n,str) or not n or len(n)>128 for n in names):
+        raise RuntimeError('focus-trains-unavailable')
+    return names
 
 
 class NativeObserver:
@@ -34,7 +47,25 @@ class NativeObserver:
             if module not in children:
                 continue
             proxy = self.bus.get_object(self.owner, '/KStars/Ekos/'+module, introspect=False)
-            if prop(proxy, 'org.kde.kstars.Ekos.'+module, 'status') not in terminal:
+            try:
+                status = prop(proxy, 'org.kde.kstars.Ekos.'+module, 'status')
+            except Exception as error:
+                # KStars 3.8 exports Focus.status as a getter, not a property.
+                if module != 'Focus' or getattr(error, 'get_dbus_name', lambda: None)() != 'org.freedesktop.DBus.Error.UnknownProperty':
+                    raise
+                try:
+                    status = int(proxy.status(dbus_interface='org.kde.kstars.Ekos.Focus', timeout=2))
+                except Exception as method_error:
+                    if getattr(method_error, 'get_dbus_name', lambda: None)() != 'org.freedesktop.DBus.Error.UnknownMethod':
+                        raise
+                    # Multi-train Focus exposes status(trainname) -> (enum).
+                    # Check every configured train, never just the primary one.
+                    for train in focus_train_names():
+                        result = proxy.status(train, dbus_interface='org.kde.kstars.Ekos.Focus', timeout=2)
+                        if not isinstance(result, (tuple, list)) or len(result)!=1 or int(result[0]) not in terminal:
+                            return False
+                    continue
+            if status not in terminal:
                 return False
         if states == [0, 0]:
             return True
@@ -42,8 +73,16 @@ class NativeObserver:
             proxy = self.bus.get_object(self.owner, '/KStars/Ekos/Mount', introspect=False)
             if prop(proxy, 'org.kde.kstars.Ekos.Mount', 'slewStatus') not in [0, 1]:
                 return False
-            if prop(proxy, 'org.kde.kstars.Ekos.Mount', 'meridianFlipStatus') != 0:
-                return False
+            try:
+                if prop(proxy, 'org.kde.kstars.Ekos.Mount', 'meridianFlipStatus') != 0:
+                    return False
+            except Exception as error:
+                if getattr(error, 'get_dbus_name', lambda: None)() != 'org.freedesktop.DBus.Error.UnknownProperty':
+                    raise
+                # Older Mount exports no flip property. Only genuinely idle or
+                # parked native states are accepted; tracking/slewing are denied.
+                if prop(proxy, 'org.kde.kstars.Ekos.Mount', 'status') not in [0, 4]:
+                    return False
         return self.devices_idle(children)
 
     def devices_idle(self, modules):

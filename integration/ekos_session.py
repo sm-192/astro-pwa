@@ -31,20 +31,49 @@ def profiles(db=None):
         for row in connection.execute('SELECT id,name,host,autoconnect,remotedrivers,scripts,port FROM profile ORDER BY name'):
             ident,name,host,auto,remote,scripts,port=row
             drivers=[dict(label=d[0],role=d[1]) for d in connection.execute('SELECT label,role FROM driver WHERE profile=?',(ident,))]
+            # This mode only attaches Ekos to an already connected shared mount.
+            # No connectDevices, accessory initialization or implicit tracking.
+            attach_only=(sum(d['role']=='Telescopes' and d['label']=='LX200 OnStep' for d in drivers)==1
+                         and sum(d['role'] in ['CCD','CCDs'] for d in drivers)<=1
+                         and all(d['role'] in ['CCD','CCDs'] or
+                                 (d['role']=='Telescopes' and d['label']=='LX200 OnStep') or
+                                 (d['role']=='Auxiliary' and d['label']=='GPSD') for d in drivers))
             reason=None
             if not drivers:reason='profile-empty'
             elif is_simulator(name) or any(is_simulator(d['label']) for d in drivers):reason='simulator-not-allowed'
             elif host not in [None,'','localhost','127.0.0.1']:reason='remote-profile-not-supported'
             elif remote and remote!='NULL':reason='remote-drivers-not-supported'
             elif scripts and scripts!='NULL':reason='profile-scripts-not-supported'
-            elif host and (port!=7624 or auto or any(d['role'] not in ['CCD','CCDs'] for d in drivers)):reason='shared-profile-not-camera-only'
+            elif host and (port!=7624 or auto or not attach_only and any(d['role'] not in ['CCD','CCDs'] for d in drivers)):reason='shared-profile-not-camera-only'
             elif len(name)>96 or any(ord(c)<32 for c in name):reason='invalid-profile'
             result.append(dict(name=name,drivers=drivers,eligible=reason is None,reason=reason,autoconnect=bool(auto),
-                               serverMode='existing' if host else 'managed',executables=driver_executables(tuple(d['label'] for d in drivers)) if host else []))
+                               serverMode='existing' if host else 'managed',attachOnly=bool(host and attach_only),
+                               executables=driver_executables(tuple(d['label'] for d in drivers)) if host else []))
     return result
 
 
 class SessionBus(Bus):
+    def verify_attached_mount(self):
+        from camera_control import require_real_device
+        matches=[]
+        devices=self.indi('getDevices').splitlines()
+        if len(devices)>32:raise CameraError('inventory-unavailable')
+        for name in devices:
+            props=self.indi('getProperties',name).splitlines()
+            if name+'.EQUATORIAL_EOD_COORD.RA' not in props:continue
+            if self.indi('getSwitch',name,'CONNECTION','CONNECT')!='On':continue
+            if require_real_device(self,name,props)!='indi_lx200_OnStep':raise CameraError('unsupported-shared-mount')
+            for group in ['EQUATORIAL_EOD_COORD','TELESCOPE_PARK','TELESCOPE_HOME']:
+                if any(p.startswith(name+'.'+group+'.') for p in props):
+                    value=self._run([self.owner,'/KStars/INDI','org.kde.kstars.INDI.getPropertyState',name,group])
+                    if value not in ['Idle','Ok']:raise CameraError('mount-operation-active')
+            if self.indi('getSwitch',name,'TELESCOPE_TRACK_STATE','TRACK_ON')!='Off':raise CameraError('mount-tracking-active')
+            for group,element in [('TELESCOPE_MOTION_NS','MOTION_NORTH'),('TELESCOPE_MOTION_NS','MOTION_SOUTH'),
+                                  ('TELESCOPE_MOTION_WE','MOTION_WEST'),('TELESCOPE_MOTION_WE','MOTION_EAST')]:
+                if self.indi('getSwitch',name,group,element)!='Off':raise CameraError('mount-operation-active')
+            matches.append(name)
+        if len(matches)!=1:raise CameraError('connect-one-shared-mount-first')
+
     def connect_camera(self,record):
         from camera_control import require_real_device
         matches=[]
@@ -110,6 +139,7 @@ class EkosSession:
             return dict(schemaVersion=1,source='ekos-session',realOnly=True,profiles=records,ekosStatus=e,indiStatus=i,
                         state=self.state,error=error,selectedProfile=self.selected,owned=bool(self.owned and self.bus.owner==self.owned),
                         sharedServer=bool(self.record and self.record.get('serverMode')=='existing'),
+                        attachOnly=bool(self.record and self.record.get('attachOnly')),
                         serverConflict=bool(e==0 and self.port_busy()))
     def command(self,action,body):
         if action not in ['start','connect','disconnect','stop','cancel']:raise CameraError('action-denied',404)
@@ -133,6 +163,14 @@ class EkosSession:
                     if action=='start':
                         record=next((p for p in self.profile_reader() if p['name']==body.get('profile')),None)
                         if not record or not record['eligible']:raise CameraError(record['reason'] if record else 'invalid-profile')
+                        if e==2 and record.get('attachOnly'):
+                            # Explicit read-only adoption after bridge restart; do not
+                            # select a different profile or claim to have started Ekos.
+                            self.bus.verify_attached_mount()
+                            self.owned=self.bus.owner;self.record=record;self.selected=None
+                            self.state='attached';self.error=None
+                            response=dict(ok=True,accepted=True,attachedExisting=True)
+                            self.requests[key]=fingerprint,response;return response
                         if e!=0:raise CameraError('ekos-already-active')
                         if self.port_busy() and record.get('serverMode')!='existing':raise CameraError('indi-server-already-running')
                         if not self.port_busy() and record.get('serverMode')=='existing':raise CameraError('indi-server-unavailable')
@@ -145,6 +183,7 @@ class EkosSession:
                         if self.owned!=self.bus.owner:raise CameraError('session-not-owned')
                         if e not in [0,2]:raise CameraError('session-state-unavailable')
                         if action=='connect':
+                            if self.record and self.record.get('attachOnly'):raise CameraError('shared-profile-attach-only')
                             if e!=2:raise CameraError('ekos-not-ready')
                             self.error=None;self.state='connecting';self.cancel.clear()
                             if self.record and self.record.get('serverMode')=='existing':self.bus.connect_camera(self.record)
@@ -185,14 +224,19 @@ class EkosSession:
                     with self.lock:
                         e,i=self.status()
                         if self.bus.owner!=owner:raise CameraError('session-ownership-lost')
-                        if e==2 and connect and not sent:
+                        if e==2 and self.record and self.record.get('attachOnly'):
+                            try:self.bus.verify_attached_mount()
+                            except CameraError as error:
+                                if error.code not in ['connect-one-shared-mount-first','ekos-response-uncertain','ekos-unavailable']:raise
+                            else:self.state='attached';self.error=None;return
+                        if e==2 and connect and not sent and not (self.record and self.record.get('attachOnly')):
                             if self.record and self.record.get('serverMode')=='existing':self.bus.connect_camera(self.record)
                             else:self.bus.manager('connectDevices')
                             sent=True
-                        if e==2 and i==2:
+                        if e==2 and i==2 and not (self.record and self.record.get('attachOnly')):
                             if self.record and self.record.get('serverMode')=='existing':self.bus.initialize_camera(self.record)
                             self.state='connected';return
-                        if e==2 and i==3:self.state='partial';self.error='some-devices-not-connected';return
+                        if e==2 and i==3 and not (self.record and self.record.get('attachOnly')):self.state='partial';self.error='some-devices-not-connected';return
                         if e==3:raise CameraError('ekos-start-failed')
                     time.sleep(1)
                 raise CameraError('equipment-connection-timeout')

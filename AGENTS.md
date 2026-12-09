@@ -64,3 +64,11 @@
   sem assumir ppsN; ausencia gera config vazia. Esta autorizacao substitui a
   restricao anterior de preparar PPS apenas apos fio. Nao gerar pulsos nem
   afirmar validacao fisica/precisao enquanto o sinal nao estiver conectado.
+
+- Etapa2 em09/12: shared profile OnStep/GPSD pode ser ANEXADO sem connectDevices,
+  camera opcional, sem troca de perfil ativo nem conexao global. Ler
+  docs/ETAPA2-ONSTEP-HALL.md. TrackingON preexistente foi desligado; nao iniciar
+  tracking/motores para testar. HomingHall nao confirmado: GO/SET nao sao prova
+  de busca/posicao referenciada. Home somente capabilitiesreadonly; semcomandos.
+  GPS3D/KStars agora validado com Ekos conectado ocioso, incluindo Focus
+  multitrain e Mount sem flip property. Motores/sensores/reconexaoBT fisica pendentes.

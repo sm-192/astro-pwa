@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 from contextlib import nullcontext
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'integration'))
 from gps_kstars import GPSSynchronizer, NativeObserver
 
@@ -59,3 +59,33 @@ states['ekosStatus']=0;states['indiStatus']=0;assert guard.idle()
 gps.observer_snapshot.side_effect=OSError('private-error');sync.tick()
 assert sync.snapshot()['state']=='waiting-gps'  # Worker survives transport exceptions.
 print('PASS connected idle, native capture/pause/focus/align/guide/scheduler/slew/flip, INDI busy/tracking, receiver failures')
+
+class UnknownProperty(Exception):
+ def get_dbus_name(self):return 'org.freedesktop.DBus.Error.UnknownProperty'
+class LegacyProxy(Proxy):
+ def Get(self,interface,name,**kwargs):
+  if (self.module,name) in [('Focus','status'),('Mount','meridianFlipStatus')]:raise UnknownProperty()
+  return super().Get(interface,name,**kwargs)
+ def status(self,**kwargs):return states['Focus.status']
+states.update(ekosStatus=2,indiStatus=2)
+states['Mount.status']=0
+guard.bus=SimpleNamespace(get_object=lambda owner,path,**kw:LegacyProxy(path))
+assert guard.idle()
+states['Focus.status']=5;assert not guard.idle();states['Focus.status']=0
+for moving in [1,2,3,5]:
+ states['Mount.status']=moving;assert not guard.idle()
+states['Mount.status']=4;assert guard.idle()
+print('PASS legacy KStars Focus status getter and missing flip property: idle/park allowed, focus/tracking/slew/parking/errors blocked')
+
+class UnknownMethod(Exception):
+ def get_dbus_name(self):return 'org.freedesktop.DBus.Error.UnknownMethod'
+class MultiFocusProxy(LegacyProxy):
+ def status(self,*args,**kwargs):
+  if not args:raise UnknownMethod()
+  return (states['Focus.secondary'] if args[0]=='secondary' else states['Focus.status'],)
+states['Focus.secondary']=0
+guard.bus=SimpleNamespace(get_object=lambda owner,path,**kw:MultiFocusProxy(path))
+with patch('gps_kstars.focus_train_names',return_value=['primary','secondary']):
+ assert guard.idle()
+ states['Focus.secondary']=5;assert not guard.idle();states['Focus.secondary']=0
+print('PASS multi-train Focus enum struct: secondary active focus blocks GPS update too')

@@ -81,17 +81,19 @@ class MountController:
             if self.bus.prop('/KStars/Ekos','org.kde.kstars.Ekos','ekosStatus')!='2' or self.bus.prop('/KStars/Ekos','org.kde.kstars.Ekos','indiStatus') not in ['2','3']:
                 raise CameraError('ekos-not-ready')
             self.bus.mount_contract()
-            devices=self.bus.indi('getDevices').splitlines();mounts=[];cameras=[]
+            devices=self.bus.indi('getDevices').splitlines();mounts=[];cameras=[];mount_properties={}
             if len(devices)>32:raise CameraError('inventory-unavailable')
             for name in devices:
                 if len(name)>96 or any(ord(c)<32 for c in name):raise CameraError('inventory-unavailable')
                 props=self.bus.indi('getProperties',name).splitlines()
                 connected=self.bus.indi('getSwitch',name,'CONNECTION','CONNECT')=='On'
                 if connected:require_real_device(self.bus,name,props)
-                if name+'.EQUATORIAL_EOD_COORD.RA' in props and connected:mounts.append(name)
+                if name+'.EQUATORIAL_EOD_COORD.RA' in props and connected:
+                    mounts.append(name);mount_properties[name]=props
                 if name+'.CCD_EXPOSURE.CCD_EXPOSURE_VALUE' in props and connected:cameras.append(name)
             if len(mounts)!=1:raise CameraError('select-one-ekos-mount')
             device=mounts[0]
+            props=mount_properties[device]
             if self.bus.prop('/KStars/Ekos/Scheduler','org.kde.kstars.Ekos.Scheduler','status')!='0':raise CameraError('scheduler-not-idle')
             eq=vector(self.bus.prop(PATH,IFACE,'equatorialCoords'),2)
             horizontal=vector(self.bus.prop(PATH,IFACE,'horizontalCoords'),2)
@@ -107,6 +109,11 @@ class MountController:
                       tracking=True if tracking=='On' else False if tracking=='Off' else None,
                       limits=limits,limitsEnabled=self.bus.prop(PATH,IFACE,'altitudeLimitsEnabled')=='true',
                       hourAngle=finite(self.bus.prop(PATH,IFACE,'hourAngle'),-12,12))
+            # Advertised driver actions are not proof of Hall sensors or homing.
+            data['home']=dict(goAdvertised=device+'.TELESCOPE_HOME.GO' in props,
+                              setAdvertised=device+'.TELESCOPE_HOME.SET' in props,
+                              sensorSearchAdvertised=device+'.TELESCOPE_HOME.SEARCH' in props,
+                              referenceConfirmed=None,controlEnabled=False)
             if self.arm and self.arm!=dict(owner=self.bus.owner,device=device):self.arm=None
             if self.state=='parking' and data['parked'] and data['slewStatus'] in [0,1]:self.state='complete';self.issued_owner=None
             self.last=data;return data
