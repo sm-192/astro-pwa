@@ -34,7 +34,7 @@
   finally{busy=false;render();}
  }
  async function shutdown(){
-  if(pending||$('#power-confirm').value!=='DESLIGAR'){toast('Digite DESLIGAR para confirmar.','ENERGIA');return;}
+  if(pending||!data?.available||(!data?.simulated&&(!data?.realShutdownEnabled||shutdownRequested)))return;
   if(!confirm(data?.simulated?'Executar somente a simulacao? O Pi continuara ligado.':'Desligar o sistema e encerrar as operacoes em andamento?'))return;
   pending=true;render();
   try{
@@ -46,7 +46,7 @@
   }catch(e){toast(e.message,'ENERGIA');}finally{pending=false;refresh();render();}
  }
  function open(){
-  utility('Energia do sistema','<p id="power-status" role="status"></p><p id="power-connection"></p><p id="power-battery"></p><p class="hint">Percentual estimado pela curva de tensao 3S, sujeito a carga e quimica. A media por celula e calculada; nao mede cada celula. Sem estimativa de autonomia.</p><p id="power-indicators" class="hint"></p><p id="power-last" class="hint"></p><label>Confirmacao de desligamento<input id="power-confirm" autocomplete="off" placeholder="Digite DESLIGAR"></label><button id="power-shutdown">Desligar sistema</button><p class="hint">O corte fisico nao e acessivel pela PWA. Modo simulado nunca desliga o Pi nem envia comandos reais.</p>',()=>{$('#power-shutdown').addEventListener('click',shutdown);render();refresh();});
+  utility('Energia do sistema','<p id="power-status" role="status"></p><p id="power-connection"></p><p id="power-battery"></p><p class="hint">Percentual estimado pela curva de tensao 3S, sujeito a carga e quimica. A media por celula e calculada; nao mede cada celula. Sem estimativa de autonomia.</p><p id="power-indicators" class="hint"></p><p id="power-last" class="hint"></p><button id="power-shutdown">Desligar sistema</button><p class="hint">O corte fisico nao e acessivel pela PWA. Modo simulado nunca desliga o Pi nem envia comandos reais.</p>',()=>{$('#power-shutdown').addEventListener('click',shutdown);render();refresh();});
  }
  $('#battery-button').addEventListener('click',open);
  $('#system-power-button')?.addEventListener('click',open);

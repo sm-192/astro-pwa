@@ -1,12 +1,12 @@
 /* No browser server/hardware. Only local fixtures for battery and shutdown UI. */
 const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('assert/strict');
-const nodes=new Map(),events={},requests=[],toasts=[];let timer,markup='';
+const nodes=new Map(),events={},requests=[],toasts=[];let timer,markup='',confirmation=false;
 function node(){return {textContent:'',value:'',hidden:false,disabled:false,title:'',attrs:{},listeners:{},style:{setProperty(){}},classList:{toggle(){}},setAttribute(k,v){this.attrs[k]=v;},querySelector(){return this.small||(this.small=node());},addEventListener(k,v){this.listeners[k]=v;}};}
 for(const id of ['battery-button','battery-percent','battery-fill','battery-bolt','system-power-button'])nodes.set('#'+id,node());
 let status={schemaVersion:1,source:'astro-power',available:true,connected:false,simulated:true,battery:null,phase:'idle',lastValidAt:null,realShutdownEnabled:false};
 const ctx=vm.createContext({console,Date,Math,Object,Number,JSON,Boolean,Array,Uint8Array,AbortSignal,
  crypto:require('crypto').webcrypto,document:{hidden:false,addEventListener(k,f){events[k]=f;}},
- $:id=>nodes.get(id)||null,toast:t=>toasts.push(t),confirm:()=>true,
+ $:id=>nodes.get(id)||null,toast:t=>toasts.push(t),confirm:()=>confirmation,
  setInterval:f=>(timer=f,1),clearInterval(){},
  utility(t,m,f){markup=m;for(const id of m.matchAll(/id="([^"]+)"/g))nodes.set('#'+id[1],node());f();},
  fetch:async(url,options={})=>{requests.push({url,options});return {ok:true,json:async()=>url.endsWith('/status')?status:url.endsWith('/session')?{csrf:'fixture'}:{ok:true,accepted:true,simulated:true}};}
@@ -20,7 +20,7 @@ const flush=()=>new Promise(r=>setImmediate(r));
  nodes.get('#system-power-button').listeners.click();await flush();assert(markup.includes('nao mede cada celula')&&markup.includes('Sem estimativa de autonomia'));
  assert(nodes.get('#power-status').textContent.includes('SIMULACAO'));assert(nodes.get('#power-indicators').textContent.includes('3D'));
  await nodes.get('#power-shutdown').listeners.click();assert.equal(requests.filter(r=>r.options.method==='POST').length,0);
- nodes.get('#power-confirm').value='DESLIGAR';await nodes.get('#power-shutdown').listeners.click();await flush();
+ assert(!markup.includes('power-confirm'));confirmation=true;await nodes.get('#power-shutdown').listeners.click();await flush();
  const posts=requests.filter(r=>r.options.method==='POST');assert.equal(posts.length,1);assert.equal(posts[0].url,'/pwa/bridge/power/shutdown');assert.equal(posts[0].options.headers['X-Astroberry-CSRF'],'fixture');
  assert(toasts.some(t=>t.includes('Pi continua ligado')));
  status={...status,simulated:false,realShutdownEnabled:false};await timer();assert(nodes.get('#power-shutdown').disabled);
