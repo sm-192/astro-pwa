@@ -1,0 +1,30 @@
+[Unit]
+Description=Astroberry Power Control V0.4
+After=local-fs.target
+
+[Service]
+Type=simple
+User=astro-power
+Group=astroberry
+SupplementaryGroups=i2c
+ExecStart=/usr/bin/python3 -B /usr/local/lib/astroberry-power/astro_power.py serve
+Environment=PYTHONUNBUFFERED=1
+Restart=on-failure
+RestartSec=3
+RuntimeDirectory=astro-power
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+UMask=0027
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/run/astro-power
+PrivateTmp=yes
+DevicePolicy=closed
+DeviceAllow=/dev/i2c-1 rw
+RestrictAddressFamilies=AF_UNIX AF_INET
+CapabilityBoundingSet=
+TimeoutStopSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,17 @@
+{
+  "mode": "simulation",
+  "real_shutdown": false,
+  "bus": 1,
+  "address": 8,
+  "poll_seconds": 1.0,
+  "reconnect_seconds": 3.0,
+  "stale_seconds": 5.0,
+  "application_uid": 1000,
+  "mount_device": "LX200 OnStep",
+  "chemistry": "3S Li-ion/LiPo",
+  "cells": 3,
+  "capacity_mah": null,
+  "warning_mv": 10500,
+  "critical_mv": 9900,
+  "curve": [[3.0,0],[3.3,5],[3.5,10],[3.65,20],[3.7,30],[3.75,40],[3.8,50],[3.85,60],[3.9,70],[4.0,80],[4.1,90],[4.2,100]]
+}

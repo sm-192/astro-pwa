@@ -10,14 +10,22 @@ LOG_FILE="/tmp/astro-pwa-install-$(date +%Y%m%d-%H%M%S).log"
 
 WITH_INDICES=false
 SKIP_CADDY_CHECK=false
+POWER_ONLY=false
+WITH_POWER_CONTROL=false
 
 for arg in "$@"; do
     case $arg in
         --with-indices) WITH_INDICES=true ;;
         --skip-caddy-check) SKIP_CADDY_CHECK=true ;;
+        --power-only) POWER_ONLY=true ;;
+        --with-power-control) WITH_POWER_CONTROL=true ;;
         *) echo "Opção desconhecida: $arg" >&2; exit 1 ;;
     esac
 done
+
+if [[ $POWER_ONLY == true ]]; then
+    exec bash "$SCRIPT_DIR/deploy/install-power.sh"
+fi
 
 log() { echo "[$(date '+%H:%M:%S')] $*" | tee -a "$LOG_FILE"; }
 die() { log "ERRO: $*"; exit 1; }
@@ -206,3 +214,8 @@ log "=== Verificação final ==="
 
 log "Instalação concluída. Log em $LOG_FILE"
 log "Próximo: Etapa 1 — implementar backend FastAPI + frontend PWA em $PROJECT_DIR"
+
+# Optional isolated power component; do not replace the deployed PWA bridge.
+if [[ $WITH_POWER_CONTROL == true ]]; then
+    bash "$SCRIPT_DIR/deploy/install-power.sh"
+fi

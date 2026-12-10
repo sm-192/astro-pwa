@@ -1,0 +1,8 @@
+// Dedicated service user may request poweroff, never arbitrary systemd units.
+polkit.addRule(function(action, subject) {
+    if (subject.user === "astro-power" &&
+        (action.id === "org.freedesktop.login1.power-off" ||
+         action.id === "org.freedesktop.login1.power-off-multiple-sessions")) {
+        return polkit.Result.YES;
+    }
+});

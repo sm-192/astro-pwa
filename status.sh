@@ -70,3 +70,12 @@ fi
 echo
 echo "--- IP Hotspot ---"
 ip -4 addr show wlan0 2>/dev/null | grep -oP "inet \K[\d.]+" | head -1 | sed "s/^/  wlan0: /" || echo "  wlan0: nao encontrado"
+
+echo
+echo "--- Astroberry Power Control ---"
+if systemctl is-active --quiet astro-power.service; then
+    echo "  OK astro-power.service"
+    python3 "$(dirname "$0")/integration/astro_power.py" status || echo "  Telemetria de energia indisponivel"
+else
+    echo "  OPCIONAL astro-power.service ausente/inativo"
+fi

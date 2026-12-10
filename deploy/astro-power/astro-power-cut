@@ -1,0 +1,5 @@
+#!/bin/sh
+# systemd calls this only after services stop and filesystems are unmounted/RO.
+# Reboot/halt/kexec do not even import the real I2C transport.
+[ "$1" = poweroff ] || exit 0
+exec /usr/bin/timeout --signal=KILL 5s /usr/bin/python3 -B /usr/local/lib/astroberry-power/astro_power.py late-cut poweroff --confirm SYSTEM-SHUTDOWN

@@ -1,0 +1,14 @@
+[Unit]
+Description=Quiesce Astroberry operations before poweroff or reboot
+After=astro-power.service user@1000.service
+Wants=astro-power.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/true
+RemainAfterExit=yes
+ExecStop=-/usr/bin/python3 -B /usr/local/lib/astroberry-power/astro_power.py system-prepare --confirm SYSTEM-SHUTDOWN
+TimeoutStopSec=24
+
+[Install]
+WantedBy=multi-user.target

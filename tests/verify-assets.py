@@ -16,11 +16,11 @@ class Parser(HTMLParser):
 h=Parser();h.feed((p/'index.html').read_text(encoding='utf-8'))
 assert len(h.ids)==len(set(h.ids))
 assert set(h.uses)<=set(h.ids)
-assert h.scripts==['framing.js','profiles.js','data/atlas-catalog.js','data/planetarium-sky.js','vendor/d3.v3.min.js','planetarium.js','vendor/stellarium/stellarium-web-engine.js','sky-sensors.js','sky-time.js','stellarium-renderer.js','atlas.js','mosaic.js','app.js','profiles-ui.js','capture-ui.js','camera-ui.js','atlas-ui.js','planetarium-ui.js','stellarium-ui.js','sky-sensors-ui.js','sky-time-ui.js','mosaic-ui.js','planning-ui.js','desktop-ui.js','gps-ui.js','battery-ui.js','ekos-ui.js','kstars-ui.js','files-ui.js','live-ui.js','image-preview-ui.js','polar-ui.js','polar-correction-ui.js','alignment-ui.js','mount-ui.js','ekos-session-ui.js','home-ui.js','real-only-ui.js','landscape.js']
+assert h.scripts==['framing.js','profiles.js','data/atlas-catalog.js','data/planetarium-sky.js','vendor/d3.v3.min.js','planetarium.js','vendor/stellarium/stellarium-web-engine.js','sky-sensors.js','sky-time.js','stellarium-renderer.js','atlas.js','mosaic.js','app.js','profiles-ui.js','capture-ui.js','camera-ui.js','atlas-ui.js','planetarium-ui.js','stellarium-ui.js','sky-sensors-ui.js','sky-time-ui.js','mosaic-ui.js','planning-ui.js','desktop-ui.js','gps-ui.js','battery.js','battery-ui.js','ekos-ui.js','kstars-ui.js','files-ui.js','live-ui.js','image-preview-ui.js','polar-ui.js','polar-correction-ui.js','alignment-ui.js','mount-ui.js','ekos-session-ui.js','home-ui.js','real-only-ui.js','landscape.js']
 for ref in h.refs:
     assert not ref.startswith(('http:','https:','//'))
     assert (p/ref.split('?',1)[0]).is_file(),ref
-for name in ['app.js','framing.js','profiles.js','profiles-ui.js','capture-sequence.js','capture-ui.js','atlas.js','atlas-ui.js','planetarium-ui.js','battery.js','battery-ui.js','mosaic.js','mosaic-ui.js','planning-ui.js','desktop-ui.js','stellarium-renderer.js','stellarium-ui.js','sky-sensors.js','sky-sensors-ui.js','sky-time.js','sky-time-ui.js']:
+for name in ['app.js','framing.js','profiles.js','profiles-ui.js','capture-sequence.js','capture-ui.js','atlas.js','atlas-ui.js','planetarium-ui.js','battery.js','mosaic.js','mosaic-ui.js','planning-ui.js','desktop-ui.js','stellarium-renderer.js','stellarium-ui.js','sky-sensors.js','sky-sensors-ui.js','sky-time.js','sky-time-ui.js']:
     text=(p/name).read_text(encoding='utf-8')
     assert not re.search(r'fetch\s*\(|new\s+WebSocket|serviceWorker\.register',text),name
     assert '\ufffd' not in text

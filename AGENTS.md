@@ -72,3 +72,14 @@
   de busca/posicao referenciada. Home somente capabilitiesreadonly; semcomandos.
   GPS3D/KStars agora validado com Ekos conectado ocioso, incluindo Focus
   multitrain e Mount sem flip property. Motores/sensores/reconexaoBT fisica pendentes.
+
+- Power Control V0.4 implementado10/12: ler docs/POWER-CONTROL.md. Placa AUSENTE.
+  Servico astro-power independente, atual SIMULATION/real_shutdownfalse, MCU
+  simulado desconectado. Nao habilitar hardware/corte nem testar desligamento
+  real sem autorizacao expressa. GPS2D=0x11/3D=0x12; leitura5/write1 semregistrador.
+  I2C centralizado no daemon; hook final exclusivo poweroff assume lock depois
+  dele, nunca rebate reboot. Timer30s nao garante termino; GPIO handshake apenas
+  proposto. Backend continua ponte8767/RESTisolada, nao WS/FastAPI legado.
+  Instalacao isolada deploy/install-power.sh; nao executar instaladorgeral.
+  Power component/service/bridge updates authorized; firmware/rede originais
+  preservados. Padrao visual escuro preservado, nenhum tema vermelho novo.
