@@ -21,6 +21,7 @@ class PowerCore:
             b=battery(self.telemetry['battery_mv'],self.c) if fresh else None
             return dict(schemaVersion=1,source='astro-power',available=True,connected=fresh,
                         simulated=self.c['mode']=='simulation',battery=b,lastValidAt=self.valid_at,
+                        boardEnabled=self.c.get('board_enabled',True),
                         phase=self.phase,reason=self.reason,error=self.error,realShutdownEnabled=self.c['real_shutdown'],
                         board=dict(self.telemetry) if fresh else None,
                         indicators=dict(gpsFix=self.desired[0],mount=self.desired[1]),
@@ -28,6 +29,8 @@ class PowerCore:
 
     def tick(self):
         with self.lock:
+            if not self.c.get('board_enabled',True):
+                self.connected=False;self.error='board-disabled';self.desired=self.indicators();return
             if self.clock()<self.next_try:return
             try:
                 if self.bus is None:self.bus=self.factory()

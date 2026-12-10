@@ -15,7 +15,7 @@ def late_cut(action,config_path=None,factory=RawBus,runtime=RUNTIME):
     # Check action BEFORE config/importing smbus/opening I2C. Reboot cannot cut.
     if action!='poweroff':return 'skipped-'+action
     c=load_config() if config_path is None else load_config(config_path)
-    if c['mode']!='real' or not c['real_shutdown']:return 'cut-disabled'
+    if c['mode']!='real' or not c['real_shutdown'] or not c['board_enabled']:return 'cut-disabled'
     if os.geteuid()!=0:raise PermissionError('late-cut-requires-root')
     if not final_stage():return 'not-final-system-shutdown'
     runtime.mkdir(parents=True,exist_ok=True)

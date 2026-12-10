@@ -2,7 +2,7 @@
 'use strict';
 (function(){
  let data=null,busy=false,pending=false,shutdownRequested=false,warned=null,timer;
- const phases={idle:'Funcionamento normal',blocked:'Desligamento real bloqueado na configuracao',preparing:'Preparando desligamento seguro',quiesced:'Operacoes encerradas','poweroff-requested':'Linux encerrando; aguarde o corte da alimentacao',simulated:'SIMULACAO concluida: nenhum desligamento real',failed:'Falha no desligamento; confira o diagnostico',unavailable:'Servico indisponivel'};
+ const phases={idle:'Funcionamento normal',blocked:'Desligamento real bloqueado na configuracao',preparing:'Preparando desligamento seguro',quiesced:'Operacoes encerradas','poweroff-requested':'Linux encerrando; aguarde a conclusao',simulated:'SIMULACAO concluida: nenhum desligamento real',failed:'Falha no desligamento; confira o diagnostico',unavailable:'Servico indisponivel'};
  function render(){
   const b=$('#battery-button'),known=Boolean(data?.connected&&data?.battery),battery=known?data.battery:{};
   const style=AstroPower.presentation({percent:known?battery.percent:null,simulated:data?.simulated});
@@ -18,7 +18,7 @@
   if(known&&battery.state==='normal')warned=null;
   if($('#power-status')){
    $('#power-status').textContent=(data?.simulated?'SIMULACAO | ':'')+(phases[data?.phase]||'Estado indisponivel')+(shutdownRequested&&!data?.available?' | Conexao encerrada durante desligamento; confirme fisicamente o fim do processo.':'');
-   $('#power-connection').textContent=data?.available?(data.connected?'Placa: comunicacao valida':'Placa: desconectada; aguardando recuperacao'):'Servico de energia indisponivel; PWA continua funcionando.';
+   $('#power-connection').textContent=data?.available?(data.boardEnabled===false?'Placa Power Control desabilitada. O botao encerra o Linux; nao corta a alimentacao.':data.connected?'Placa: comunicacao valida':'Placa: desconectada; aguardando recuperacao'):'Servico de energia indisponivel; PWA continua funcionando.';
    $('#power-battery').textContent=known?battery.voltage.toFixed(3)+' V | media calculada: '+battery.averageCellVoltage.toFixed(3)+' V/celula | carga estimada '+style.label:'Tensao e carga desconhecidas.';
    const gps=data?.indicators?.gpsFix,mount=data?.indicators?.mount;
    $('#power-indicators').textContent='Indicadores solicitados: GPS '+(gps===3?'3D':gps===2?'2D':'sem fix')+' | montagem '+(mount===2?'GoTo':mount===1?'tracking':'parada/indisponivel')+'.';
@@ -49,6 +49,7 @@
   utility('Energia do sistema','<p id="power-status" role="status"></p><p id="power-connection"></p><p id="power-battery"></p><p class="hint">Percentual estimado pela curva de tensao 3S, sujeito a carga e quimica. A media por celula e calculada; nao mede cada celula. Sem estimativa de autonomia.</p><p id="power-indicators" class="hint"></p><p id="power-last" class="hint"></p><label>Confirmacao de desligamento<input id="power-confirm" autocomplete="off" placeholder="Digite DESLIGAR"></label><button id="power-shutdown">Desligar sistema</button><p class="hint">O corte fisico nao e acessivel pela PWA. Modo simulado nunca desliga o Pi nem envia comandos reais.</p>',()=>{$('#power-shutdown').addEventListener('click',shutdown);render();refresh();});
  }
  $('#battery-button').addEventListener('click',open);
+ $('#system-power-button')?.addEventListener('click',open);
  document.addEventListener('visibilitychange',()=>{clearInterval(timer);if(!document.hidden){refresh();timer=setInterval(refresh,2000);}});
  globalThis.powerControl={open,get snapshot(){return data;}};
  render();refresh();timer=setInterval(refresh,2000);

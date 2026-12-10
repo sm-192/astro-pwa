@@ -7,7 +7,7 @@ RUNTIME=Path('/run/astro-power')
 DEFAULTS=dict(mode='simulation',bus=1,address=8,poll_seconds=1.0,reconnect_seconds=3.0,
               stale_seconds=5.0,chemistry='3S Li-ion/LiPo',cells=3,capacity_mah=None,
               warning_mv=10500,critical_mv=9900,firmware_low_mv=9600,firmware_low_seconds=10,
-              real_shutdown=False,application_uid=1000,mount_device='LX200 OnStep',
+              real_shutdown=False,board_enabled=True,application_uid=1000,mount_device='LX200 OnStep',
               prepare_url='http://127.0.0.1:8767/pwa/bridge/power/prepare',
               curve=[[3.0,0],[3.3,5],[3.5,10],[3.65,20],[3.7,30],[3.75,40],
                      [3.8,50],[3.85,60],[3.9,70],[4.0,80],[4.1,90],[4.2,100]])
@@ -18,6 +18,7 @@ def load_config(path=CONFIG_PATH):
     if not isinstance(value,dict) or set(value)-set(DEFAULTS):raise ValueError('invalid-power-config')
     c=dict(DEFAULTS,**value)
     if c['mode'] not in ['real','simulation'] or type(c['real_shutdown']) is not bool:raise ValueError('invalid-mode')
+    if type(c['board_enabled']) is not bool:raise ValueError('invalid-board-enabled')
     for k,lo,hi in [('bus',0,255),('address',3,119),('application_uid',1,1000000),('cells',3,3)]:
         if type(c[k]) is not int or not lo<=c[k]<=hi:raise ValueError('invalid-'+k)
     for k,lo,hi in [('poll_seconds',.2,60),('reconnect_seconds',.5,120),('stale_seconds',1,300),

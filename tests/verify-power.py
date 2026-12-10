@@ -86,6 +86,20 @@ linux_core=PowerCore(real,lambda:linux_bus,prepare=lambda:events.append('prepare
 linux_core.tick();linux_core.request_shutdown('linux',notify=False,linux=True);linux_core.shutdown_thread.join(2)
 assert events==['prepare'] and linux_core.phase=='quiesced' and 1 not in linux_bus.writes and 2 not in linux_bus.writes
 
+# Real Linux shutdown is independent of an absent/disabled board. No I2C factory.
+events=[]
+standalone=PowerCore(dict(real,board_enabled=False),forbidden,
+    inhibit=lambda:events.append('inhibit'),prepare=lambda:events.append('prepare'),
+    poweroff=lambda:events.append('poweroff'))
+standalone.tick();assert standalone.snapshot()['battery'] is None
+assert standalone.snapshot()['boardEnabled'] is False
+reply=standalone.command(dict(action='shutdown',confirm='DESLIGAR',requestId='standalone-fixture-001'))
+standalone.shutdown_thread.join(2)
+assert reply['accepted'] and not reply['simulated']
+assert events==['inhibit','prepare','poweroff']
+standalone.command(dict(action='shutdown',confirm='DESLIGAR',requestId='standalone-fixture-001'))
+assert events==['inhibit','prepare','poweroff']
+
 from unittest.mock import MagicMock
 from power.client import request
 fake_socket=MagicMock();fake_socket.__enter__.return_value=fake_socket
@@ -110,6 +124,9 @@ if sys.platform.startswith('linux'):
   for action in ['reboot','halt','kexec']:
    assert late_cut(action,config_path=root/'nonexistent',factory=factory,runtime=runtime).startswith('skipped-')
   factory.assert_not_called()
+  cfg.write_text(json.dumps(dict(real,board_enabled=False)))
+  assert late_cut('poweroff',cfg,forbidden,runtime)=='cut-disabled'
+  cfg.write_text(json.dumps(real))
   with patch('power.late.os.geteuid',return_value=0),patch('power.late.final_stage',return_value=False):
    assert late_cut('poweroff',cfg,factory,runtime)=='not-final-system-shutdown'
    factory.assert_not_called()

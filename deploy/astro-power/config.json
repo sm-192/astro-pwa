@@ -1,6 +1,7 @@
 {
   "mode": "simulation",
   "real_shutdown": false,
+  "board_enabled": true,
   "bus": 1,
   "address": 8,
   "poll_seconds": 1.0,
