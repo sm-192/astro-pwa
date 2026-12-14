@@ -1,5 +1,6 @@
 
 #include <Wire.h>
+#include <avr/interrupt.h>
 #include <util/atomic.h>
 
 // ==========================================
@@ -24,6 +25,66 @@ const uint8_t RELAY_ON  = LOW;
 const uint8_t RELAY_OFF = HIGH;
 
 const uint8_t BUTTON_PRESSED = LOW;
+
+// Ajuste visual do amarelo (0..255): reduza o verde se ainda ficar esverdeado.
+// PWM de 32 niveis nos DOIS canais, inclusive D2 sem PWM por hardware.
+const uint8_t GPS_2D_RED_LEVEL = 255;
+const uint8_t GPS_2D_GREEN_LEVEL = 96;
+const unsigned long GPS_2D_BLINK_MS = 500;
+
+// Timer2 exclusivo dos LEDs GPS. Timer0/millis(), I2C e energia preservados.
+// Tick ~16 kHz / 32 fases = ~500 Hz de PWM em F_CPU=8 MHz.
+const uint8_t GPS_PWM_STEPS = 32;
+const uint8_t GPS_PORT_MASK = _BV(PD2) | _BV(PD3);
+static_assert(PIN_GPS_RED == 3 && PIN_GPS_GREEN == 2,
+              "Revisar o PWM PORTD se mudar a pinagem GPS");
+static_assert(F_CPU == 8000000UL, "PWM GPS configurado para 8 MHz");
+volatile uint8_t gpsRedDuty = 0;
+volatile uint8_t gpsGreenDuty = 0;
+volatile uint8_t gpsPwmPhase = 0;
+
+ISR(TIMER2_COMPA_vect) {
+  const uint8_t phase = gpsPwmPhase;
+  uint8_t output = 0;
+  if (phase < gpsRedDuty) output |= _BV(PD3);
+  if (phase < gpsGreenDuty) output |= _BV(PD2);
+  PORTD = (PORTD & ~GPS_PORT_MASK) | output;
+  gpsPwmPhase = (phase + 1) & (GPS_PWM_STEPS - 1);
+}
+
+void setGpsLevels(uint8_t red, uint8_t green) {
+  const uint8_t redDuty = ((uint16_t)red * GPS_PWM_STEPS + 127) / 255;
+  const uint8_t greenDuty = ((uint16_t)green * GPS_PWM_STEPS + 127) / 255;
+  ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+    gpsRedDuty = redDuty;
+    gpsGreenDuty = greenDuty;
+  }
+}
+
+void startGpsPwm() {
+  ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+    gpsRedDuty = 0;
+    gpsGreenDuty = 0;
+    gpsPwmPhase = 0;
+    TCCR2A = _BV(WGM21);  // CTC, sem saidas OC2A/OC2B por hardware.
+    TCCR2B = 0;
+    TCNT2 = 0;
+    OCR2A = (F_CPU / 8UL / 16000UL) - 1;
+    TIFR2 = _BV(OCF2A);
+    TIMSK2 = _BV(OCIE2A);
+    TCCR2B = _BV(CS21);   // Prescaler8. Nao usar tone()/analogWrite emTimer2.
+  }
+}
+
+void stopGpsPwm() {
+  ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+    TIMSK2 &= ~_BV(OCIE2A);
+    TCCR2B = 0;
+    gpsRedDuty = 0;
+    gpsGreenDuty = 0;
+    PORTD &= ~GPS_PORT_MASK;
+  }
+}
 
 const float ADC_REFERENCE = 3.3;
 const float BAT_DIVIDER = 11.0;
@@ -143,6 +204,8 @@ void authorizeCut() {
 void powerOff() {
   Serial.println(F("POWER_OFF"));
   Serial.flush();
+
+  stopGpsPwm();  // O ISR nao pode reacender LEDs depois do corte.
 
   Wire.end();
 
@@ -368,18 +431,19 @@ void updateLEDs() {
   switch (gpsState) {
 
     case GPS_NO_FIX:
-      digitalWrite(PIN_GPS_RED, blinkSlow);
-      digitalWrite(PIN_GPS_GREEN, LOW);
+      setGpsLevels(blinkSlow ? 255 : 0, 0);
       break;
 
     case GPS_FIX_2D:
-      digitalWrite(PIN_GPS_RED, HIGH);
-      digitalWrite(PIN_GPS_GREEN, HIGH);
+      if ((now / GPS_2D_BLINK_MS) % 2) {
+        setGpsLevels(GPS_2D_RED_LEVEL, GPS_2D_GREEN_LEVEL);
+      } else {
+        setGpsLevels(0, 0);
+      }
       break;
 
     case GPS_FIX_3D:
-      digitalWrite(PIN_GPS_RED, LOW);
-      digitalWrite(PIN_GPS_GREEN, HIGH);
+      setGpsLevels(0, 255);
       break;
   }
 
@@ -514,6 +578,8 @@ void setup() {
   digitalWrite(PIN_MOUNT_LED, LOW);
 
   analogReference(DEFAULT);
+
+  startGpsPwm();
 
   Serial.begin(9600);
 

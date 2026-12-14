@@ -24,10 +24,18 @@ Botao longo2s solicita shutdown; pressionamento inicial de partida ignorado ate 
 
 ## Comportamento de bancada
 
-O setup assume o selo imediatamente ao receber alimentacao, inclusive via USBasp. Nao existe um modo de armamento separado. A3 sem bateria pode disparar LOW_BATTERY apos10s; POWER_LED pisca em shutdown solicitado/corteaguardando, fica fixo no funcionamento normal. GPSvermelho pisca semfix, amarelofixo2D, verdefixo3D. Montagem apagado/parada, fixo/tracking, piscando/GoTo.
+O setup assume o selo imediatamente ao receber alimentacao, inclusive via USBasp. Nao existe um modo de armamento separado. A3 sem bateria pode disparar LOW_BATTERY apos10s; POWER_LED pisca em shutdown solicitado/corteaguardando, fica fixo no funcionamento normal. GPSvermelho pisca semfix, amarelopiscante2D, verdefixo3D. Montagem apagado/parada, fixo/tracking, piscando/GoTo.
 
 Serial9600 inclui diagnosticos e comandos destrutivos SHUTDOWN/CUT/OFF. OFF corta imediatamente e nao deve ser usado com o Pi ligado. Nao conectar serial/hardware sem conferir niveis3,3V e alimentacao.
 
 ## Limites de validacao
 
-Fonte compila (7176bytesflash/467RAM). Comunicacao real5bytes e eco de todosindicadores confirmados no Pi14/12/2026. Firmware em execucao nao fornece versao/hash porI2C: sua igualdade binaria comesta fonte nao pode ser comprovada remotamente. CalibracaoADC e comportamentoeletrico/rele exigem validacao fisica. Nenhum teste de corte real realizado nesta entrega.
+Fonte compila (7426bytesflash/470RAM). Comunicacao real5bytes e eco de todosindicadores confirmados no Pi14/12/2026. Firmware em execucao nao fornece versao/hash porI2C: sua igualdade binaria comesta fonte nao pode ser comprovada remotamente. CalibracaoADC e comportamentoeletrico/rele exigem validacao fisica. Nenhum teste de corte real realizado nesta entrega.
+
+## Ajuste GPS2D por PWM - 14/12/2026
+
+GPS2D agora pisca500msaceso/500msapagado. Ajustar GPS_2D_RED_LEVEL255 e GPS_2D_GREEN_LEVEL96 no inicio do main.cpp; se ainda ficar verde, reduzir GREEN_LEVEL. Valores sao0..255 com32niveis efetivos (~8unidades porpasso); cor depende dosLEDs/resistores e ainda nao validada fisicamente.
+
+D2 nao temPWMhardware: Timer2 CTC geraPWMsoftware nosDOIScanaisD3vermelho/D2verde em~504Hz(8MHz/prescaler8/OCR2A61/32fases). ISR usaPORTD apenasbits2/3; Timer0/millis, D4montagem/D5POWER/D6rele permanecem comseucontrole original. Timer2 ficareservado: nao usar tone()/analogWriteTimer2 junto. O corte desabilitaTimer2 e zeraamboscanais paraimpedirreacendimento. GPSsemfix continua vermelho piscante;3D verdecontinuo. Protocolo/limiares/temporizadoresenergia intactos.
+
+Validacao: compilacao AVR e tests/verify-power-firmware.py comg++/registradoresArduino falsos exercitam o firmwareREAL semhardware. Teste nao mede jitterCPU, cor/eletrica oulatenciaI2Cfisica. Fonte atualizada, NAOgravada; MCU ainda executa firmwareanterior ateupload presencial. Encerrar oPi antesdeprogramar/resetar o controlador que sustenta seu rele.
