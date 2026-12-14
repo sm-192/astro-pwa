@@ -22,6 +22,7 @@ class PowerCore:
             return dict(schemaVersion=1,source='astro-power',available=True,connected=fresh,
                         simulated=self.c['mode']=='simulation',battery=b,lastValidAt=self.valid_at,
                         boardEnabled=self.c.get('board_enabled',True),
+                        shutdownThresholdMv=self.c.get('host_shutdown_mv'),
                         phase=self.phase,reason=self.reason,error=self.error,realShutdownEnabled=self.c['real_shutdown'],
                         board=dict(self.telemetry) if fresh else None,
                         indicators=dict(gpsFix=self.desired[0],mount=self.desired[1]),
@@ -36,6 +37,9 @@ class PowerCore:
                 if self.bus is None:self.bus=self.factory()
                 data=decode(self.bus.read());reconnected=not self.connected
                 self.connected=True;self.telemetry=data;self.valid_at=self.wall();self.valid_mono=self.clock();self.error=None
+                threshold=self.c.get('host_shutdown_mv')
+                if self.c['mode']=='real' and threshold is not None and data['battery_mv']<=threshold and self.phase=='idle':
+                    self.request_shutdown('battery')
                 if reconnected:self.event('board communication restored');self.sent=None
                 level=battery(data['battery_mv'],self.c)['state']
                 if level!=self.battery_state and level in ['low','critical']:self.event('battery '+level)
@@ -59,7 +63,7 @@ class PowerCore:
     def request_shutdown(self,reason,notify=True,linux=False):
         with self.lock:
             if self.phase!='idle':return dict(ok=True,accepted=True,simulated=self.c['mode']=='simulation',phase=self.phase)
-            if reason not in ['pwa','mcu','linux','diagnostic']:raise ValueError('invalid-shutdown-reason')
+            if reason not in ['pwa','mcu','linux','diagnostic','battery']:raise ValueError('invalid-shutdown-reason')
             simulated=self.c['mode']=='simulation'
             if not simulated and not self.c['real_shutdown']:
                 self.phase='blocked';self.reason=reason;self.event('shutdown requested but real shutdown is disabled')

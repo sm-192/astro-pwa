@@ -14,6 +14,15 @@ from power.core import PowerCore
 from power.indi import mount_state
 
 c=copy.deepcopy(DEFAULTS);now=[0.0]
+with tempfile.TemporaryDirectory() as tmp:
+ cfg=Path(tmp)/'config.json'
+ for value in [True,9600.0,9601,5999,'9600']:
+  cfg.write_text(json.dumps(dict(host_shutdown_mv=value)))
+  try:load_config(cfg)
+  except ValueError:pass
+  else:raise AssertionError('invalid host shutdown threshold accepted')
+ for value in [None,9600]:
+  cfg.write_text(json.dumps(dict(host_shutdown_mv=value)));assert load_config(cfg)['host_shutdown_mv']==value
 assert GPS_COMMANDS=={0:0x10,2:0x11,3:0x12}
 assert MOUNT_COMMANDS=={0:0x20,1:0x21,2:0x22}
 assert decode([0,56,49,1,2])==dict(power=0,battery_mv=12600,gps=1,mount=2)
@@ -79,6 +88,20 @@ real=dict(c,mode='real',real_shutdown=True);bus=MockBus(real);bus.connected=True
 real_core=PowerCore(real,lambda:bus,prepare=lambda:events.append('prepare'),poweroff=lambda:events.append('poweroff'))
 real_core.tick();real_core.request_shutdown('pwa');real_core.shutdown_thread.join(2)
 assert events==['prepare','poweroff'] and 2 not in bus.writes
+
+# Optional host guard acts on the first valid low reading, not firmware's 10s timer.
+events=[];guard_bus=MockBus(real);guard_bus.connected=True;guard_bus.mv=9601
+guard=PowerCore(dict(real,host_shutdown_mv=9600),lambda:guard_bus,
+    inhibit=lambda:events.append('inhibit'),prepare=lambda:events.append('prepare'),
+    poweroff=lambda:events.append('poweroff'))
+guard.tick();assert guard.phase=='idle' and events==[]
+guard_bus.mv=9600;guard.tick();guard.shutdown_thread.join(2)
+assert guard.reason=='battery' and events==['inhibit','prepare','poweroff']
+assert guard_bus.writes.count(1)==1 and 2 not in guard_bus.writes
+guard.tick();assert events==['inhibit','prepare','poweroff']
+sim_guard_bus=MockBus(c);sim_guard_bus.connected=True;sim_guard_bus.mv=9600
+sim_guard=PowerCore(dict(c,host_shutdown_mv=9600),lambda:sim_guard_bus,prepare=forbidden,poweroff=forbidden)
+sim_guard.tick();assert sim_guard.phase=='idle'
 disabled=PowerCore(dict(real,real_shutdown=False),lambda:bus,prepare=forbidden,poweroff=forbidden)
 assert not disabled.request_shutdown('pwa')['accepted'] and 2 not in bus.writes
 linux_bus=MockBus(real);linux_bus.connected=True;events=[]
