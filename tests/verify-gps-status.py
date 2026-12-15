@@ -79,6 +79,27 @@ now[0]+=16
 assert m.observer_snapshot()['observer'] is None
 m.connected=False;assert m.observer_snapshot()['observer'] is None
 
+# NMEA TPV may omit leap metadata. Fresh PPS UTC must agree for the SAME device.
+import datetime
+base=datetime.datetime(2026,12,15,12,tzinfo=datetime.timezone.utc).timestamp()
+def pps_monitor(pps_device='fixture',offset=0,stale=False,precision=-20):
+ now[0]=500
+ monitor=GPSMonitor(authorized=lambda:True,clock=lambda:now[0],connector=connector)
+ monitor.thread=Mock();monitor.thread.is_alive.return_value=True;monitor.connected=True
+ monitor.ingest({'class':'SKY','device':'fixture','nSat':12,'uSat':7})
+ for i in range(3):
+  step=i*(4 if stale else 1)
+  now[0]=500+step
+  monitor.ingest({'class':'PPS','device':pps_device,'real_sec':int(base+step+offset),'real_nsec':0,'precision':precision})
+  if stale:now[0]+=3
+  monitor.ingest({'class':'TPV','device':'fixture','mode':3,'lat':-10,'lon':30,'altMSL':500,'altHAE':530,
+      'time':datetime.datetime.fromtimestamp(base+step+(3 if stale else 0),datetime.timezone.utc).isoformat()})
+ return monitor
+monitor=pps_monitor();o=monitor.observer_snapshot()['observer']
+assert o['timeSource']=='gpsd' and o['timeValidation']=='gpsd-pps-agreement'
+for monitor in [pps_monitor('other'),pps_monitor(offset=10),pps_monitor(stale=True),pps_monitor(precision=2)]:
+ assert monitor.observer_snapshot()['observer']['timeSource']=='pi-clock'
+
 # Transport is fake too: fixed WATCH only, fragmented lines, reconnect cleanup.
 allowed = [True]
 class FakeSocket:

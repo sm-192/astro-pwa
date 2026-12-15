@@ -26,7 +26,12 @@ class RealIndicators:
     def __call__(self):
         try:fix=self.gps.snapshot().get('fix') or 0
         except Exception:fix=0
-        try:mount=mount_state(inventory(self.c['mount_device']),self.c['mount_device'])
+        try:
+            name=self.c['mount_device']
+            def ready(v):
+                connection=v.get((name,'CONNECTION'),{}).get('values',{}).get('CONNECT')
+                return connection=='Off' or connection=='On' and all((name,p) in v for p in ['EQUATORIAL_EOD_COORD','TELESCOPE_TRACK_STATE'])
+            mount=mount_state(inventory(name,wait_seconds=2,ready=ready),name)
         except Exception:mount=0
         return fix if fix in [2,3] else 0,mount
 

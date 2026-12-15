@@ -1,0 +1,112 @@
+"""Bluetooth/native motion fixtures. No D-Bus, INDI writes, motors or shutdown."""
+from pathlib import Path
+import sys,time,threading
+from types import SimpleNamespace
+from unittest.mock import patch,Mock
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'integration'))
+from mount_link import NativeMount,MountLink
+from mount_bluetooth import select
+from operation_gate import OperationGate
+from camera_control import CameraError
+
+def rejects(function,code=None):
+ try:function()
+ except (CameraError,ValueError) as e:
+  if code:assert getattr(e,'code',str(e))==code,(e,code)
+ else:raise AssertionError('unsafe action accepted')
+
+objects={'/fake':{'org.bluez.Device1':{'Name':'OTHER','Address':'00:00:00:00:00:01'}}}
+rejects(lambda:select(objects),'select-one-onstepx')
+objects['/onstep']={'org.bluez.Device1':{'Name':'ONSTEPX','Address':'00:00:00:00:00:02'}}
+assert select(objects)[0]=='/onstep'
+rejects(lambda:select(objects,'00:00:00:00:00:01'),'select-one-onstepx')
+
+def inventory(**kwargs):
+ v={}
+ def put(p,values,state='Ok'):v['M',p]=dict(values=values,state=state)
+ put('DRIVER_INFO',dict(DRIVER_EXEC='indi_lx200_OnStep'))
+ put('CONNECTION',dict(CONNECT='On',DISCONNECT='Off'))
+ put('DEVICE_PORT',dict(PORT='/dev/rfcomm0'))
+ put('TELESCOPE_PARK',dict(PARK='Off'))
+ put('EQUATORIAL_EOD_COORD',dict(RA='0',DEC='0'))
+ put('TELESCOPE_TRACK_STATE',dict(TRACK_ON='Off',TRACK_OFF='On'))
+ put('TELESCOPE_MOTION_NS',dict(MOTION_NORTH='Off',MOTION_SOUTH='Off'))
+ put('TELESCOPE_MOTION_WE',dict(MOTION_WEST='Off',MOTION_EAST='Off'))
+ put('TELESCOPE_SLEW_RATE',dict(SLOW='On',MEDIUM='Off',FAST='Off',MAX='Off'))
+ put('OnStep Status',{'Error':'None'})
+ return v
+
+with patch('mount_link.inventory',side_effect=inventory),patch('mount_link.shutting_down',return_value=False):
+ native=NativeMount();assert native.read()['connected'];native.send=Mock();native.initiate=Mock()
+ for direction,group,element in [('north','NS','MOTION_NORTH'),('south','NS','MOTION_SOUTH'),('east','WE','MOTION_EAST'),('west','WE','MOTION_WEST')]:
+  native.move(direction,0)
+  assert native.initiate.call_args.args[0]=='TELESCOPE_MOTION_'+group
+  assert native.initiate.call_args.args[1][element]=='On'
+ rejects(lambda:native.move('north',3),'invalid-bench-rate')
+ rejects(lambda:native.move('north',True),'invalid-bench-rate')
+ rejects(lambda:native.move('north',0,10),'invalid-bench-duration')
+ native.stop();assert native.send.call_args.args==('TELESCOPE_TRACK_STATE',dict(TRACK_ON='Off',TRACK_OFF='On'))
+ with patch('mount_link.inventory',return_value={('sim','DRIVER_INFO'):dict(values={'DRIVER_EXEC':'indi_simulator_telescope'})}):
+  rejects(native.read,'select-one-real-onstep-driver')
+ unsafe=inventory();unsafe['M','TELESCOPE_PARK']['values']={}
+ with patch('mount_link.inventory',return_value=unsafe):rejects(lambda:native.move('north',0),'mount-not-idle-or-parked')
+ fault=inventory();fault['M','OnStep Status']['values']['Error']='Below Horizon Limit'
+ with patch('mount_link.inventory',return_value=fault):rejects(lambda:native.move('east',0),'onstep-controller-error')
+
+native=NativeMount();native.name='M'
+with patch('mount_link.shutting_down',return_value=True),patch('mount_link.socket.create_connection') as connect:
+ rejects(lambda:native.send('TELESCOPE_TRACK_STATE',dict(TRACK_ON='On')),'system-shutting-down')
+ rejects(lambda:native.send('TELESCOPE_MOTION_NS',dict(MOTION_NORTH='On')),'system-shutting-down')
+ rejects(lambda:native.send('CONNECTION',dict(CONNECT='On')),'system-shutting-down')
+ connect.assert_not_called()
+
+class FakeObserver:
+ def __enter__(self):return self
+ def __exit__(self,*args):pass
+ def settimeout(self,*args):pass
+ def sendall(self,data):assert b'getProperties' in data
+ def recv(self,size):return b'<setSwitchVector device="M" name="TELESCOPE_MOTION_WE" state="Busy"><oneSwitch name="MOTION_EAST">On</oneSwitch><oneSwitch name="MOTION_WEST">Off</oneSwitch></setSwitchVector>'
+native=NativeMount(lease=Mock(return_value={'token':'fixture'}),activate=Mock());native.name='M';native.send=Mock()
+with patch('mount_link.socket.create_connection',return_value=FakeObserver()):
+ native.initiate('TELESCOPE_MOTION_WE',dict(MOTION_EAST='On',MOTION_WEST='Off'),2,None)
+ native.activate.assert_called_once_with({'token':'fixture'})
+ event=threading.Event();event.set();native.send.reset_mock()
+ rejects(lambda:native.initiate('TELESCOPE_MOTION_WE',dict(MOTION_EAST='On'),2,event),'cancelled')
+ native.send.assert_not_called()
+
+class FakeNative:
+ def __init__(self):self.calls=[];self.moving=False;self.tracking=False
+ def read(self):return dict(connected=True,moving=self.moving,tracking=self.tracking,parked=False)
+ def stop(self):self.calls.append('stop');self.moving=self.tracking=False
+ def wait_stopped(self):return self.read()
+ def move(self,direction,rate,duration=.4,cancel=None):self.calls.append(('move',direction,rate));self.moving=True
+ def track(self,cancel=None):self.calls.append('track');self.tracking=True
+camera=SimpleNamespace(arm=None,run=None,live=None)
+mount=SimpleNamespace(arm=None,issued_owner=None)
+session=SimpleNamespace()
+native=FakeNative();link=MountLink(OperationGate(),camera,mount,session,native,helper=Mock())
+counter=0
+def command(action,**body):
+ global counter
+ counter+=1;return link.command(action,dict(requestId=f'fixture-{counter:020}',**body))
+with patch('mount_link.shutting_down',return_value=False),patch('mount_link.inventory',return_value={}):
+ rejects(lambda:command('jog',direction='north',rate=0),'bench-not-armed')
+ rejects(lambda:command('arm'),'bench-confirmation-required')
+ command('arm',benchConfirm='MOTORES EM BANCADA');assert link.armed_until>time.monotonic()
+ rejects(lambda:command('jog',direction='bad',rate=0),'invalid-direction')
+ response=command('jog',direction='east',rate=0);assert response['accepted']
+ deadline=time.monotonic()+2
+ while link.state!='idle' and time.monotonic()<deadline:time.sleep(.02)
+ assert link.state=='idle' and link.error is None and not native.moving
+ assert ('move','east',0) in native.calls and native.calls[-1]=='stop'
+ command('tracking');time.sleep(.05);command('stop')
+ deadline=time.monotonic()+2
+ while link.state!='idle' and time.monotonic()<deadline:time.sleep(.02)
+ assert not native.tracking and not native.moving and link.armed_until==0
+ camera.arm={'owner':'fixture'};rejects(lambda:command('scan'),'disable-equipment-first');camera.arm=None
+ camera.run={'finished':False};rejects(lambda:command('scan'),'capture-active');camera.run=None
+ body=dict(requestId='same-request-fixture-001',benchConfirm='MOTORES EM BANCADA')
+ link.command('arm',body);before=len(native.calls);link.command('arm',body);assert len(native.calls)==before
+ rejects(lambda:link.command('scan',dict(requestId=body['requestId'])),'request-id-reused')
+ with patch('mount_link.shutting_down',return_value=True):rejects(lambda:command('scan'),'system-shutting-down')
+print('PASS mount link: ONSTEPX-only selection, real driver, RA/DEC mappings, bounded rates/jog, stop/tracking cleanup, explicit arming, capture/ownership/shutdown guards, idempotence; NO hardware')

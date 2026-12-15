@@ -15,8 +15,10 @@ from gps_status import GPS
 from gps_kstars import GPSSynchronizer
 from power_backend import PowerBridge,authorized_prepare,prepare_operations
 from power.client import shutting_down
+from mount_link import MountLink
 
 SLOTS=threading.BoundedSemaphore(2)
+LINK_SLOTS=threading.BoundedSemaphore(2)
 LIVE_SLOTS=threading.BoundedSemaphore(2)
 CAMERA=CameraController()
 GATE=OperationGate()
@@ -25,6 +27,7 @@ CAMERA.operation_guard=GATE.check
 CAMERA.mount_allowed=MOUNT.camera_allowed
 CAMERA.equipment_guard=MOUNT.capture_allowed
 SESSION=EkosSession(GATE,CAMERA,MOUNT)
+MOUNT_LINK=MountLink(GATE,CAMERA,MOUNT,SESSION)
 FILES=CaptureFiles(CAMERA.root,lambda: CAMERA.run['relative'] if CAMERA.run and not CAMERA.run.get('finished') else None)
 FILE_SLOTS=threading.BoundedSemaphore(2)
 PREVIEW=ImagePreview(FILES,CAMERA.completed_image)
@@ -68,6 +71,12 @@ class Handler(BaseHTTPRequestHandler):
             if path.scheme or path.netloc:return self.reply(400,{'error':'invalid-path'})
         except ValueError:return self.reply(400,{'error':'invalid-url'})
         if path.path.startswith('/pwa/bridge/files'):return self.files(path)
+        if path.path=='/pwa/bridge/mount-link':
+            if path.query:return self.reply(400,{'error':'invalid-query'})
+            if self.headers.get('Sec-Fetch-Site')=='cross-site':return self.reply(403,{'error':'origin-denied'})
+            if not LINK_SLOTS.acquire(blocking=False):return self.reply(429,{'error':'busy'})
+            try:return self.reply(200,dict(MOUNT_LINK.snapshot(),csrf=CAMERA.csrf))
+            finally:LINK_SLOTS.release()
         if path.path in ['/pwa/bridge/power/status','/pwa/bridge/power/battery']:
             if path.query:return self.reply(400,{'error':'invalid-query'})
             if self.headers.get('Sec-Fetch-Site')=='cross-site':return self.reply(403,{'error':'origin-denied'})
@@ -241,13 +250,15 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(400,{'error':'invalid-request'})
                 self.connection.settimeout(3)
                 if self.rfile.read(2)!=b'{}':return self.reply(400,{'error':'invalid-request'})
+                MOUNT_LINK.cancel.set();MOUNT_LINK.armed_until=0
                 return self.reply(200,prepare_operations(CAMERA,MOUNT,POLAR,ALIGNMENT))
             polar=path.path.startswith('/pwa/bridge/polar/')
             alignment=path.path.startswith('/pwa/bridge/alignment/')
             mount=path.path.startswith('/pwa/bridge/mount/')
             session=path.path.startswith('/pwa/bridge/session/')
             power=path.path.startswith('/pwa/bridge/power/')
-            prefix='/pwa/bridge/power/' if power else '/pwa/bridge/session/' if session else '/pwa/bridge/mount/' if mount else '/pwa/bridge/alignment/' if alignment else '/pwa/bridge/polar/' if polar else '/pwa/bridge/camera/'
+            link=path.path.startswith('/pwa/bridge/mount-link/')
+            prefix='/pwa/bridge/mount-link/' if link else '/pwa/bridge/power/' if power else '/pwa/bridge/session/' if session else '/pwa/bridge/mount/' if mount else '/pwa/bridge/alignment/' if alignment else '/pwa/bridge/polar/' if polar else '/pwa/bridge/camera/'
             if not path.path.startswith(prefix):return self.reply(405,{'error':'read-only'})
             origin=urlsplit(self.headers.get('Origin',''))
             if origin.scheme not in ['http','https'] or origin.netloc!=self.headers.get('Host'):
@@ -257,10 +268,10 @@ class Handler(BaseHTTPRequestHandler):
             token=self.headers.get('X-Astroberry-CSRF','')
             if not hmac.compare_digest(token.encode(),CAMERA.csrf.encode()):
                 return self.reply(403,{'error':'session-expired'})
-            allowed=['shutdown'] if power else ['start','connect','disconnect','stop','cancel'] if session else ['arm','release','limits','park','unpark','goto','cancel'] if mount else ['solve','capture','goto','cancel'] if alignment else ['reset','measure','capture','refresh','capture-refresh','cancel'] if polar else ['arm','release','recover','start','pause','resume','abort','live-start','live-stop','live-zoom','clear']
+            allowed=['scan','pair','connect','disconnect','arm','release','jog','tracking','stop'] if link else ['shutdown'] if power else ['start','connect','disconnect','stop','cancel'] if session else ['arm','release','limits','park','unpark','goto','cancel'] if mount else ['solve','capture','goto','cancel'] if alignment else ['reset','measure','capture','refresh','capture-refresh','cancel'] if polar else ['arm','release','recover','start','pause','resume','abort','live-start','live-stop','live-zoom','clear']
             if path.path[len(prefix):] not in allowed:
                 return self.reply(404,{'error':'action-denied'})
-            if not power and shutting_down() and path.path[len(prefix):] not in ['abort','cancel','live-stop','release']:
+            if not power and shutting_down() and path.path[len(prefix):] not in ['abort','cancel','live-stop','release','stop']:
                 return self.reply(409,{'error':'system-shutting-down'})
             if self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('Transfer-Encoding'):
                 return self.reply(415,{'error':'json-required'})
@@ -269,13 +280,18 @@ class Handler(BaseHTTPRequestHandler):
             self.connection.settimeout(5)
             body=json.loads(self.rfile.read(size))
         except (ValueError,UnicodeError,TimeoutError):return self.reply(400,{'error':'invalid-request'})
-        if not SLOTS.acquire(blocking=False):return self.reply(429,{'error':'busy'})
+        slots=LINK_SLOTS if link else SLOTS
+        acquired=False
+        if not (link and path.path[len(prefix):]=='stop'):
+            if not slots.acquire(blocking=False):return self.reply(429,{'error':'busy'})
+            acquired=True
         try:
-            result=(POWER if power else SESSION if session else MOUNT if mount else ALIGNMENT if alignment else POLAR if polar else CAMERA).command(path.path[len(prefix):],body)
+            result=(MOUNT_LINK if link else POWER if power else SESSION if session else MOUNT if mount else ALIGNMENT if alignment else POLAR if polar else CAMERA).command(path.path[len(prefix):],body)
             return self.reply(200,result)
         except (CameraError,PolarError,FileError) as e:return self.reply(e.status,{'error':e.code})
         except Exception:return self.reply(502,{'error':'command-response-uncertain'})
-        finally:SLOTS.release()
+        finally:
+            if acquired:slots.release()
     def deny(self):self.reply(405,{'error':'read-only'})
     do_PUT=do_DELETE=do_PATCH=do_OPTIONS=deny
 

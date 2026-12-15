@@ -58,7 +58,7 @@ class GPSMonitor:
         self.records = {}
 
     def ingest(self, report):
-        if not isinstance(report, dict) or report.get('class') not in ['SKY', 'TPV']:
+        if not isinstance(report, dict) or report.get('class') not in ['SKY', 'TPV', 'PPS']:
             return
         device = report.get('device')
         if not isinstance(device, str) or not 0 < len(device) <= 256:
@@ -67,6 +67,12 @@ class GPSMonitor:
             if device not in self.records and len(self.records) >= 8:
                 return
             rec = self.records.setdefault(device, {})
+            if report['class']=='PPS':
+                seconds,nanos=report.get('real_sec'),report.get('real_nsec')
+                if type(seconds) is int and 1577836800<=seconds<=4133980800 and type(nanos) is int and 0<=nanos<1000000000 and numeric(report.get('precision'),-40,0):
+                    rec['ppsUTC']=(seconds+nanos/1e9,self.clock())
+                else:rec.pop('ppsUTC',None)
+                return
             if report['class'] == 'SKY':
                 # gpsd interleaves DOP-only reports with complete satellite lists.
                 # An omitted field is not a new zero or a refreshed measurement.
@@ -113,9 +119,14 @@ class GPSMonitor:
                             if previous and not continuous:rec.pop('gpsUTC', None)
                             rec['timeCount'] = rec.get('timeCount', 0)+1 if continuous else 1
                             rec['timeSequence'] = (utc, self.clock())
-                        # Leap-second knowledge is required before using GNSS UTC.
-                        if rec.get('timeCount', 0) >= 3 and type(report.get('leapseconds')) is int and 0 < report['leapseconds'] < 64 and (not rec.get('gpsUTC') or rec['gpsUTC'][0] != utc):
+                        # NMEA UTC may omit leap metadata. Accept only if independently
+                        # corroborated by fresh GPSD PPS UTC from this SAME receiver.
+                        leap_known=type(report.get('leapseconds')) is int and 0<report['leapseconds']<64
+                        pps=rec.get('ppsUTC')
+                        pps_agrees=bool(pps and 0<=self.clock()-pps[1]<=2 and abs(pps[0]+self.clock()-pps[1]-utc)<=1.5)
+                        if rec.get('timeCount', 0) >= 3 and (leap_known or pps_agrees) and (not rec.get('gpsUTC') or rec['gpsUTC'][0] != utc):
                             rec['gpsUTC'] = (utc, self.clock())
+                            rec['timeValidation']='leap-metadata' if leap_known else 'gpsd-pps-agreement'
                     except (ValueError, TypeError, AttributeError, AssertionError, OverflowError):
                         if 'time' in report:
                             rec.pop('gpsUTC', None);rec.pop('timeSequence', None);rec['timeCount'] = 0
@@ -167,7 +178,8 @@ class GPSMonitor:
             result['observer'] = dict(position, source='gpsd', fix=rec['mode'],
                 heightEllipsoid=rec.get('ellipsoidHeight') if rec['mode']==3 and now-rec.get('ellipsoidAt', -1e9)<=FRESH_SECONDS else None,
                 utc=(utc[0]+now-utc[1] if trusted else time.time())*1000,
-                timeSource='gpsd' if trusted else 'pi-clock', elevationReference='MSL' if position['elevation'] is not None else None)
+                timeSource='gpsd' if trusted else 'pi-clock',timeValidation=rec.get('timeValidation') if trusted else None,
+                elevationReference='MSL' if position['elevation'] is not None else None)
             return result
 
     def _monitor(self):

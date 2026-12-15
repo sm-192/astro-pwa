@@ -1,0 +1,93 @@
+# OnStepX: Bluetooth e testes de bancada
+
+A implementação está disponível na PWA, mas **a rotação física de RA e DEC ainda não foi validada**. A controladora informada é uma FYSETC E4 com TMC2209, funcional fora da PWA. Não considerar a montagem 100% operacional antes de concluir os testes presenciais.
+
+## Conectar pela PWA
+
+Acesse `http://astroberry.local/pwa/` e toque em **OnStepX**, na barra superior, ou em **Bluetooth**, no menu lateral:
+
+1. Use **Buscar ONSTEPX** e selecione a controladora.
+2. Se necessário, informe o PIN e use **Parear**. O PIN é transitório e apagado do campo; não é armazenado nem registrado em logs.
+3. Use **Conectar montagem**. A interface mostra separadamente os estados do Bluetooth, do driver e dos motores.
+
+A conexão é Bluetooth clássico SPP pelo Raspberry Pi, não Web Bluetooth ou BLE no navegador. O pareamento válido existente é preservado. O endereço do equipamento e o canal não estão codificados no repositório; um novo binding consulta o SDP. Um `/dev/rfcomm0` associado a outro dispositivo é rejeitado.
+
+Somente o driver real `indi_lx200_OnStep`, no servidor INDI existente em `127.0.0.1:7624`, abre a porta serial. A PWA não cria uma segunda conexão serial. Depois de conectar, anexa o perfil existente OnStep/GPSD ao Ekos sem `connectDevices` global ou inicialização automática de câmera, foco e rotador.
+
+O driver pode iniciar rastreio ao conectar. A ponte solicita abort, rastreio desligado e direções desligadas, e confere a parada antes de liberar a bancada. Não há GoTo, Park ou Home automático. Não é garantido que o driver/firmware nunca produza um breve rastreio durante a conexão.
+
+## Controles de bancada
+
+Confirme **motores livres, fora da montagem**, e habilite os controles. A habilitação fica somente na memória, expira após 120 segundos e não é restaurada automaticamente após reinício ou perda de estado/conexão.
+
+- RA: leste e oeste. DEC: norte e sul.
+- Pulsos de 0,4, 1 ou 2 segundos, com parada automática.
+- Velocidades anunciadas pelo driver, de 0,25× a 48×. Half-Max e Max ficam excluídas.
+- Teste de rastreio por 10 segundos.
+- **Parar tudo** aborta os movimentos, desliga o rastreio e desabilita a bancada.
+
+Captura ativa, propriedade de outro fluxo, montagem estacionada, erro da controladora, estado incompleto e desligamento do sistema bloqueiam novos movimentos. O erro da OnStep é mostrado na interface. Fechar ou ocultar a página também solicita parada.
+
+**Regra para testes executados pelo agente:** pedir e aguardar confirmação específica antes de cada movimento, informando eixo, sentido, velocidade e duração. Avisar imediatamente antes. Uma confirmação de um pulso não autoriza uma sequência. Paradas de segurança continuam automáticas.
+
+Os controles astronômicos existentes de GoTo, centragem e alinhamento polar mantêm suas próprias habilitações e limites. A bancada não valida sentido físico dos eixos, posição Home, sensores Hall, limites mecânicos ou precisão. Antes de instalar os motores na montagem, referenciar novamente a posição física e conferir esses itens.
+
+## Parada independente da PWA
+
+`astro-mount-link.service` mantém um broker local, separado da ponte HTTP. Ele executa como root com `NoNewPrivileges`, capabilities limitadas a `NET_ADMIN` e `NET_RAW`, e socket Unix `0660` acessível somente ao grupo astroberry. As solicitações também verificam o UID do processo. A ponte da PWA continua sem root e com sua proteção original.
+
+As ações são fixas; não há execução de shell, comando arbitrário, URL remota ou porta serial livre. O helper e o broker instalados são arquivos pertencentes a root. Não foi mantida uma regra ampla de sudo para a PWA.
+
+Antes de enviar movimento, registra-se uma reserva independente com prazo absoluto de **duração solicitada + 3 segundos**. A ponte aguarda o eco `setSwitchVector` do início pelo INDI; só então ativa a contagem do pulso, sem poder ultrapassar aquele prazo absoluto. Isso evita contar toda a duração enquanto o comando ainda está na fila do driver.
+
+Se o cliente ou a ponte desaparecer, a reserva ainda expira e envia somente comandos de parada. Ausência de confirmação, cancelamento ou erro também solicita parada. O backend aguarda a atualização do driver antes de afirmar que os eixos estão parados. A parada tem prioridade sobre consultas HTTP. O daemon de energia continua com sua preparação e seus stops independentes.
+
+Essas medidas não substituem uma proteção no próprio controlador. Perda de Bluetooth, INDI travado ou firmware sem resposta pode impedir a entrega do STOP. Não prometer parada mecânica garantida, nem precisão temporal do movimento equivalente à duração configurada.
+
+## Instalação e arquivos
+
+`bash deploy/install-mount-link.sh` instala apenas o helper, o broker e sua unidade. Requer BlueZ (`rfcomm` e `sdptool`), `python3-dbus` e `python3-gi`, já disponíveis no Pi desta instalação. Não instala pacotes nem reinicia Bluetooth, INDI, KStars ou rede.
+
+O instalador é idempotente e inicia a nova unidade. Para atualizar um processo já ativo, reiniciar somente o broker e a ponte própria, após confirmar ausência de operações. Não executar o instalador geral legado. O serviço original `onstep-bt.service` foi preservado.
+
+Principais arquivos:
+
+- `integration/mount_bluetooth.py`: BlueZ, agente de pareamento e RFCOMM.
+- `integration/mount_bluetooth_service.py`: IPC restrito e guarda independente dos pulsos.
+- `integration/mount_link.py`: integração com o driver real e fluxo da bancada.
+- `integration/readonly_api.py`: rotas isoladas, origem, CSRF e validação HTTP.
+- `frontend/mount-link-ui.js`, `frontend/index.html`, `frontend/style.css`: interface.
+- `deploy/astro-mount-link.service`, `deploy/install-mount-link.sh`: instalação.
+
+Rotas: `GET /pwa/bridge/mount-link` e `POST /pwa/bridge/mount-link/{scan,pair,connect,disconnect,arm,release,jog,tracking,stop}`. Nenhuma rota global `/api` ou `/ws` foi adicionada.
+
+## Validação realizada e pendências
+
+A busca e o pareamento idempotente da ONSTEPX já pareada foram testados. O link RFCOMM abriu; o driver conectou, e o Ekos ficou anexado com estados 2/2. Rastreio e direções desligados foram confirmados.
+
+Inicialmente, a OnStep reportou `Below Horizon Limit`: considerava a origem próxima ao polo norte, com o local no hemisfério sul. O usuário autorizou redefinir a referência virtual da bancada. Após salvar o estado em backup privado no Pi, foi enviado apenas **Set Home**, uma vez, sem Go Home ou busca por sensores. A referência passou ao polo sul. Isso não valida Hall nem uma posição física.
+
+Os pulsos e o teste de rastreio tiveram ecos On/Off e parada confirmados pelo driver, porém o usuário não percebeu rotação. Um teste único de RA por 2 segundos a 48× também ficou sem rotação observada; a inspeção da serial confirmou `:Me#` e comandos de parada. A contagem após confirmação do INDI foi implementada depois desse teste. Sua eficácia física depende de novo teste autorizado.
+
+Testes sem hardware:
+
+- `verify-mount-link.py`: seleção de driver real, direções, armar/desarmar, duração, velocidades, horizonte, cancelamento, confirmação de início e idempotência.
+- `verify-mount-link-api.py`: rotas, origem, CSRF, JSON e parada prioritária.
+- `verify-mount-watchdog.py`: processo separado, cliente ausente, reserva, ativação e cancelamento, usando servidor INDI falso.
+- Regressões da API existente, Power Control e assets.
+
+O navegador Edge, em 900 × 410 e DPR 2,75, validou o DOM, CSS e módulo reais com fixtures offline: painel dentro do viewport, busca, pareamento, conexão, PIN apagado, habilitação explícita, pulso 48×/2 s, rastreio e parada. Nenhum comando desse teste de interface alcançou hardware. A validação física no Redmi permanece separada.
+
+Ainda faltam confirmar a rotação dos dois motores, os sentidos e o rastreio; diagnosticar a integração do driver/firmware caso continuem imóveis; e validar a montagem física. Pareamento de um dispositivo novo com PIN e perda/reconexão física não foram induzidos para não destruir um vínculo válido. Não desabilitar limites para fazer um teste passar.
+
+## GPS, PPS, relógio e orientação
+
+Foi observado GPS 3D com 7–8 satélites usados, contador real de PPS na GPIO18 e Chrony selecionando PPS com base GPS. A PWA antes rejeitava a hora porque o TPV desta saída do gpsd não incluía `leapseconds`.
+
+Agora, três épocas UTC 3D estáveis podem ser corroboradas por PPS UTC fresco e concordante do mesmo receptor. Outro receptor, PPS atrasado, divergente ou inválido é rejeitado. Campos de hora do sistema presentes no relatório PPS não são usados para validar GPS. O KStars passou de `waiting-gps` para `synchronized` em leitura real, sem registrar coordenadas.
+
+O relógio discreto junto de GPS e bateria usa UTC validado do gpsd, avança por tempo monotônico e expira ao perder dados recentes. O fuso IANA padrão é o do celular e pode ser ajustado no painel GPS; ele não é inferido automaticamente da latitude. O funcionamento é offline.
+
+Em retrato, o fundo continua escurecido e a interface bloqueada; uma animação mostra um celular girando com setas. A preferência de reduzir animações usa uma figura estática. O teste de navegador confirmou relógio real, fuso, animação, cobertura fixa da tela e alternativa sem movimento, bloqueando todos os POSTs.
+
+A proteção de bateria em 9,6 V permanece ativa e independente. A bateria anterior descarregou durante esta etapa e foi substituída pelo usuário. Sem journal persistente, não foi possível auditar a causa exata daquela saída da rede. O teste de poweroff ocioso de 14/12 teve corte físico confirmado pelo usuário; não foi repetido nesta etapa.

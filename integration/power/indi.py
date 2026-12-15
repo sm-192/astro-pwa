@@ -5,11 +5,11 @@ import xml.etree.ElementTree as ET
 from xml.sax.saxutils import quoteattr
 
 
-def inventory(device=None):
+def inventory(device=None,wait_seconds=1.5,ready=None):
     vectors={};parser=ET.XMLPullParser(events=['end']);parser.feed('<root>');total=0
     with socket.create_connection(('127.0.0.1',7624),timeout=.5) as sock:
         request='<getProperties version="1.7"'+(' device='+quoteattr(device) if device else '')+'/>'
-        sock.sendall(request.encode());sock.settimeout(.15);end=time.monotonic()+.7
+        sock.sendall(request.encode());sock.settimeout(.15);end=time.monotonic()+wait_seconds
         while time.monotonic()<end:
             try:chunk=sock.recv(65536)
             except socket.timeout:continue
@@ -23,7 +23,9 @@ def inventory(device=None):
                     previous=vectors.get(key,dict(state=None,values={}))
                     previous['state']=element.get('state',previous['state'])
                     previous['values'].update({x.get('name'):(x.text or '').strip() for x in element})
+                    previous.setdefault('labels',{}).update({x.get('name'):x.get('label',x.get('name','')) for x in element if x.get('label')})
                     vectors[key]=previous;element.clear()
+            if ready is not None and ready(vectors):break
     return vectors
 
 
