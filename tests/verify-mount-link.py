@@ -42,6 +42,7 @@ with patch('mount_link.inventory',side_effect=inventory),patch('mount_link.shutt
   native.move(direction,0)
   assert native.initiate.call_args.args[0]=='TELESCOPE_MOTION_'+group
   assert native.initiate.call_args.args[1][element]=='On'
+ assert not any(call.args[0]=='TELESCOPE_SLEW_RATE' for call in native.send.call_args_list)
  native.move('north',3);assert native.initiate.call_args.args[0]=='TELESCOPE_MOTION_NS'
  rejects(lambda:native.move('north',4),'invalid-bench-rate')
  rejects(lambda:native.move('north',True),'invalid-bench-rate')

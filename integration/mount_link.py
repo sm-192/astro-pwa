@@ -25,7 +25,9 @@ def bluetooth(action,data=None):
     except Exception:raise CameraError('bluetooth-unavailable',503) from None
 
 class NativeMount:
-    def __init__(self,lease=None,activate=None,channel=None):self.name=None;self.rates=[];self.lease=lease;self.activate=activate;self.channel=channel;self.rotator_supported=False
+    def __init__(self,lease=None,activate=None,channel=None):self.name=None;self.rates=[];self.lease=lease;self.activate=activate;self.channel=channel;self.rotator_supported=False;self.timings={};self.timing_origin=None
+    def mark(self,name):
+        if self.timing_origin is not None:self.timings[name]=round((time.monotonic()-self.timing_origin)*1000,2)
     def read(self,fresh=False):
         def complete(vectors):
             names=[n for (n,p),v in vectors.items() if p=='DRIVER_INFO' and v['values'].get('DRIVER_EXEC')=='indi_lx200_OnStep']
@@ -51,6 +53,7 @@ class NativeMount:
             moving=group('EQUATORIAL_EOD_COORD')['state']=='Busy' or any(
                 v=='On' for p in ['TELESCOPE_MOTION_NS','TELESCOPE_MOTION_WE'] for v in group(p)['values'].values()),
             parked={'On':True,'Off':False}.get(group('TELESCOPE_PARK')['values'].get('PARK')),rates=self.rates,
+            selectedRate=next((i for i,r in enumerate(self.rates) if group('TELESCOPE_SLEW_RATE')['values'][r]=='On'),None),
             rateLabels=[group('TELESCOPE_SLEW_RATE').get('labels',{}).get(r,r) for r in self.rates],
             coordinateState=group('EQUATORIAL_EOD_COORD')['state'],
             controllerError=group('OnStep Status')['values'].get('Error'),
@@ -113,15 +116,17 @@ class NativeMount:
         if not self.lease or not self.activate:raise CameraError('motor-watchdog-unavailable')
         if self.channel:
             reservation=self.lease(duration)
+            self.mark('watchdogReadyMs')
             with self.channel.condition:before=self.channel.sequence
             self.send(group,values,cancel=cancel)
+            self.mark('sentToIndiMs')
             deadline=time.monotonic()+3
             with self.channel.condition:
                 while time.monotonic()<deadline:
                     if cancel and cancel.is_set():raise CameraError('cancelled')
                     vector=self.channel.vectors.get((self.name,group),{})
                     if self.channel.revisions.get((self.name,group),0)>before and vector.get('state')!='Alert' and all(vector.get('values',{}).get(k)==v for k,v in values.items()):
-                        self.activate(reservation);return
+                        self.mark('indiAcknowledgedMs');self.activate(reservation);return
                     self.channel.condition.wait(.05)
             raise CameraError('mount-start-unconfirmed')
         with socket.create_connection(('127.0.0.1',7624),timeout=1) as observer:
@@ -148,13 +153,16 @@ class NativeMount:
                         vector.clear()
         raise CameraError('mount-start-unconfirmed')
     def move(self,direction,rate,duration=.4,cancel=None):
+        self.timing_origin=time.monotonic();self.timings={}
         state=self.read(fresh=True)
+        self.mark('safetyReadMs')
         if not state['connected'] or state['port']!='/dev/rfcomm0' or state['parked'] is not False or state['moving'] or state['coordinateState'] not in ['Idle','Ok']:raise CameraError('mount-not-idle-or-parked')
         if not state['directionSupported']:raise CameraError('manual-motion-unsupported')
         if state['controllerError'] not in [None,'None','No Error','No error','']:raise CameraError('onstep-controller-error')
         if type(duration) not in [int,float] or duration not in [.4,1,2,30]:raise CameraError('invalid-bench-duration',400)
         if type(rate) is not int or not 0<=rate<len(self.rates):raise CameraError('invalid-bench-rate',400)
-        self.send('TELESCOPE_SLEW_RATE',{r:'On' if i==rate else 'Off' for i,r in enumerate(self.rates)})
+        if state['selectedRate']!=rate:self.send('TELESCOPE_SLEW_RATE',{r:'On' if i==rate else 'Off' for i,r in enumerate(self.rates)})
+        self.mark('speedReadyMs')
         group,element={'north':('TELESCOPE_MOTION_NS','MOTION_NORTH'),'south':('TELESCOPE_MOTION_NS','MOTION_SOUTH'),
                        'east':('TELESCOPE_MOTION_WE','MOTION_EAST'),'west':('TELESCOPE_MOTION_WE','MOTION_WEST')}[direction]
         choices=['MOTION_NORTH','MOTION_SOUTH'] if group.endswith('NS') else ['MOTION_WEST','MOTION_EAST']
@@ -213,7 +221,7 @@ class MountLink:
         if native is None or not native['connected'] or error:self.tests_enabled=False;self.rotator_enabled=False
         return dict(schemaVersion=1,source='onstep-link',bluetooth=bt,native=native,state=self.state,
                     error=self.error or error,benchArmed=self.tests_enabled,
-                    ekosError=self.attach_error,operationId=self.operation_id,phase=self.phase,controlEpoch=self.control_epoch,rotatorEnabled=self.rotator_enabled)
+                    ekosError=self.attach_error,operationId=self.operation_id,phase=self.phase,controlEpoch=self.control_epoch,rotatorEnabled=self.rotator_enabled,latencyMs=getattr(self.native,'timings',{}))
     def idle(self,check_devices=True):
         self.gate.check('mount-link')
         if self.mount.arm or self.mount.issued_owner or self.camera.arm:raise CameraError('disable-equipment-first')

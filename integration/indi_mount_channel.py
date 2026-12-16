@@ -19,7 +19,7 @@ class MountChannel:
         while not self.closed.is_set():
             connection=None
             try:
-                connection=socket.create_connection(self.address,timeout=1);connection.settimeout(.2)
+                connection=socket.create_connection(self.address,timeout=1);connection.setsockopt(socket.IPPROTO_TCP,socket.TCP_NODELAY,1);connection.settimeout(.2)
                 parser=ET.XMLPullParser(events=['start','end']);parser.feed('<root>');root=None
                 with self.write_lock:
                     with self.condition:
