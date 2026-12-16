@@ -185,24 +185,29 @@ class GPSSynchronizer:
                     and -500 <= observer['elevation'] <= 9000):
                 return
             state = 'waiting-idle'
+            if not self.safe():
+                return
+            state = 'kstars-unavailable'
+            native = self.native()
+            if not native.idle():
+                state = 'waiting-idle'
+                return
+            previous = self.last
+            if previous and previous[0] == native.owner:
+                old = previous[2]
+                unchanged = abs(old['latitude']-observer['latitude']) < .001 and abs(old['longitude']-observer['longitude']) < .001 and abs(old['elevation']-observer['elevation']) < 20
+                actual = native.location()
+                matches = all(abs(float(actual[k])-observer[k]) < t for k, t in
+                              [('latitude', .001), ('longitude', .001), ('elevation', 20)])
+                if unchanged and matches and self.clock()-previous[1] < 900:
+                    state = 'synchronized'
+                    return
+            # Read-only polling does not reserve the motors. Actual changes
+            # still require exclusive ownership and revalidation under it.
             with self.gate.hold('gps-observer'):
                 if not self.safe():
-                    return
-                state = 'kstars-unavailable'
-                native = self.native()
-                if not native.idle():
                     state = 'waiting-idle'
                     return
-                previous = self.last
-                if previous and previous[0] == native.owner:
-                    old = previous[2]
-                    unchanged = abs(old['latitude']-observer['latitude']) < .001 and abs(old['longitude']-observer['longitude']) < .001 and abs(old['elevation']-observer['elevation']) < 20
-                    actual = native.location()
-                    matches = all(abs(float(actual[k])-observer[k]) < t for k, t in
-                                  [('latitude', .001), ('longitude', .001), ('elevation', 20)])
-                    if unchanged and matches and self.clock()-previous[1] < 900:
-                        state = 'synchronized'
-                        return
                 state = 'sync-unconfirmed'
                 native.apply(observer)
                 self.last = (native.owner, self.clock(), dict(observer))

@@ -250,7 +250,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(400,{'error':'invalid-request'})
                 self.connection.settimeout(3)
                 if self.rfile.read(2)!=b'{}':return self.reply(400,{'error':'invalid-request'})
-                MOUNT_LINK.cancel.set();MOUNT_LINK.armed_until=0
+                MOUNT_LINK.cancel.set();MOUNT_LINK.tests_enabled=False
                 return self.reply(200,prepare_operations(CAMERA,MOUNT,POLAR,ALIGNMENT))
             polar=path.path.startswith('/pwa/bridge/polar/')
             alignment=path.path.startswith('/pwa/bridge/alignment/')

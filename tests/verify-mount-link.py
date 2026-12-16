@@ -42,7 +42,8 @@ with patch('mount_link.inventory',side_effect=inventory),patch('mount_link.shutt
   native.move(direction,0)
   assert native.initiate.call_args.args[0]=='TELESCOPE_MOTION_'+group
   assert native.initiate.call_args.args[1][element]=='On'
- rejects(lambda:native.move('north',3),'invalid-bench-rate')
+ native.move('north',3);assert native.initiate.call_args.args[0]=='TELESCOPE_MOTION_NS'
+ rejects(lambda:native.move('north',4),'invalid-bench-rate')
  rejects(lambda:native.move('north',True),'invalid-bench-rate')
  rejects(lambda:native.move('north',0,10),'invalid-bench-duration')
  native.move('east',0,30);assert native.initiate.call_args.args[2]==30
@@ -94,17 +95,29 @@ def command(action,**body):
 with patch('mount_link.shutting_down',return_value=False),patch('mount_link.inventory',return_value={}):
  rejects(lambda:command('jog',direction='north',rate=0),'bench-not-armed')
  rejects(lambda:command('arm'),'bench-confirmation-required')
- command('arm',benchConfirm='MOTORES EM BANCADA');assert link.armed_until>time.monotonic()
+ command('arm',benchConfirm='MOTORES EM BANCADA');assert link.tests_enabled
  rejects(lambda:command('jog',direction='bad',rate=0),'invalid-direction')
  response=command('jog',direction='east',rate=0);assert response['accepted']
  deadline=time.monotonic()+2
  while link.state!='idle' and time.monotonic()<deadline:time.sleep(.02)
  assert link.state=='idle' and link.error is None and not native.moving
  assert ('move','east',0) in native.calls and native.calls[-1]=='stop'
+ # Opposite click explicitly stops first, without expiring the test session.
+ command('jog',direction='north',rate=0,duration=30);time.sleep(.05)
+ command('stop',keepEnabled=True)
+ deadline=time.monotonic()+2
+ while link.state!='idle' and time.monotonic()<deadline:time.sleep(.02)
+ assert link.tests_enabled and not native.moving
+ command('jog',direction='south',rate=0)
+ deadline=time.monotonic()+2
+ while link.state!='idle' and time.monotonic()<deadline:time.sleep(.02)
+ north=native.calls.index(('move','north',0));south=native.calls.index(('move','south',0))
+ assert 'stop' in native.calls[north+1:south] and link.tests_enabled
+ rejects(lambda:command('stop',keepEnabled='yes'),'invalid-request')
  command('tracking');time.sleep(.05);command('stop')
  deadline=time.monotonic()+2
  while link.state!='idle' and time.monotonic()<deadline:time.sleep(.02)
- assert not native.tracking and not native.moving and link.armed_until==0
+ assert not native.tracking and not native.moving and not link.tests_enabled
  camera.arm={'owner':'fixture'};rejects(lambda:command('scan'),'disable-equipment-first');camera.arm=None
  camera.run={'finished':False};rejects(lambda:command('scan'),'capture-active');camera.run=None
  body=dict(requestId='same-request-fixture-001',benchConfirm='MOTORES EM BANCADA')

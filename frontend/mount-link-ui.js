@@ -1,14 +1,15 @@
 /* Bluetooth is handled by the Pi; motors remain behind explicit bench arming. */
 'use strict';
 (function(){
- let data=null,pending=false,reading=false,csrf='';
+ let data=null,pending=false,reading=false,switching=false,csrf='',intent=0;
  const labels={'bluetooth-unavailable':'Bluetooth indisponível no Pi.','pair-onstepx-first':'Pareie a ONSTEPX primeiro.',
   'select-one-onstepx':'Selecione uma ONSTEPX encontrada.','pairing-failed':'Pareamento falhou. Confira o PIN e a controladora.',
   'mount-stop-unconfirmed':'Parada não confirmada. Confira os motores e a controladora.',
-  'disable-equipment-first':'Desabilite os controles reais de câmera/montagem antes de usar a bancada.',
-  'bench-not-armed':'Habilite o teste de bancada novamente.','mount-not-idle-or-parked':'Montagem ocupada ou estacionada.',
+  'disable-equipment-first':'Desabilite os controles reais de câmera/montagem antes de usar a motores.',
+  'bench-not-armed':'Habilite o teste de motores novamente.','mount-not-idle-or-parked':'Montagem ocupada ou estacionada.',
   'mount-connect-or-stop-unconfirmed':'Conexão/parada não confirmada. Verifique a OnStep.',
   'onstep-controller-error':'A OnStep reporta um erro. Confira a mensagem abaixo antes de movimentar.',
+  'equipment-operation-active':'Outra operação está usando os equipamentos. Aguarde e tente novamente.',
   'mount-link-busy':'Aguarde a operação atual; Parar tudo continua disponível.'};
  const id=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
  function bridgeUrl(action=''){
@@ -32,11 +33,11 @@
   $('#link-connect').disabled=working||!devices.some(d=>d.address===select.value&&d.paired);
   $('#link-disconnect').disabled=working||!n?.connected;
   $('#link-arm').disabled=working||!n?.connected||!$('#link-bench-check').checked;
-  $('#link-bench-state').textContent=data?.benchArmed?'BANCADA habilitada · expira em '+data.benchSeconds+' s':'Controles dos motores desabilitados.';
-  for(const button of document.querySelectorAll('[data-link-direction]'))button.disabled=working||!data?.benchArmed||!n?.connected;
+  $('#link-bench-state').textContent=data?.benchArmed?'Teste de motores habilitado.':'Controles dos motores desabilitados.';
+  for(const button of document.querySelectorAll('[data-link-direction]'))button.disabled=pending||switching||!['idle','jog'].includes(data?.state)||!data?.benchArmed||!n?.connected;
   $('#link-tracking').disabled=working||!data?.benchArmed||!n?.connected;
-  const rates=$('#link-rate'),oldRate=rates.value,count=Math.min(8,Math.max(0,(n?.rates?.length||0)-2));
-  if(rates.options.length!==count){rates.replaceChildren();for(let i=0;i<count;i++){const o=document.createElement('option');o.value=i;o.textContent=n?.rateLabels?.[i]||'Velocidade '+(i+1);rates.append(o);}if(Number(oldRate)<count)rates.value=oldRate;}
+  const rates=$('#link-rate'),oldRate=rates.value,count=n?.rates?.length||0;
+  if(rates.options.length!==count){rates.replaceChildren();for(let i=0;i<count;i++){const o=document.createElement('option');o.value=i;o.textContent=(n?.rateLabels?.[i]||'Velocidade '+(i+1))+(i===count-1?' · GoTo':'');rates.append(o);}if(oldRate!==''&&Number(oldRate)<count)rates.value=oldRate;else if(count)rates.value=String(count-1);}
  }
  async function refresh(){
   if(reading||document.hidden)return;reading=true;
@@ -52,10 +53,27 @@
    const r=await fetch(bridgeUrl(action),{method:'POST',headers:{'Content-Type':'application/json','X-Astroberry-CSRF':csrf},
     body:JSON.stringify({...extra,requestId:id()}),signal:AbortSignal.timeout(12000)});
    const value=await r.json();if(!r.ok)throw Error(labels[value.error]||value.error||'Comando não confirmado.');
-   if(data&&['stop','release'].includes(action))data.benchArmed=false;
+   if(data&&['stop','release'].includes(action)&&!extra.keepEnabled)data.benchArmed=false;
    if(data&&!['arm','stop','release'].includes(action))data.state=action;
-  }catch(e){toast(e.message,'MONTAGEM');}
+   return true;
+  }catch(e){toast(e.message,'MONTAGEM');return false;}
   finally{pending=false;await refresh();render();}
+ }
+ async function jog(direction){
+  if(pending||switching)return;
+  const currentIntent=++intent;
+  const extra={direction,rate:Number($('#link-rate').value),duration:Number($('#link-duration').value)};
+  if(data?.state==='jog'){
+   switching=true;render();
+   try{
+    if(!await command('stop',{keepEnabled:true}))return;
+    const deadline=performance.now()+10000;
+    while(data?.state!=='idle'&&performance.now()<deadline){await new Promise(r=>setTimeout(r,150));await refresh();}
+    if(currentIntent!==intent)return;
+    if(data?.state!=='idle'||!data?.benchArmed){toast('Aguarde a parada e habilite o teste novamente.','MONTAGEM');return;}
+   }finally{switching=false;render();}
+  }
+  await command('jog',extra);
  }
  function open(){
   utility('OnStepX · Bluetooth e motores',
@@ -63,10 +81,10 @@
    '<label>Controladora<select id="link-device"></select></label><div class="capture-actions"><button id="link-scan">Buscar ONSTEPX</button><button id="link-pair">Parear</button></div>'+
    '<label>PIN Bluetooth, se necessário<input id="link-pin" type="password" maxlength="16" autocomplete="off" placeholder="PIN da controladora"></label>'+
    '<div class="capture-actions"><button id="link-connect" class="green">Conectar montagem</button><button id="link-disconnect">Desconectar</button></div>'+
-   '<fieldset><legend>Teste de motores em bancada</legend><label><input id="link-bench-check" type="checkbox"> Confirmo: motores livres, fora da montagem.</label><button id="link-arm">Habilitar controles de bancada</button><p id="link-bench-state" class="hint"></p>'+
-   '<div class="capture-grid"><label>Velocidade<select id="link-rate"></select></label><label>Duração do pulso<select id="link-duration"><option value="0.4">0,4 s</option><option value="1">1 s</option><option value="2">2 s</option><option value="30">30 s ? bancada</option></select></label></div><div class="link-axes"><span>RA</span><button data-link-direction="east">Leste</button><button data-link-direction="west">Oeste</button><span>DEC</span><button data-link-direction="north">Norte</button><button data-link-direction="south">Sul</button></div>'+
-   '<p class="hint">Cada toque movimenta pela duração escolhida e para automaticamente. As direções físicas precisam ser conferidas na montagem.</p><button id="link-tracking">Testar rastreio · 10 s</button></fieldset>'+
-   '<button id="link-stop" class="link-stop">Parar tudo / desabilitar bancada</button><button id="link-astronomy">GoTo, limites e alinhamento…</button><p class="hint">Sem GoTo, Park ou Home automáticos ao conectar. O driver pode iniciar rastreio na conexão; o Pi solicita e confirma a parada antes de liberar os controles. Perda do rádio pode impedir a entrega da parada: supervisione a bancada.</p>',()=>{
+   '<fieldset><legend>Testar motores</legend><label><input id="link-bench-check" type="checkbox"> Confirmo: motores livres, fora da montagem.</label><button id="link-arm">Habilitar teste de motores</button><p id="link-bench-state" class="hint"></p>'+
+   '<div class="capture-grid"><label>Velocidade<select id="link-rate"></select></label><label>Duração do pulso<select id="link-duration"><option value="0.4">0,4 s</option><option value="1">1 s</option><option value="2">2 s</option><option value="30">30 s</option></select></label></div><div class="link-axes"><span>RA</span><button data-link-direction="east">Leste</button><button data-link-direction="west">Oeste</button><span>DEC</span><button data-link-direction="north">Norte</button><button data-link-direction="south">Sul</button></div>'+
+   '<p class="hint">Cada toque inicia um pulso com parada automática. Para inverter, toque no outro sentido: o eixo para antes de reiniciar. Max usa a velocidade de GoTo da OnStep, sem apontar para um alvo. Confira os sentidos físicos.</p><button id="link-tracking">Testar rastreio · 10 s</button></fieldset>'+
+   '<button id="link-stop" class="link-stop">Parar tudo / desabilitar motores</button><button id="link-astronomy">GoTo, limites e alinhamento…</button><p class="hint">Sem GoTo, Park ou Home automáticos ao conectar. O driver pode iniciar rastreio na conexão; o Pi solicita e confirma a parada antes de liberar os controles. Perda do rádio pode impedir a entrega da parada: supervisione os motores.</p>',()=>{
     $('#utility-panel').classList.add('capture-panel','mount-link-panel');
     $('#link-scan').onclick=()=>command('scan');
     $('#link-pair').onclick=()=>{const pin=$('#link-pin').value;$('#link-pin').value='';command('pair',{address:$('#link-device').value,pin});};
@@ -74,8 +92,8 @@
     $('#link-disconnect').onclick=()=>command('disconnect',{address:$('#link-device').value});
     $('#link-bench-check').onchange=render;
     $('#link-arm').onclick=()=>command('arm',{benchConfirm:'MOTORES EM BANCADA'});
-    for(const button of document.querySelectorAll('[data-link-direction]'))button.onclick=()=>command('jog',{direction:button.dataset.linkDirection,rate:Number($('#link-rate').value),duration:Number($('#link-duration').value)});
-    $('#link-tracking').onclick=()=>command('tracking');$('#link-stop').onclick=()=>command('stop');
+    for(const button of document.querySelectorAll('[data-link-direction]'))button.onclick=()=>jog(button.dataset.linkDirection);
+    $('#link-tracking').onclick=()=>command('tracking');$('#link-stop').onclick=()=>{intent++;command('stop');};
     $('#link-astronomy').onclick=async()=>{if(data?.benchArmed)await command('release');mountControlUI.open();};
     render();refresh();
    });
@@ -83,7 +101,14 @@
  $('#mount-link-button').addEventListener('click',open);
  $('#mount-button').addEventListener('click',event=>{event.preventDefault();event.stopImmediatePropagation();open();},true);
  setInterval(()=>{if($('#link-status')&&!$('#utility-panel').hidden)refresh();},1500);
- function leave(){if(data?.benchArmed||['jog','tracking'].includes(data?.state))command('stop');}
+ function leave(){intent++;if(data?.benchArmed||['jog','tracking'].includes(data?.state))command('stop');}
+ let panelWasOpen=false;
+ const panelObserver=new MutationObserver(()=>{
+  const isOpen=Boolean($('#link-status'))&&!$('#utility-panel').hidden;
+  if(panelWasOpen&&!isOpen)leave();
+  panelWasOpen=isOpen;
+ });
+ panelObserver.observe($('#utility-panel'),{attributes:true,attributeFilter:['hidden'],childList:true,subtree:true});
  window.addEventListener('pagehide',leave);document.addEventListener('visibilitychange',()=>{if(document.hidden)leave();});
  globalThis.mountLinkUI={open,refresh};
 })();

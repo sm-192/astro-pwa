@@ -12,9 +12,11 @@ gps=Mock();gps.observer_snapshot.return_value=dict(observer=site)
 native=Mock(owner=':1.fixture');native.idle.return_value=True
 native.location.return_value=dict(site)
 safe=Mock(return_value=True);now=[10.]
-sync=GPSSynchronizer(gps,SimpleNamespace(hold=lambda _:nullcontext()),safe,native=lambda:native,clock=lambda:now[0])
+reservations=Mock(side_effect=lambda _:nullcontext())
+sync=GPSSynchronizer(gps,SimpleNamespace(hold=reservations),safe,native=lambda:native,clock=lambda:now[0])
 sync.tick();assert sync.snapshot()['state']=='synchronized';native.apply.assert_called_once()
 sync.tick();native.apply.assert_called_once()  # GPS jitter does not reset time repeatedly.
+assert reservations.call_count==1  # Unchanged read-only polling never owns the motors.
 safe.return_value=False;sync.tick();assert sync.snapshot()['state']=='waiting-idle'
 safe.return_value=True;native.idle.return_value=False;sync.tick();assert sync.snapshot()['state']=='waiting-idle'
 native.idle.return_value=True

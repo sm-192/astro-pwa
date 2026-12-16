@@ -1,10 +1,10 @@
 # OnStepX: Bluetooth e testes de bancada
 
-A implementação está disponível na PWA, mas **a rotação física de RA e DEC ainda não foi validada**. A controladora informada é uma FYSETC E4 com TMC2209, funcional fora da PWA. Não considerar a montagem 100% operacional antes de concluir os testes presenciais.
+O usuário confirmou movimento físico de RA e DEC pela PWA em 16/12/2026, com motores fora da montagem. A controladora é uma FYSETC E4 com TMC2209. Inversão de sentido e velocidades maiores receberam correções posteriores: a versão atual passou nos testes isolados, mas ainda exige validação física. Não considerar a montagem 100% operacional antes de concluir os testes presenciais.
 
 ## Conectar pela PWA
 
-Acesse `http://astroberry.local/pwa/` e toque em **OnStepX**, na barra superior, ou em **Bluetooth**, no menu lateral:
+Acesse `http://192.168.18.18/pwa/` e toque em **OnStepX**, na barra superior, ou em **Bluetooth**, no menu lateral. O hostname `astroberry.local` está bloqueado pela proteção de rede local no navegador do usuário; a correção ficou para depois.
 
 1. Use **Buscar ONSTEPX** e selecione a controladora.
 2. Se necessário, informe o PIN e use **Parear**. O PIN é transitório e apagado do campo; não é armazenado nem registrado em logs.
@@ -18,11 +18,12 @@ O driver pode iniciar rastreio ao conectar. A ponte solicita abort, rastreio des
 
 ## Controles de bancada
 
-Confirme **motores livres, fora da montagem**, e habilite os controles. A habilitação fica somente na memória, expira após 120 segundos e não é restaurada automaticamente após reinício ou perda de estado/conexão.
+O painel se chama **Testar motores**. Confirme **motores livres, fora da montagem**, e habilite os controles. A habilitação fica somente na memória, sem contagem regressiva, e não é restaurada após reinício ou perda de estado/conexão. Fechar, ocultar ou substituir o painel solicita parada e desabilitação.
 
 - RA: leste e oeste. DEC: norte e sul.
-- Pulsos de 0,4, 1 ou 2 segundos, com parada automática.
-- Velocidades anunciadas pelo driver, de 0,25× a 48×. Half-Max e Max ficam excluídas.
+- Pulsos de 0,4, 1, 2 ou 30 segundos, com parada automática.
+- Todas as velocidades anunciadas pelo driver, incluindo Half-Max e Max. Max é o padrão do teste e usa a velocidade configurada para GoTo na OnStep; nenhum alvo ou GoTo é enviado por esses botões.
+- Tocar no sentido oposto interrompe o pulso atual, aguarda parada confirmada e só então inicia o novo sentido. Uma parada explícita ou saída do painel cancela a intenção pendente.
 - Teste de rastreio por 10 segundos.
 - **Parar tudo** aborta os movimentos, desliga o rastreio e desabilita a bancada.
 
@@ -96,3 +97,6 @@ A proteção de bateria em 9,6 V permanece ativa e independente. A bateria anter
 16/12/2026 ? Testes longos de bancada autorizados: op??o de 30 s em RA/DEC, guardas e parada independente preservadas; velocidades at? 48?. Agente aguarda confirma??o espec?fica antes de cada eixo/sentido, sem movimentos autom?ticos. Rotacionador conectado informado pelo usu?rio; reconhecimento e integra??o f?sica ainda pendentes. Corre??o do hostname adiada a pedido; usar IP, pois navegador do usu?rio bloqueia assets por prote??o de rede local. Git do Pi apresentou 32 objetos vazios ap?s reinicializa??o; recupera??o pendente, n?o afirmar integridade do clone.
 
 16/12/2026 ? Teste autorizado individualmente: RA leste, ?ndice7/48?, dura??o30s. Primeiro ARM bloqueado409 antes de qualquer jog; STOP confirmado, novo ARM aceito. ?nico jog30s aceito; driver indicou moving=true e erroNone, final idle/movingfalse/trackingfalse e STOPok. Observa??o f?sica do usu?rio ainda pendente; n?o inferir rota??o s? pela telemetria. Bateria11.710V durante teste. INDI LX200 OnStep exp?e ABS_ROTATOR_ANGLE/ROTATOR_ABORT_MOTION/ROTATOR_HOME/limites/backlash; nenhum comando ao rotacionador, DEC ou Home enviado.
+
+
+16/12/2026 - Atualizacao dos testes de motores: usuario confirmou RA e DEC fisicamente pela PWA. Painel Testar motores, habilitacao RAM sem prazo/countdown, desabilita ao sair/perder estado/reiniciar/Parar tudo. Todas as velocidades reais incluindo Half-Max/Max, Max padrao, sem enviar alvo/GoTo. Pulsos ate30s continuam limitados e protegidos por broker independente. Inversao por clique: STOP keepEnabled booleano, parada confirmada, aguarda workerocioso antes de novo jog; STOPexplicito/saida cancela intencao pendente. RespostaHTTP aceita rapidamente, leitura de seguranca feita no worker sob gate; guardas imediatas camera/ownership preservadas. GPS somente reserva gate quando precisa APLICAR sincronismo, revalida seguranca sob gate; polling readonly sem reservar motores. Fixtures/backend/API/GPS e navegadoroffline verificaram Max, ausencia decontador e Norte->STOP->Sul; nova velocidade/inversao fisicas ainda pendentes, nenhum novo movimento executado pelo agente. BackupPi motor-controls-20261216-044655. GitPi:32objetos vazios restaurados exclusivamente da copia local integra, SHA1/zlib e fsync, originais vazios preservados em backup; fsck sem erro (blobsdangling preservados). Hostnameadiado; usarIP. Bateria11.461Vobservada, protecao9.6Vativa.

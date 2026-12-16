@@ -130,7 +130,7 @@ class NativeMount:
         if not state['directionSupported']:raise CameraError('manual-motion-unsupported')
         if state['controllerError'] not in [None,'None','No Error','No error','']:raise CameraError('onstep-controller-error')
         if type(duration) not in [int,float] or duration not in [.4,1,2,30]:raise CameraError('invalid-bench-duration',400)
-        if type(rate) is not int or not 0<=rate<min(8,max(0,len(self.rates)-2)):raise CameraError('invalid-bench-rate',400)
+        if type(rate) is not int or not 0<=rate<len(self.rates):raise CameraError('invalid-bench-rate',400)
         self.send('TELESCOPE_SLEW_RATE',{r:'On' if i==rate else 'Off' for i,r in enumerate(self.rates)})
         group,element={'north':('TELESCOPE_MOTION_NS','MOTION_NORTH'),'south':('TELESCOPE_MOTION_NS','MOTION_SOUTH'),
                        'east':('TELESCOPE_MOTION_WE','MOTION_EAST'),'west':('TELESCOPE_MOTION_WE','MOTION_WEST')}[direction]
@@ -146,7 +146,7 @@ class MountLink:
     def __init__(self,gate,camera,mount,session,native=None,helper=bluetooth):
         self.gate=gate;self.camera=camera;self.mount=mount;self.session=session
         self.native=native or NativeMount();self.helper=helper;self.lock=threading.RLock()
-        self.state='idle';self.error=None;self.armed_until=0;self.cancel=threading.Event();self.requests={};self.attach_error=None
+        self.state='idle';self.error=None;self.tests_enabled=False;self.cancel=threading.Event();self.requests={};self.attach_error=None
         def lease(seconds):
             value=self.helper('lease',dict(device=self.native.name,seconds=seconds,reserve=True))
             if not value.get('ok') or not value.get('independentWatchdog'):raise CameraError('motor-watchdog-unavailable')
@@ -160,23 +160,25 @@ class MountLink:
         except CameraError as e:bt=dict(available=False,devices=[]);error=e.code
         try:native=self.native.read()
         except Exception:native=None
-        if native is None or not native['connected']:self.armed_until=0
+        if native is None or not native['connected']:self.tests_enabled=False
         return dict(schemaVersion=1,source='onstep-link',bluetooth=bt,native=native,state=self.state,
-                    error=self.error or error,benchArmed=time.monotonic()<self.armed_until,
-                    benchSeconds=max(0,int(self.armed_until-time.monotonic())),ekosError=self.attach_error)
-    def idle(self):
+                    error=self.error or error,benchArmed=self.tests_enabled,
+                    ekosError=self.attach_error)
+    def idle(self,check_devices=True):
         self.gate.check('mount-link')
         if self.mount.arm or self.mount.issued_owner or self.camera.arm:raise CameraError('disable-equipment-first')
         if self.camera.run and not self.camera.run.get('finished') or self.camera.live:raise CameraError('capture-active')
+        if not check_devices:return
         vectors=inventory()
         if any(p=='CCD_EXPOSURE' and v['state']=='Busy' for (_,p),v in vectors.items()):raise CameraError('capture-active')
     def command(self,action,body):
         if action not in ['scan','pair','connect','disconnect','arm','release','jog','tracking','stop']:raise CameraError('action-denied',404)
         if not isinstance(body,dict) or not re.fullmatch(r'[a-zA-Z0-9-]{16,80}',str(body.get('requestId',''))):raise CameraError('invalid-request',400)
-        allowed={'requestId','address','pin'} if action in ['pair','connect','disconnect'] else {'requestId','benchConfirm'} if action=='arm' else {'requestId','direction','rate','duration'} if action=='jog' else {'requestId'}
+        allowed={'requestId','address','pin'} if action in ['pair','connect','disconnect'] else {'requestId','benchConfirm'} if action=='arm' else {'requestId','direction','rate','duration'} if action=='jog' else {'requestId','keepEnabled'} if action=='stop' else {'requestId'}
         if set(body)-allowed:raise CameraError('invalid-request',400)
         if action=='jog' and body.get('direction') not in ['north','south','east','west']:raise CameraError('invalid-direction',400)
         if action=='jog' and (type(body.get('duration',.4)) not in [int,float] or body.get('duration',.4) not in [.4,1,2,30]):raise CameraError('invalid-bench-duration',400)
+        if action=='stop' and type(body.get('keepEnabled',False)) is not bool:raise CameraError('invalid-request',400)
         digest=hashlib.sha256(json.dumps([action,body],sort_keys=True).encode()).hexdigest()
         with self.lock:
             key=body['requestId']
@@ -185,7 +187,8 @@ class MountLink:
                 if old[0]!=digest:raise CameraError('request-id-reused')
                 return old[1]
             if action in ['stop','release']:
-                self.cancel.set();self.armed_until=0
+                self.cancel.set()
+                if action=='release' or not body.get('keepEnabled',False):self.tests_enabled=False
                 try:self.helper('lease-stop')
                 except CameraError:pass  # Still try the INDI stop if the broker is unavailable.
                 self.native.stop();s=self.native.wait_stopped()
@@ -195,7 +198,7 @@ class MountLink:
             else:
                 if shutting_down():raise CameraError('system-shutting-down')
                 if self.state!='idle':raise CameraError('mount-link-busy')
-                self.idle()
+                self.idle(check_devices=action=='arm')
                 if action=='arm':
                     if body.get('benchConfirm')!='MOTORES EM BANCADA':raise CameraError('bench-confirmation-required',400)
                     state=self.native.read()
@@ -203,9 +206,9 @@ class MountLink:
                     self.native.stop();state=self.native.wait_stopped()
                     if state['tracking'] or state['moving']:raise CameraError('mount-stop-unconfirmed')
                     self.helper('lease-stop')
-                    self.armed_until=time.monotonic()+120;self.error=None;response=dict(ok=True)
+                    self.tests_enabled=True;self.error=None;response=dict(ok=True)
                 else:
-                    if action in ['jog','tracking'] and time.monotonic()>=self.armed_until:raise CameraError('bench-not-armed')
+                    if action in ['jog','tracking'] and not self.tests_enabled:raise CameraError('bench-not-armed')
                     self.state=action;self.error=None;self.cancel=threading.Event()
                     payload=dict(body);payload.pop('requestId',None)
                     threading.Thread(target=self.worker,args=(action,payload,self.cancel),daemon=True).start()
@@ -216,6 +219,7 @@ class MountLink:
     def worker(self,action,body,cancel):
         try:
             with self.gate.hold('mount-link-'+action):
+                self.idle()
                 if cancel.is_set() or shutting_down():raise CameraError('cancelled')
                 if action=='scan':self.helper('scan')
                 elif action=='pair':self.helper('pair',body)
@@ -228,7 +232,7 @@ class MountLink:
                         except Exception:pass
                         raise
                 elif action=='disconnect':
-                    self.armed_until=0;self.native.disconnect();self.helper('disconnect',body)
+                    self.tests_enabled=False;self.native.disconnect();self.helper('disconnect',body)
                 else:
                     try:
                         if action=='jog':self.native.move(body['direction'],body.get('rate',0),body.get('duration',.4),cancel)
@@ -244,6 +248,6 @@ class MountLink:
                 except Exception as e:self.attach_error=getattr(e,'code','ekos-attach-unavailable')
         except Exception as e:
             self.error=getattr(e,'code',str(e) if isinstance(e,ValueError) else 'mount-link-unavailable')
-            if action in ['jog','tracking']:self.armed_until=0
+            if action in ['jog','tracking']:self.tests_enabled=False
         finally:
             body.clear();self.state='idle'
