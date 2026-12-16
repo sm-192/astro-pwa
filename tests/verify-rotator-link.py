@@ -1,0 +1,58 @@
+"""Real rotator code with fake INDI channel only; no hardware writes."""
+import sys,threading,time,xml.etree.ElementTree as ET
+from pathlib import Path
+from unittest.mock import Mock
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'integration'))
+from mount_link import NativeMount,MountLink
+from camera_control import CameraError
+from operation_gate import OperationGate
+from types import SimpleNamespace
+from unittest.mock import patch
+
+class FakeChannel:
+ def __init__(self):
+  self.condition=threading.Condition();self.sequence=0;self.revisions={};self.sent=[];self.vectors={}
+  for p,values in {
+   'DRIVER_INFO':{'DRIVER_EXEC':'indi_lx200_OnStep'},'CONNECTION':{'CONNECT':'On'},'DEVICE_PORT':{'PORT':'/dev/rfcomm0'},
+   'TELESCOPE_PARK':{'PARK':'Off'},'EQUATORIAL_EOD_COORD':{'RA':'0','DEC':'0'},'TELESCOPE_TRACK_STATE':{'TRACK_ON':'Off'},
+   'TELESCOPE_MOTION_NS':{'MOTION_NORTH':'Off','MOTION_SOUTH':'Off'},'TELESCOPE_MOTION_WE':{'MOTION_EAST':'Off','MOTION_WEST':'Off'},
+   'TELESCOPE_SLEW_RATE':{'0':'On'},'OnStep Status':{'Error':'None'},'ROTATOR_ABORT_MOTION':{'ABORT':'Off'},'ABS_ROTATOR_ANGLE':{'ANGLE':'0'}}.items():
+   self.vectors['fixture',p]=dict(values=values,state='Ok',limits={})
+  self.vectors['fixture','ABS_ROTATOR_ANGLE']['limits']={'ANGLE':dict(min='-90',max='90',step='10')}
+ def inventory(self,**kwargs):return self.vectors
+ def send(self,xml,cancel=None):
+  if cancel and cancel.is_set():raise CameraError('cancelled')
+  self.sent.append(xml);v=ET.fromstring(xml)
+  if v.get('name')=='ABS_ROTATOR_ANGLE':
+   with self.condition:
+    self.sequence+=1;self.revisions['fixture','ABS_ROTATOR_ANGLE']=self.sequence
+    self.vectors['fixture','ABS_ROTATOR_ANGLE']['values']['ANGLE']=v[0].text
+    self.condition.notify_all()
+
+c=FakeChannel();n=NativeMount(channel=c,lease=Mock(return_value={'token':'fixture'}),activate=Mock())
+assert n.read()['rotator']['supported']
+n.rotate(30,threading.Event());assert len(c.sent)==1 and 'newNumberVector' in c.sent[0] and '>30<' in c.sent[0]
+n.lease.assert_called_once_with(30,kind='rotator');n.activate.assert_called_once()
+for bad in [True,91,-91,float('nan'),float('inf')]:
+ try:n.rotate(bad,threading.Event())
+ except CameraError as e:assert e.code=='invalid-rotator-angle'
+ else:raise AssertionError('unsafe angle accepted')
+assert len(c.sent)==1
+cancel=threading.Event();cancel.set()
+try:n.rotate(20,cancel)
+except CameraError as e:assert e.code=='cancelled'
+else:raise AssertionError('cancelled rotation sent')
+assert len(c.sent)==1
+n.stop();assert any('ROTATOR_ABORT_MOTION' in x for x in c.sent)
+helper=Mock(return_value={'ok':True,'independentWatchdog':True,'token':'fixture'})
+link=MountLink(OperationGate(),SimpleNamespace(arm=None,run=None,live=None),SimpleNamespace(arm=None,issued_owner=None),SimpleNamespace(),n,helper)
+with patch('mount_link.shutting_down',return_value=False):
+ link.command('rotator-arm',dict(requestId='fixture-rotator-arm-00001',rotatorConfirm='ROTACIONADOR LIVRE',epoch=link.control_epoch))
+ assert link.rotator_enabled and not link.tests_enabled
+ link.command('rotator-rotate',dict(requestId='fixture-rotator-angle-0001',angle=-30,epoch=link.control_epoch))
+ assert link.worker_done.wait(2) and link.state=='idle' and link.error is None
+ assert any('>-30<' in x for x in c.sent)
+ assert not any('ROTATOR_HOME' in x for x in c.sent)
+ link.command('stop',dict(requestId='fixture-rotator-stop-00001'))
+ assert not link.rotator_enabled and not link.tests_enabled
+print('PASS rotator: actual code, explicit absolute angle, driver limits +/-90, finite values, independent lease, cancelled start, abort; fake INDI only')

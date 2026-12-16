@@ -91,6 +91,7 @@ native=FakeNative();link=MountLink(OperationGate(),camera,mount,session,native,h
 counter=0
 def command(action,**body):
  global counter
+ if action in ['arm','jog','tracking']:body.setdefault('epoch',link.control_epoch)
  counter+=1;return link.command(action,dict(requestId=f'fixture-{counter:020}',**body))
 with patch('mount_link.shutting_down',return_value=False),patch('mount_link.inventory',return_value={}):
  rejects(lambda:command('jog',direction='north',rate=0),'bench-not-armed')
@@ -113,6 +114,7 @@ with patch('mount_link.shutting_down',return_value=False),patch('mount_link.inve
  while link.state!='idle' and time.monotonic()<deadline:time.sleep(.02)
  north=native.calls.index(('move','north',0));south=native.calls.index(('move','south',0))
  assert 'stop' in native.calls[north+1:south] and link.tests_enabled
+ rejects(lambda:command('jog',direction='south',rate=0,epoch=link.control_epoch-1),'motor-intent-expired')
  rejects(lambda:command('stop',keepEnabled='yes'),'invalid-request')
  command('tracking');time.sleep(.05);command('stop')
  deadline=time.monotonic()+2
@@ -120,7 +122,7 @@ with patch('mount_link.shutting_down',return_value=False),patch('mount_link.inve
  assert not native.tracking and not native.moving and not link.tests_enabled
  camera.arm={'owner':'fixture'};rejects(lambda:command('scan'),'disable-equipment-first');camera.arm=None
  camera.run={'finished':False};rejects(lambda:command('scan'),'capture-active');camera.run=None
- body=dict(requestId='same-request-fixture-001',benchConfirm='MOTORES EM BANCADA')
+ body=dict(requestId='same-request-fixture-001',benchConfirm='MOTORES EM BANCADA',epoch=link.control_epoch)
  link.command('arm',body);before=len(native.calls);link.command('arm',body);assert len(native.calls)==before
  rejects(lambda:link.command('scan',dict(requestId=body['requestId'])),'request-id-reused')
  with patch('mount_link.shutting_down',return_value=True):rejects(lambda:command('scan'),'system-shutting-down')

@@ -93,6 +93,7 @@ function refreshRotation() {
   $('#rotation-confirm').disabled=true;$('#rotation-confirm').textContent='Rotacionador indisponivel';
   if(typeof positionSessionCounter==='function')positionSessionCounter();
   $('#field-readout').textContent = degrees(F.fieldOfView(state.focal, state.camera).width) + ' × ' + degrees(F.fieldOfView(state.focal, state.camera).height);
+  globalThis.rotatorUI?.render();
 }
 function desired(angle) {
   try {

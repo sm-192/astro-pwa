@@ -1,5 +1,25 @@
 # OnStepX: Bluetooth e testes de bancada
 
+## Correção de parada e latência — 16/12/2026
+
+Após o usuário relatar inversão inconsistente e pulso que só parou manualmente,
+o transporte foi substituído por uma conexão INDI persistente, com escritas
+ordenadas e cancelamento verificado imediatamente antes do envio. Consultas
+de segurança direcionadas reais mediram 6–15 ms após a conexão inicial;
+isso mede leitura de estado, não a latência física dos motores.
+
+Cada parada invalida a geração de controle anterior. Comandos atrasados de uma
+geração antiga são recusados. A resposta de parada também aguarda o encerramento
+do worker anterior; o navegador descarta respostas antigas de leitura/comando.
+O temporizador independente permanece ativo até confirmação de STOP, tenta
+novamente quando faltam respostas e bloqueia novos pulsos se a parada falhar.
+Callbacks de temporizadores antigos não podem afetar uma nova reserva.
+
+As correções passaram em testes isolados, mas o problema físico de parada e a
+inversão ainda precisam ser testados na nova versão, com autorização por movimento.
+Nenhum novo movimento foi feito pelo agente nesta entrega. O rotacionador tem
+[documentação própria](ROTACIONADOR-ONSTEP.md).
+
 O usuário confirmou movimento físico de RA e DEC pela PWA em 16/12/2026, com motores fora da montagem. A controladora é uma FYSETC E4 com TMC2209. Inversão de sentido e velocidades maiores receberam correções posteriores: a versão atual passou nos testes isolados, mas ainda exige validação física. Não considerar a montagem 100% operacional antes de concluir os testes presenciais.
 
 ## Conectar pela PWA

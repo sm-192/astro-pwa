@@ -250,7 +250,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(400,{'error':'invalid-request'})
                 self.connection.settimeout(3)
                 if self.rfile.read(2)!=b'{}':return self.reply(400,{'error':'invalid-request'})
-                MOUNT_LINK.cancel.set();MOUNT_LINK.tests_enabled=False
+                MOUNT_LINK.cancel.set();MOUNT_LINK.tests_enabled=False;MOUNT_LINK.rotator_enabled=False;MOUNT_LINK.control_epoch+=1
                 return self.reply(200,prepare_operations(CAMERA,MOUNT,POLAR,ALIGNMENT))
             polar=path.path.startswith('/pwa/bridge/polar/')
             alignment=path.path.startswith('/pwa/bridge/alignment/')
@@ -268,7 +268,7 @@ class Handler(BaseHTTPRequestHandler):
             token=self.headers.get('X-Astroberry-CSRF','')
             if not hmac.compare_digest(token.encode(),CAMERA.csrf.encode()):
                 return self.reply(403,{'error':'session-expired'})
-            allowed=['scan','pair','connect','disconnect','arm','release','jog','tracking','stop'] if link else ['shutdown'] if power else ['start','connect','disconnect','stop','cancel'] if session else ['arm','release','limits','park','unpark','goto','cancel'] if mount else ['solve','capture','goto','cancel'] if alignment else ['reset','measure','capture','refresh','capture-refresh','cancel'] if polar else ['arm','release','recover','start','pause','resume','abort','live-start','live-stop','live-zoom','clear']
+            allowed=['scan','pair','connect','disconnect','arm','release','jog','tracking','stop','rotator-arm','rotator-rotate'] if link else ['shutdown'] if power else ['start','connect','disconnect','stop','cancel'] if session else ['arm','release','limits','park','unpark','goto','cancel'] if mount else ['solve','capture','goto','cancel'] if alignment else ['reset','measure','capture','refresh','capture-refresh','cancel'] if polar else ['arm','release','recover','start','pause','resume','abort','live-start','live-stop','live-zoom','clear']
             if path.path[len(prefix):] not in allowed:
                 return self.reply(404,{'error':'action-denied'})
             if not power and shutting_down() and path.path[len(prefix):] not in ['abort','cancel','live-stop','release','stop']:

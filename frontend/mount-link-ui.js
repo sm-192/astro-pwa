@@ -1,10 +1,13 @@
 /* Bluetooth is handled by the Pi; motors remain behind explicit bench arming. */
 'use strict';
 (function(){
- let data=null,pending=false,reading=false,switching=false,csrf='',intent=0;
+ let data=null,pending=false,reading=null,switching=false,csrf='',intent=0,readEpoch=0;
  const labels={'bluetooth-unavailable':'Bluetooth indisponível no Pi.','pair-onstepx-first':'Pareie a ONSTEPX primeiro.',
   'select-one-onstepx':'Selecione uma ONSTEPX encontrada.','pairing-failed':'Pareamento falhou. Confira o PIN e a controladora.',
   'mount-stop-unconfirmed':'Parada não confirmada. Confira os motores e a controladora.',
+  'mount-worker-stop-unconfirmed':'O comando anterior ainda não encerrou. Use Parar tudo e confira os motores.',
+  'motor-stop-unconfirmed':'Parada não confirmada. Novos movimentos estão bloqueados.',
+  'motor-intent-expired':'O controle foi interrompido. Aguarde a leitura atual e toque novamente.',
   'disable-equipment-first':'Desabilite os controles reais de câmera/montagem antes de usar a motores.',
   'bench-not-armed':'Habilite o teste de motores novamente.','mount-not-idle-or-parked':'Montagem ocupada ou estacionada.',
   'mount-connect-or-stop-unconfirmed':'Conexão/parada não confirmada. Verifique a OnStep.',
@@ -20,7 +23,7 @@
  function render(){
   if(!$('#link-status'))return;
   const n=data?.native,b=data?.bluetooth,working=pending||data?.state!=='idle';
-  $('#link-status').textContent=data?(labels[data.error]||data.error||(n?.connected?'Montagem conectada ao INDI.':'Montagem desconectada.'))+' '+(data.state!=='idle'?'Operação: '+data.state:''):'Consultando Bluetooth e driver...';
+  $('#link-status').textContent=pending?'Enviando comando…':data?(labels[data.error]||data.error||(n?.connected?'Montagem conectada ao INDI.':'Montagem desconectada.'))+' '+(data.state!=='idle'?'Operação: '+(data.phase||data.state):''):'Consultando Bluetooth e driver...';
   $('#link-native').textContent=n?.connected?'Rastreio: '+(n.tracking?'ligado':'desligado')+' · eixos: '+(n.moving?'em movimento':'parados')+(n.parked?' · ESTACIONADA':'')+(n.controllerError&&n.controllerError!=='None'?' · OnStep: '+n.controllerError:''):'Driver OnStep aguardando conexão.';
   $('#link-ekos').textContent=data?.ekosError?'Ekos: '+data.ekosError+' · use Conexão para revisar o perfil.':n?.connected?'A conexão anexa o perfil existente OnStep/GPSD ao Ekos.':'';
   const select=$('#link-device'),selected=select.value,devices=b?.devices||[];
@@ -39,25 +42,33 @@
   const rates=$('#link-rate'),oldRate=rates.value,count=n?.rates?.length||0;
   if(rates.options.length!==count){rates.replaceChildren();for(let i=0;i<count;i++){const o=document.createElement('option');o.value=i;o.textContent=(n?.rateLabels?.[i]||'Velocidade '+(i+1))+(i===count-1?' · GoTo':'');rates.append(o);}if(oldRate!==''&&Number(oldRate)<count)rates.value=oldRate;else if(count)rates.value=String(count-1);}
  }
- async function refresh(){
-  if(reading||document.hidden)return;reading=true;
-  try{const r=await fetch(bridgeUrl(),{cache:'no-store',signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error();data=await r.json();csrf=data.csrf;render();}
-  catch{data=null;render();if($('#link-status'))$('#link-status').textContent='Não foi possível consultar a montagem. Os testes têm parada automática.';}
-  finally{reading=false;}
+ async function refresh(force=false){
+  if(reading){await reading;if(force)return refresh();return;}
+  if(document.hidden)return;
+  const epoch=readEpoch;
+  reading=(async()=>{
+   try{const r=await fetch(bridgeUrl(),{cache:'no-store',signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error();const value=await r.json();if(epoch!==readEpoch)return;data=value;csrf=data.csrf;render();}
+   catch{if(epoch!==readEpoch)return;data=null;render();if($('#link-status'))$('#link-status').textContent='Não foi possível consultar a montagem. Os testes têm parada automática.';}
+  })();
+  try{await reading;}finally{reading=null;}
  }
  async function command(action,extra={}){
   if(pending&&!['stop','release'].includes(action))return;
   pending=true;render();
+  const commandEpoch=++readEpoch;
   try{
    if(!csrf)throw Error('Aguarde a leitura da conexão.');
    const r=await fetch(bridgeUrl(action),{method:'POST',headers:{'Content-Type':'application/json','X-Astroberry-CSRF':csrf},
-    body:JSON.stringify({...extra,requestId:id()}),signal:AbortSignal.timeout(12000)});
+    body:JSON.stringify({...extra,...(['arm','jog','tracking'].includes(action)?{epoch:data?.controlEpoch}:{}),requestId:id()}),signal:AbortSignal.timeout(20000)});
    const value=await r.json();if(!r.ok)throw Error(labels[value.error]||value.error||'Comando não confirmado.');
+   if(commandEpoch!==readEpoch)return false;
+   if(data&&Number.isInteger(value.controlEpoch))data.controlEpoch=value.controlEpoch;
+   if(data&&value.state)data.state=value.state;
    if(data&&['stop','release'].includes(action)&&!extra.keepEnabled)data.benchArmed=false;
    if(data&&!['arm','stop','release'].includes(action))data.state=action;
    return true;
   }catch(e){toast(e.message,'MONTAGEM');return false;}
-  finally{pending=false;await refresh();render();}
+  finally{pending=false;await refresh(true);render();}
  }
  async function jog(direction){
   if(pending||switching)return;
@@ -101,7 +112,7 @@
  $('#mount-link-button').addEventListener('click',open);
  $('#mount-button').addEventListener('click',event=>{event.preventDefault();event.stopImmediatePropagation();open();},true);
  setInterval(()=>{if($('#link-status')&&!$('#utility-panel').hidden)refresh();},1500);
- function leave(){intent++;if(data?.benchArmed||['jog','tracking'].includes(data?.state))command('stop');}
+ function leave(){intent++;if(pending||switching||data?.benchArmed||['jog','tracking'].includes(data?.state))command('stop');}
  let panelWasOpen=false;
  const panelObserver=new MutationObserver(()=>{
   const isOpen=Boolean($('#link-status'))&&!$('#utility-panel').hidden;
