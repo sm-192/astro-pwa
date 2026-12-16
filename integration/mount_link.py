@@ -129,7 +129,7 @@ class NativeMount:
         if not state['connected'] or state['port']!='/dev/rfcomm0' or state['parked'] is not False or state['moving'] or state['coordinateState'] not in ['Idle','Ok']:raise CameraError('mount-not-idle-or-parked')
         if not state['directionSupported']:raise CameraError('manual-motion-unsupported')
         if state['controllerError'] not in [None,'None','No Error','No error','']:raise CameraError('onstep-controller-error')
-        if type(duration) not in [int,float] or duration not in [.4,1,2]:raise CameraError('invalid-bench-duration',400)
+        if type(duration) not in [int,float] or duration not in [.4,1,2,30]:raise CameraError('invalid-bench-duration',400)
         if type(rate) is not int or not 0<=rate<min(8,max(0,len(self.rates)-2)):raise CameraError('invalid-bench-rate',400)
         self.send('TELESCOPE_SLEW_RATE',{r:'On' if i==rate else 'Off' for i,r in enumerate(self.rates)})
         group,element={'north':('TELESCOPE_MOTION_NS','MOTION_NORTH'),'south':('TELESCOPE_MOTION_NS','MOTION_SOUTH'),
@@ -176,7 +176,7 @@ class MountLink:
         allowed={'requestId','address','pin'} if action in ['pair','connect','disconnect'] else {'requestId','benchConfirm'} if action=='arm' else {'requestId','direction','rate','duration'} if action=='jog' else {'requestId'}
         if set(body)-allowed:raise CameraError('invalid-request',400)
         if action=='jog' and body.get('direction') not in ['north','south','east','west']:raise CameraError('invalid-direction',400)
-        if action=='jog' and (type(body.get('duration',.4)) not in [int,float] or body.get('duration',.4) not in [.4,1,2]):raise CameraError('invalid-bench-duration',400)
+        if action=='jog' and (type(body.get('duration',.4)) not in [int,float] or body.get('duration',.4) not in [.4,1,2,30]):raise CameraError('invalid-bench-duration',400)
         digest=hashlib.sha256(json.dumps([action,body],sort_keys=True).encode()).hexdigest()
         with self.lock:
             key=body['requestId']

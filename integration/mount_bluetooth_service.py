@@ -26,7 +26,7 @@ def main():
         nonlocal lease_timer,lease_device,lease_token,lease_duration,lease_deadline,lease_reserved
         device=data.get('device');seconds=data.get('seconds')
         if set(data)-{'device','seconds','reserve'} or type(data.get('reserve',False)) is not bool or not isinstance(device,str) or not 1<=len(device)<=96 or any(ord(c)<32 for c in device):raise ValueError('invalid-motor-lease')
-        if type(seconds) not in [int,float] or seconds not in [.4,1,2,10]:raise ValueError('invalid-motor-lease')
+        if type(seconds) not in [int,float] or seconds not in [.4,1,2,10,30]:raise ValueError('invalid-motor-lease')
         with lease_lock:
             if lease_timer and lease_timer.is_alive():raise ValueError('motor-lease-active')
             lease_device=device;lease_token=secrets.token_hex(16);lease_duration=seconds;lease_reserved=data.get('reserve',False)

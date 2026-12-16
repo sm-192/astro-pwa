@@ -32,7 +32,8 @@ with tempfile.TemporaryDirectory(prefix='astro-mount-watchdog-') as tmp:
         assert b'MOTION_NORTH' in payload and b'MOTION_EAST' in payload
         assert b'>On</oneSwitch>' in payload  # ABORT/TRACK_OFF only.
         time.sleep(.05)
-        assert request('lease',dict(device='fixture-onstep',seconds=10))['ok']
+        assert request('lease',dict(device='fixture-onstep',seconds=31)).get('error')=='invalid-motor-lease'
+        assert request('lease',dict(device='fixture-onstep',seconds=30))['ok']
         assert request('lease-stop',{})['ok']
         connection,_=listener.accept()
         with connection:assert b'TRACK_OFF' in connection.recv(8192)

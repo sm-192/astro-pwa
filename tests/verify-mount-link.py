@@ -45,6 +45,8 @@ with patch('mount_link.inventory',side_effect=inventory),patch('mount_link.shutt
  rejects(lambda:native.move('north',3),'invalid-bench-rate')
  rejects(lambda:native.move('north',True),'invalid-bench-rate')
  rejects(lambda:native.move('north',0,10),'invalid-bench-duration')
+ native.move('east',0,30);assert native.initiate.call_args.args[2]==30
+ rejects(lambda:native.move('east',0,31),'invalid-bench-duration')
  native.stop();assert native.send.call_args.args==('TELESCOPE_TRACK_STATE',dict(TRACK_ON='Off',TRACK_OFF='On'))
  with patch('mount_link.inventory',return_value={('sim','DRIVER_INFO'):dict(values={'DRIVER_EXEC':'indi_simulator_telescope'})}):
   rejects(native.read,'select-one-real-onstep-driver')
