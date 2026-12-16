@@ -1,0 +1,121 @@
+"""Generate an isolated cooperative OnStep driver from the pinned upstream source.
+
+Does not download/install/run anything. Refuses a different source revision.
+Upstream license/comments remain in generated files; original files stay intact.
+"""
+import argparse,hashlib,pathlib,re,shutil
+
+SOURCE_COMMIT='1384307f841b2914183a958343271c912f75ab65'
+ARCHIVE_SHA256='6e0503d6102692377f88b933cb60c288284ef10b67c84be8eeb5eaadca98bb9b'
+CPP_SHA256='36b15b4b6d1bf5ca1fdf30290229324696408909c29c11fd6d584348274b8de5'
+
+def mask(source):
+    return re.sub(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'',lambda m:' '*len(m[0]),source,flags=re.S)
+
+def function(source,name):
+    match=re.search(r'(bool|int)\s+LX200_OnStep::'+re.escape(name)+r'\s*\([^)]*\)\s*\{',source)
+    if not match:raise ValueError('missing upstream function: '+name)
+    lexical=mask(source);start=source.index('{',match.start());depth=1;end=start+1
+    while depth:
+        if end>=len(source):raise ValueError('unbalanced source')
+        depth+=(lexical[end]=='{')-(lexical[end]=='}');end+=1
+    return match.start(),end,match[1],source[match.start():end]
+
+def returns(source):
+    # Rewrite code tokens only, preserving strings/comments and upstream logs.
+    spans=list(re.finditer(r'\breturn\b',mask(source)))
+    for m in reversed(spans):source=source[:m.start()]+'co_return'+source[m.end():]
+    return source
+
+def checkpoints(source):
+    lines=source.splitlines(keepends=True);out=[];count=0
+    for line in lines:
+        code=mask(line).strip()
+        if re.search(r'\b(getCommand\w*|getLX200RA|UpdateAlignStatus|PECStatus)\s*\(',code):
+            previous=next((x.strip() for x in reversed(out) if mask(x).strip()),'')
+            if re.match(r'^(if|for|while|else)\b.*\)\s*$',previous):raise ValueError('unbraced query guard')
+            out.append(re.match(r'\s*',line)[0]+'co_yield 0; // allow queued INDI commands before the next serial transaction\n');count+=1
+        out.append(line)
+    return ''.join(out),count
+
+WRAPPER='''bool LX200_OnStep::ReadScopeStatus()
+{
+    if (!isConnected()) { AstroCancelPoll(); return true; }
+    if (!astroPollTask)
+    {
+        astroPollTask = AstroReadScopeStatus();
+        astroPollTimer = IEAddTimer(1, [](void *p) { static_cast<LX200_OnStep *>(p)->AstroAdvancePoll(); }, this);
+    }
+    return true;
+}
+
+void LX200_OnStep::AstroCancelPoll()
+{
+    if (astroPollTimer >= 0) IERmTimer(astroPollTimer);
+    astroPollTimer = -1;
+    astroPollTask = {};
+}
+
+void LX200_OnStep::AstroAdvancePoll()
+{
+    astroPollTimer = -1;
+    if (!isConnected()) { AstroCancelPoll(); return; }
+    if (!astroPollTask) return;
+    if (astroPollTask.next())
+        astroPollTimer = IEAddTimer(1, [](void *p) { static_cast<LX200_OnStep *>(p)->AstroAdvancePoll(); }, this);
+    else
+    {
+        const bool success = !astroPollTask.failed() && astroPollTask.result();
+        astroPollTask = {};
+        if (!success) { EqNP.setState(IPS_ALERT); EqNP.apply(); }
+    }
+}
+'''
+
+def generate(source_dir,output_dir):
+    source_dir=pathlib.Path(source_dir);output_dir=pathlib.Path(output_dir)
+    if source_dir.resolve()==output_dir.resolve():raise ValueError('output must be isolated')
+    raw=(source_dir/'lx200_OnStep.cpp').read_bytes()
+    if hashlib.sha256(raw).hexdigest()!=CPP_SHA256:raise ValueError('upstream source hash mismatch')
+    source=raw.decode('utf-8-sig');header=(source_dir/'lx200_OnStep.h').read_text(encoding='utf-8-sig')
+    output_dir.mkdir(parents=True,exist_ok=True);generated=[];counts={}
+    for name in ['OSUpdateRotator','OSUpdateFocuser','UpdateAlignErr','ReadScopeStatus']:
+        a,b,result,body=function(source,name)
+        cloned=returns(body)
+        cloned=re.sub(r'^(bool|int)\s+LX200_OnStep::'+name+r'\s*\(',f'AstroPollTask<{result}> LX200_OnStep::Astro{name}(',cloned,count=1)
+        if name=='ReadScopeStatus':
+            old='if (getLX200RA(PortFD, &currentRA) < 0 || getLX200DEC(PortFD, &currentDEC) < 0)'
+            if old not in cloned:raise ValueError('RA/DEC anchor changed')
+            cloned=cloned.replace(old,'const int astroRA = getLX200RA(PortFD, &currentRA);\n            co_yield 0;\n            const int astroDEC = astroRA < 0 ? -1 : getLX200DEC(PortFD, &currentDEC);\n            if (astroRA < 0 || astroDEC < 0)')
+            for child in ['OSUpdateRotator','OSUpdateFocuser','UpdateAlignErr']:
+                call=re.search(r'^([ \t]*)([^\n]*\b'+child+r'\(\)[^\n]*)$',cloned,re.M)
+                if not call:raise ValueError('missing helper call '+child)
+                indent=call[1];variable='astro'+child
+                prelude=(indent+'auto '+variable+' = Astro'+child+'();\n'+indent+'while ('+variable+'.next()) { co_yield 0; }\n'+indent+'if ('+variable+'.failed()) co_return false;\n')
+                cloned=cloned[:call.start()]+prelude+indent+call[2].replace(child+'()',variable+'.result()')+cloned[call.end():]
+            source=source[:a]+WRAPPER+source[b:]
+        cloned,count=checkpoints(cloned);counts[name]=count;generated.append(cloned)
+        header=header.replace('    private:\n',f'    private:\n        AstroPollTask<{result}> Astro{name}();\n',1)
+    for name in ['ISNewSwitch','ISNewNumber']:
+        a,b,_,body=function(source,name);opening=body.index('{')+1
+        source=source[:a]+body[:opening]+'\n    AstroCancelPoll(); // discard stale polling before any command\n'+body[opening:]+source[b:]
+    a,b,_,body=function(source,'updateProperties');opening=body.index('{')+1
+    source=source[:a]+body[:opening]+'\n    if (!isConnected()) AstroCancelPoll();\n    if (isConnected()) defineProperty(astroPollingInfo);\n    else deleteProperty(astroPollingInfo.getName());\n'+body[opening:]+source[b:]
+    a,b,_,body=function(source,'initProperties');end=body.rfind('return true;')
+    if end<0:raise ValueError('initProperties return anchor changed')
+    info='astroPollingInfo[0].fill("MODE", "Mode", "cooperative-v1");\n    astroPollingInfo.fill(getDeviceName(), "ASTROBERRY_POLLING", "Polling", OPTIONS_TAB, IP_RO, 0, IPS_OK);\n    '
+    source=source[:a]+body[:end]+info+body[end:]+source[b:]
+    if '~LX200_OnStep() {}' not in header:raise ValueError('destructor anchor changed')
+    header=header.replace('~LX200_OnStep() {}','~LX200_OnStep() { AstroCancelPoll(); }')
+    header='#include "astro_poll_task.hpp"\n'+header
+    header=header.replace('    private:\n','    private:\n        void AstroCancelPoll();\n        void AstroAdvancePoll();\n        AstroPollTask<bool> astroPollTask;\n        int astroPollTimer = -1;\n        INDI::PropertyText astroPollingInfo {1};\n',1)
+    source+='\n// Astroberry cooperative polling; original command methods remain synchronous.\n'+'\n\n'.join(generated)+'\n'
+    (output_dir/'lx200_OnStep.cpp').write_text(source,encoding='utf-8')
+    (output_dir/'lx200_OnStep.h').write_text(header,encoding='utf-8')
+    shutil.copy2(pathlib.Path(__file__).with_name('astro_poll_task.hpp'),output_dir/'astro_poll_task.hpp')
+    (output_dir/'astro_onstep_main.cpp').write_text('#include "lx200_OnStep.h"\nstatic LX200_OnStep astroberryOnStep;\n',encoding='utf-8')
+    return counts
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser();parser.add_argument('--source-dir',required=True);parser.add_argument('--output-dir',required=True)
+    args=parser.parse_args();print(generate(args.source_dir,args.output_dir))
