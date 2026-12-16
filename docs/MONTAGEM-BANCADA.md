@@ -24,7 +24,7 @@ O usuário confirmou movimento físico de RA e DEC pela PWA em 16/12/2026, com m
 
 ## Conectar pela PWA
 
-Acesse `http://192.168.18.18/pwa/` e toque em **OnStepX**, na barra superior, ou em **Bluetooth**, no menu lateral. O hostname `astroberry.local` está bloqueado pela proteção de rede local no navegador do usuário; a correção ficou para depois.
+Acesse `http://192.168.18.18/pwa/` e toque em **Bluetooth**, no menu lateral, para buscar, parear e conectar a controladora. O ícone **OnStepX**, na barra superior, abre Montagem; nele, **Testar motores RA/DEC e rastreio** abre os controles de teste, separados da comunicação. O rotacionador permanece em Enquadramento. O hostname `astroberry.local` está bloqueado pela proteção de rede local no navegador do usuário; a correção ficou para depois.
 
 1. Use **Buscar ONSTEPX** e selecione a controladora.
 2. Se necessário, informe o PIN e use **Parear**. O PIN é transitório e apagado do campo; não é armazenado nem registrado em logs.
