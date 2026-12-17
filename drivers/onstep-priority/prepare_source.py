@@ -13,7 +13,7 @@ def mask(source):
     return re.sub(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'',lambda m:' '*len(m[0]),source,flags=re.S)
 
 def function(source,name):
-    match=re.search(r'(bool|int)\s+LX200_OnStep::'+re.escape(name)+r'\s*\([^)]*\)\s*\{',source)
+    match=re.search(r'(bool|int|IPState)\s+LX200_OnStep::'+re.escape(name)+r'\s*\([^)]*\)\s*\{',source)
     if not match:raise ValueError('missing upstream function: '+name)
     lexical=mask(source);start=source.index('{',match.start());depth=1;end=start+1
     while depth:
@@ -78,6 +78,14 @@ def generate(source_dir,output_dir):
     raw=(source_dir/'lx200_OnStep.cpp').read_bytes()
     if hashlib.sha256(raw).hexdigest()!=CPP_SHA256:raise ValueError('upstream source hash mismatch')
     source=raw.decode('utf-8-sig');header=(source_dir/'lx200_OnStep.h').read_text(encoding='utf-8-sig')
+    a,b,_,body=function(source,'MoveRotator')
+    old='if(setStandardProcedure(PortFD, cmd))'
+    if old not in body:raise ValueError('rotator acknowledgement anchor changed')
+    body=body.replace(old,'if(setStandardProcedure(PortFD, cmd) == 0)')
+    old='snprintf(cmd, sizeof(cmd), ":rS%.03d:%02d:%02d#", d, m, s);'
+    if old not in body:raise ValueError('rotator sign anchor changed')
+    body=body.replace(old,'snprintf(cmd, sizeof(cmd), ":rS%s%03d:%02d:%02d#", angle < 0 ? "-" : "", std::abs(d), std::abs(m), std::abs(s));')
+    source=source[:a]+body+source[b:]
     output_dir.mkdir(parents=True,exist_ok=True);generated=[];counts={}
     for name in ['OSUpdateRotator','OSUpdateFocuser','UpdateAlignErr','ReadScopeStatus']:
         a,b,result,body=function(source,name)

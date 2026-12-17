@@ -5,9 +5,9 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'integration'))
 from mount_diagnostics import diagnostics
 r=dict(supported=True,state='Ok')
 d=diagnostics(True,True,'Meridian Limit (W) Exceeded',r,dict(East='20',West='-20'))
-assert d['controllerFault']==d['rotatorReason']=='meridian-limit'
+assert d['controllerFault']=='meridian-limit' and d['rotatorReason'] is None
 assert d['meridianLimitsMinutes']==dict(East=20,West=-20)
-assert not d['recoveryImplemented']
+assert d['recoveryImplemented'] and d['recoveryRequired']
 assert diagnostics(False,True,None,r,{})['rotatorReason']=='disconnected'
 assert diagnostics(True,False,None,r,{})['rotatorReason']=='initializing'
 assert diagnostics(True,True,None,dict(supported=False,state=None),{})['rotatorReason']=='not-advertised-or-incomplete'
@@ -25,9 +25,22 @@ n.read=Mock(return_value=dict(driverReady=True,connected=True,port='/dev/rfcomm0
     trackingSupported=True,controllerError='Meridian Limit (W) Exceeded',
     rotator=dict(supported=True,state='Ok')))
 n.send=Mock()
-for operation in [lambda:n.move('east',0),lambda:n.move('west',0),lambda:n.track(),lambda:n.rotate(10,threading.Event())]:
+n.rates=[str(i) for i in range(10)]
+for operation in [lambda:n.move('east',0),lambda:n.move('west',0),lambda:n.track()]:
     try:operation()
-    except CameraError as e:assert e.code=='onstep-controller-error'
+    except CameraError as e:assert e.code in ['onstep-controller-error','meridian-recovery-required']
     else:raise AssertionError('controller fault bypassed')
 n.send.assert_not_called()
-print('PASS read-only mount diagnostics: limits, shared fault, disconnected/initializing/missing rotator; no authorization changes')
+n.initiate=Mock();n.read.return_value['selectedRate']=3
+for direction in ['east','west']:n.move(direction,3,1,recovery=True)
+assert n.initiate.call_count==2
+for direction,rate,duration in [('north',3,1),('south',3,1),('east',9,1),('east',2,1),('east',3,30)]:
+    try:n.move(direction,rate,duration,recovery=True)
+    except CameraError as e:assert e.code=='invalid-meridian-recovery'
+    else:raise AssertionError('unbounded recovery')
+n.read.return_value['controllerError']='Motor/Driver Fault'
+for operation in [lambda:n.move('east',3,1,recovery=True),lambda:n.rotate(10,threading.Event())]:
+    try:operation()
+    except CameraError as e:assert e.code=='onstep-controller-error'
+    else:raise AssertionError('hardware fault bypassed')
+print('PASS diagnostics and explicit bounded RA recovery; tracking/hardware faults blocked; no hardware')

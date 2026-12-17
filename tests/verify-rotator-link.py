@@ -27,6 +27,7 @@ class FakeChannel:
    with self.condition:
     self.sequence+=1;self.revisions['fixture','ABS_ROTATOR_ANGLE']=self.sequence
     self.vectors['fixture','ABS_ROTATOR_ANGLE']['values']['ANGLE']=v[0].text
+    self.vectors['fixture','ABS_ROTATOR_ANGLE']['state']='Ok'
     self.condition.notify_all()
 
 c=FakeChannel();n=NativeMount(channel=c,lease=Mock(return_value={'token':'fixture'}),activate=Mock())
@@ -44,6 +45,12 @@ except CameraError as e:assert e.code=='cancelled'
 else:raise AssertionError('cancelled rotation sent')
 assert len(c.sent)==1
 n.stop();assert any('ROTATOR_ABORT_MOTION' in x for x in c.sent)
+c.vectors['fixture','OnStep Status']['values']['Error']='Meridian Limit (W) Exceeded'
+c.vectors['fixture','ABS_ROTATOR_ANGLE']['state']='Alert'
+n.rotate(15,threading.Event())
+assert '>15<' in c.sent[-1], 'independent rotator blocked by RA meridian or previous rejection'
+c.vectors['fixture','ABS_ROTATOR_ANGLE']['state']='Ok'
+c.vectors['fixture','OnStep Status']['values']['Error']='None'
 helper=Mock(return_value={'ok':True,'independentWatchdog':True,'token':'fixture'})
 link=MountLink(OperationGate(),SimpleNamespace(arm=None,run=None,live=None),SimpleNamespace(arm=None,issued_owner=None),SimpleNamespace(),n,helper)
 with patch('mount_link.shutting_down',return_value=False):

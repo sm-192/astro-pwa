@@ -5,7 +5,7 @@ from camera_control import CameraError
 from power.indi import inventory
 from power.client import shutting_down
 from indi_mount_channel import MountChannel
-from mount_diagnostics import diagnostics
+from mount_diagnostics import diagnostics,meridian_error
 
 SOCKET='/run/astro-mount-link/control.sock'
 
@@ -156,14 +156,21 @@ class NativeMount:
                                 self.activate(reservation);return
                         vector.clear()
         raise CameraError('mount-start-unconfirmed')
-    def move(self,direction,rate,duration=.4,cancel=None):
+    def move(self,direction,rate,duration=.4,cancel=None,recovery=False):
         self.timing_origin=time.monotonic();self.timings={}
         state=self.read(fresh=True)
         self.mark('safetyReadMs')
         if not state.get('driverReady',True):raise CameraError('mount-initializing')
-        if not state['connected'] or state['port']!='/dev/rfcomm0' or state['parked'] is not False or state['moving'] or state['coordinateState'] not in ['Idle','Ok']:raise CameraError('mount-not-idle-or-parked')
+        allowed_coordinates=['Idle','Ok','Alert'] if recovery and meridian_error(state['controllerError']) else ['Idle','Ok']
+        if not state['connected'] or state['port']!='/dev/rfcomm0' or state['parked'] is not False or state['moving'] or state['coordinateState'] not in allowed_coordinates:raise CameraError('mount-not-idle-or-parked')
         if not state['directionSupported']:raise CameraError('manual-motion-unsupported')
-        if state['controllerError'] not in [None,'None','No Error','No error','']:raise CameraError('onstep-controller-error')
+        if meridian_error(state['controllerError']):
+            if not recovery:raise CameraError('meridian-recovery-required')
+            if state['tracking']:raise CameraError('mount-not-idle-or-parked')
+            # Normal manual commands only; never disable firmware limits.
+            if direction not in ['east','west'] or duration not in [.4,1,2] or type(rate) is not int or not 3<=rate<=min(7,len(self.rates)-1):raise CameraError('invalid-meridian-recovery',400)
+        elif state['controllerError'] not in [None,'None','No Error','No error','']:raise CameraError('onstep-controller-error')
+        elif recovery:raise CameraError('meridian-recovery-not-needed')
         if type(duration) not in [int,float] or duration not in [.4,1,2,30]:raise CameraError('invalid-bench-duration',400)
         if type(rate) is not int or not 0<=rate<len(self.rates):raise CameraError('invalid-bench-rate',400)
         if state['selectedRate']!=rate:self.send('TELESCOPE_SLEW_RATE',{r:'On' if i==rate else 'Off' for i,r in enumerate(self.rates)})
@@ -183,8 +190,9 @@ class NativeMount:
         state=self.read(fresh=True);r=state['rotator']
         if not state.get('driverReady',True):raise CameraError('mount-initializing')
         if not self.channel or not r['supported'] or not state['connected'] or state['port']!='/dev/rfcomm0':raise CameraError('rotator-unavailable')
-        if state['moving'] or state['tracking'] or r['state'] not in ['Idle','Ok']:raise CameraError('mount-not-idle-or-parked')
-        if state['controllerError'] not in [None,'None','No Error','No error','']:raise CameraError('onstep-controller-error')
+        if state['moving'] or state['tracking'] or r['state'] not in ['Idle','Ok','Alert']:raise CameraError('mount-not-idle-or-parked')
+        # Meridian is an RA/DEC limit, independent from AXIS3.
+        if not meridian_error(state['controllerError']) and state['controllerError'] not in [None,'None','No Error','No error','']:raise CameraError('onstep-controller-error')
         if type(angle) not in [int,float] or not math.isfinite(angle) or not max(-90,r['minimum'])<=angle<=min(90,r['maximum']):raise CameraError('invalid-rotator-angle',400)
         if abs(r['angle']-angle)<=.1:return
         reservation=self.lease(30,kind='rotator')
@@ -241,8 +249,9 @@ class MountLink:
     def command(self,action,body):
         if action not in ['scan','pair','connect','disconnect','arm','release','jog','tracking','stop','rotator-arm','rotator-rotate']:raise CameraError('action-denied',404)
         if not isinstance(body,dict) or not re.fullmatch(r'[a-zA-Z0-9-]{16,80}',str(body.get('requestId',''))):raise CameraError('invalid-request',400)
-        allowed={'requestId','address','pin'} if action in ['pair','connect','disconnect'] else {'requestId','benchConfirm','epoch'} if action=='arm' else {'requestId','rotatorConfirm','epoch'} if action=='rotator-arm' else {'requestId','angle','epoch'} if action=='rotator-rotate' else {'requestId','direction','rate','duration','epoch'} if action=='jog' else {'requestId','epoch'} if action=='tracking' else {'requestId','keepEnabled'} if action=='stop' else {'requestId'}
+        allowed={'requestId','address','pin'} if action in ['pair','connect','disconnect'] else {'requestId','benchConfirm','epoch'} if action=='arm' else {'requestId','rotatorConfirm','epoch'} if action=='rotator-arm' else {'requestId','angle','epoch'} if action=='rotator-rotate' else {'requestId','direction','rate','duration','epoch','recoveryConfirm'} if action=='jog' else {'requestId','epoch'} if action=='tracking' else {'requestId','keepEnabled'} if action=='stop' else {'requestId'}
         if set(body)-allowed:raise CameraError('invalid-request',400)
+        if action=='jog' and 'recoveryConfirm' in body and body['recoveryConfirm']!='RECUPERAR MERIDIANO':raise CameraError('invalid-request',400)
         if action=='jog' and body.get('direction') not in ['north','south','east','west']:raise CameraError('invalid-direction',400)
         if action=='jog' and (type(body.get('duration',.4)) not in [int,float] or body.get('duration',.4) not in [.4,1,2,30]):raise CameraError('invalid-bench-duration',400)
         if action=='stop' and type(body.get('keepEnabled',False)) is not bool:raise CameraError('invalid-request',400)
@@ -313,7 +322,7 @@ class MountLink:
                     self.tests_enabled=False;self.rotator_enabled=False;self.native.disconnect();self.helper('disconnect',body)
                 else:
                     try:
-                        if action=='jog':self.native.move(body['direction'],body.get('rate',0),body.get('duration',.4),cancel)
+                        if action=='jog':self.native.move(body['direction'],body.get('rate',0),body.get('duration',.4),cancel,**({'recovery':True} if body.get('recoveryConfirm')=='RECUPERAR MERIDIANO' else {}))
                         elif action=='rotator-rotate':self.native.rotate(body.get('angle'),cancel)
                         else:self.native.track(cancel)
                         self.phase='running'

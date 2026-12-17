@@ -12,6 +12,9 @@
   'bench-not-armed':'Habilite o teste de motores novamente.','mount-not-idle-or-parked':'Montagem ocupada ou estacionada.',
   'mount-connect-or-stop-unconfirmed':'Conexão/parada não confirmada. Verifique a OnStep.',
   'onstep-controller-error':'A OnStep reporta um erro. Confira a mensagem abaixo antes de movimentar.',
+  'meridian-recovery-required':'Ative a recuperação de meridiano para solicitar pulsos curtos de RA.',
+  'invalid-meridian-recovery':'Recuperação permite somente RA, por até 2 s, entre 2× e 48×.',
+  'meridian-recovery-not-needed':'O erro de meridiano não está mais presente. Desmarque a recuperação.',
   'equipment-operation-active':'Outra operação está usando os equipamentos. Aguarde e tente novamente.',
   'mount-link-busy':'Aguarde a operação atual; Parar tudo continua disponível.'};
  const id=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
@@ -26,7 +29,7 @@
   $('#link-status').textContent=pending?'Enviando comando…':data?(labels[data.error]||data.error||(n?.connected?'Montagem conectada ao INDI.':'Montagem desconectada.'))+' '+(data.state!=='idle'?'Operação: '+(data.phase||data.state):''):'Consultando Bluetooth e driver...';
   $('#link-native').textContent=view==='bluetooth'?(n?.connected?'Comunicação com a OnStep estabelecida.':'Aguardando conexão com a OnStep.'):n?.connected?'Rastreio: '+(n.tracking?'ligado':'desligado')+' · eixos: '+(n.moving?'em movimento':'parados')+(n.parked?' · ESTACIONADA':'')+(n.controllerError&&n.controllerError!=='None'?' · OnStep: '+n.controllerError:''):'Conecte a montagem pelo painel Bluetooth.';
   $('#link-ekos').textContent=data?.ekosError?'Ekos: '+data.ekosError+' · use Conexão para revisar o perfil.':'';
-  if(view!=='bluetooth'&&n?.diagnostics?.controllerFault==='meridian-limit')$('#link-native').textContent+=' · Limite de meridiano: a PWA bloqueia novos movimentos nos dois sentidos. Recuperação requer conferir a referência física e os limites; não altere Home apenas para apagar o erro.';
+  if(view!=='bluetooth'&&n?.diagnostics?.controllerFault==='meridian-limit')$('#link-native').textContent+=' · Limite de meridiano: use recuperação manual de RA. A OnStep mantém seus limites e decide quais sentidos aceita. Não redefina Home para apagar o erro.';
   const select=$('#link-device'),devices=b?.devices||[];
   if(select){
   const selected=select.value;
@@ -44,8 +47,16 @@
   $('#link-bench-state').textContent=data?.benchArmed?'Teste de motores habilitado.':'Controles dos motores desabilitados.';
   for(const button of document.querySelectorAll('[data-link-direction]'))button.disabled=pending||switching||!['idle','jog'].includes(data?.state)||!data?.benchArmed||!n?.connected;
   $('#link-tracking').disabled=working||!data?.benchArmed||!n?.connected;
+  const recovery=$('#link-meridian-recovery');
+  if(recovery){recovery.disabled=n?.diagnostics?.controllerFault!=='meridian-limit';if(recovery.disabled)recovery.checked=false;}
+  if(n?.diagnostics?.controllerFault==='meridian-limit')$('#link-tracking').disabled=true;
   const rates=$('#link-rate'),oldRate=rates.value,count=n?.rates?.length||0;
   if(rates.options.length!==count){rates.replaceChildren();for(let i=0;i<count;i++){const o=document.createElement('option');o.value=i;o.textContent=(n?.rateLabels?.[i]||'Velocidade '+(i+1))+(i===count-1?' · GoTo':'');rates.append(o);}if(oldRate!==''&&Number(oldRate)<count)rates.value=oldRate;else if(count)rates.value=String(count-1);}
+  const recovering=Boolean(recovery?.checked),duration=$('#link-duration');
+  for(let i=0;i<rates.options.length;i++)rates.options[i].disabled=recovering&&(i<3||i>7);
+  if(recovering&&count>=4)rates.value=String(Math.max(3,Math.min(Number(rates.value),7,count-1)));
+  for(const option of duration.options)option.disabled=recovering&&Number(option.value)>2;
+  if(recovering&&Number(duration.value)>2)duration.value='2';
  }
  async function refresh(force=false){
   if(reading){await reading;if(force)return refresh();return;}
@@ -79,6 +90,10 @@
   if(pending||switching)return;
   const currentIntent=++intent;
   const extra={direction,rate:Number($('#link-rate').value),duration:Number($('#link-duration').value)};
+  if($('#link-meridian-recovery')?.checked){
+   if(!['east','west'].includes(direction)){toast('Recuperação de meridiano: use apenas RA.','MONTAGEM');return;}
+   extra.recoveryConfirm='RECUPERAR MERIDIANO';extra.duration=Math.min(extra.duration,2);extra.rate=Math.max(3,Math.min(extra.rate,7));
+  }
   if(data?.state==='jog'){
    switching=true;render();
    try{
@@ -100,7 +115,7 @@
   const motors='<button id="link-open-bluetooth">Abrir conexão Bluetooth</button>'+
    '<fieldset><legend>Testar motores</legend><label><input id="link-bench-check" type="checkbox"> Confirmo: motores livres, fora da montagem.</label><button id="link-arm">Habilitar teste de motores</button><p id="link-bench-state" class="hint"></p>'+
    '<div class="capture-grid"><label>Velocidade<select id="link-rate"></select></label><label>Duração do pulso<select id="link-duration"><option value="0.4">0,4 s</option><option value="1">1 s</option><option value="2">2 s</option><option value="30">30 s</option></select></label></div><div class="link-axes"><span>RA</span><button data-link-direction="east">Leste</button><button data-link-direction="west">Oeste</button><span>DEC</span><button data-link-direction="north">Norte</button><button data-link-direction="south">Sul</button></div>'+
-   '<p class="hint">Cada toque inicia um pulso com parada automática. Para inverter, toque no outro sentido: o eixo para antes de reiniciar. Max usa a velocidade de GoTo da OnStep, sem apontar para um alvo. Confira os sentidos físicos.</p><button id="link-tracking">Testar rastreio · 10 s</button></fieldset>'+
+   '<p class="hint">Cada toque inicia um pulso com parada automática. Para inverter, toque no outro sentido: o eixo para antes de reiniciar. Max usa a velocidade de GoTo da OnStep, sem apontar para um alvo. Confira os sentidos físicos.</p><label><input id="link-meridian-recovery" type="checkbox"> Recuperar limite de meridiano: RA, até 2 s, máximo 48×. Confirmo supervisão dos eixos.</label><button id="link-tracking">Testar rastreio · 10 s</button></fieldset>'+
    '<button id="link-stop" class="link-stop">Parar tudo / desabilitar motores</button><button id="link-astronomy">Voltar à montagem</button><p class="hint">Perda do rádio pode impedir a entrega da parada: supervisione os motores.</p>';
   utility(view==='bluetooth'?'Bluetooth':'Montagem · Testar motores',
    '<p id="link-status" role="status"></p><p id="link-native"></p><p id="link-ekos" class="hint"></p>'+(view==='bluetooth'?transport:motors),()=>{
@@ -113,6 +128,7 @@
     }else{
     $('#link-open-bluetooth').onclick=()=>open('bluetooth');
     $('#link-bench-check').onchange=render;
+    $('#link-meridian-recovery').onchange=render;
     $('#link-arm').onclick=()=>command('arm',{benchConfirm:'MOTORES EM BANCADA'});
     for(const button of document.querySelectorAll('[data-link-direction]'))button.onclick=()=>jog(button.dataset.linkDirection);
     $('#link-tracking').onclick=()=>command('tracking');$('#link-stop').onclick=()=>{intent++;command('stop');};

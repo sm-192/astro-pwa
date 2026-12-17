@@ -26,7 +26,7 @@
   $('#rotation-confirm').textContent=moving?'Rotacionando…':'Confirmar rotação';
   const reasons={'disconnected':'Conecte a OnStep em Bluetooth para consultar o rotacionador.',
    'initializing':'Aguarde a inicialização do driver OnStep.',
-   'meridian-limit':'A OnStep informa limite de meridiano. A PWA bloqueia a rotação enquanto esse erro persistir; não é prova de falha do rotacionador.',
+   'meridian-limit':'Limite de meridiano em RA/DEC; o rotacionador possui limites próprios.',
    'controller-error':'A OnStep informa um erro: '+(data?.native?.controllerError||'não identificado')+'. A rotação está bloqueada.',
    'not-advertised-or-incomplete':'A OnStep está conectada, mas o driver não anunciou um rotacionador com posição e limites válidos. Verifique a configuração do eixo 3 e sua porta na controladora.',
    'driver-alert':'O driver informa falha no rotacionador. Confira a controladora antes de tentar novamente.'};

@@ -4,6 +4,14 @@ Estado em 16/12/2026: driver compilado, validado com controlador falso e
 implantado no Pi. O usuario pediu concluir sem movimentar motores; a latencia
 fisica e o rotacionador ainda exigem validacao presencial autorizada.
 
+Atualizacao 17/12: usuario confirmou RA/DEC e resposta fisica satisfatorios.
+Corrigido MoveRotator: setStandardProcedure retorna 0 em sucesso; o upstream
+tratava esse retorno ao contrario. Corrigido tambem o sinal de -0,5 grau, que
+perdia o negativo quando a parte inteira era zero. Teste completo em PTY cobre
+ACK positivo/negativo, conclusao e angulo negativo; instalador exige esse teste.
+Nenhuma rotacao fisica foi executada nesta validacao. Ver
+`docs/CORRECOES-MERIDIANO-ROTADOR-20261217.md` para recuperacao manual limitada.
+
 ## Funcionamento e limites
 
 Fonte INDI 2.2.1 fixada no commit

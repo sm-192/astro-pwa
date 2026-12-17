@@ -25,7 +25,8 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
  ':GU#':'nNpvz/ET170#',':GR#':'00:00:00#',':GD#':'+00*00:00#',':GL#':'00:00:00#',':GC#':'01/01/26#',':GG#':'+00#',
  ':Gt#':'+00*00#',':Gg#':'000*00#',':GX90#':'0.5#',':GX95#':'0#',':GX96#':'B#',':GXE9#':'30#',':GXEA#':'30#',
  ':Go#':'90#',':Gh#':'-30#',':GX9A#':'25#',':GX9B#':'1013#',':GX9C#':'50#',':GX9E#':'10#',':GX9F#':'40#',
- ':A?#':'900#',':GX02#':'0#',':GX03#':'0#',':rG#':'0.0#',':rI#':'-90#',':rM#':'90#',':rT#':'S#',':rb#':'0#'}
+ ':A?#':'900#',':GX02#':'0#',':GX03#':'0#',':GX98#':'R',':rG#':'0.0#',':rI#':'-90#',':rM#':'90#',':rT#':'S#',':rb#':'0#'}
+ rotator_position=['0.0#']
  def controller():
   buffer=b''
   while not stop.is_set():
@@ -37,9 +38,15 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
     if b'#' not in buffer:break
     raw,buffer=buffer.split(b'#',1);command=raw.decode(errors='replace')+'#'
     if not command.startswith(':'):continue
-    if command.startswith((':G',':r',':F',':f',':%',':A?',':$Q')):
+    if command.startswith(':rS'):
+     commands.append((time.monotonic(),command))
+     # Real setStandardProcedure: '1' => return 0 (success), '0' => -1.
+     if command==':rS013:00:00#':os.write(master,b'0')
+     else:
+      rotator_position[0]=command[3:-1]+'#';os.write(master,b'1')
+    elif command.startswith((':G',':r',':F',':f',':%',':A?',':$Q')):
      queries.append((time.monotonic(),command));time.sleep(args.delay)
-     os.write(master,responses.get(command,'0#').encode())
+     os.write(master,(rotator_position[0] if command==':rG#' else 'S1#' if command==':rT#' else responses.get(command,'0#')).encode())
     else:
      commands.append((time.monotonic(),command))
      # OnStep acknowledges these setter procedures with a single byte.
@@ -98,11 +105,18 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
   send('TELESCOPE_MOTION_NS',{'MOTION_NORTH':'Off','MOTION_SOUTH':'On'});wait('TELESCOPE_MOTION_NS',lambda v:v['values'].get('MOTION_SOUTH')=='On')
   send('TELESCOPE_ABORT_MOTION',{'ABORT':'On'});send('TELESCOPE_MOTION_NS',{'MOTION_NORTH':'Off','MOTION_SOUTH':'Off'})
   wait('TELESCOPE_MOTION_NS',lambda v:all(x=='Off' for x in v['values'].values()))
+  if not args.baseline:
+   wait('ABS_ROTATOR_ANGLE')
+   for target,expected in [(13,'Alert'),(10,'Busy'),(-.5,'Busy')]:
+    before=send('ABS_ROTATOR_ANGLE',{'ANGLE':target},'Number')
+    wait('ABS_ROTATOR_ANGLE',lambda v:v['state']==expected,after=before)
+    if expected=='Busy':wait('ABS_ROTATOR_ANGLE',lambda v:v['state']=='Ok')
+   assert any(c==':rS-000:30:00#' for _,c in commands),'negative subdegree sign lost'
   send('CONNECTION',{'CONNECT':'Off','DISCONNECT':'On'});wait('CONNECTION',lambda v:v['values'].get('CONNECT')=='Off')
   directions=[cmd for _,cmd in commands if cmd in [':Mn#',':Ms#',':Me#',':Mw#']]
   assert directions==[':Mn#',':Ms#'],directions
   if args.validation_report and not args.baseline:
-   report=dict(binarySha256=hashlib.sha256(pathlib.Path(args.binary).read_bytes()).hexdigest(),cooperative=True,fakePtyOnly=True,rateAckMs=round(latency*1000,2),reversalAndStop=True)
+   report=dict(binarySha256=hashlib.sha256(pathlib.Path(args.binary).read_bytes()).hexdigest(),cooperative=True,fakePtyOnly=True,rateAckMs=round(latency*1000,2),reversalAndStop=True,rotatorAckAndNegativeAngle=True)
    args.validation_report.parent.mkdir(parents=True,exist_ok=True);args.validation_report.write_text(json.dumps(report,indent=2));os.sync()
   print('PASS',('baseline' if args.baseline else 'cooperative'),'driver/fake PTY as nobody: rate ACK',round(latency*1000,2),'ms, synthetic N/stop/S/stop/disconnect; NO physical serial access')
  finally:

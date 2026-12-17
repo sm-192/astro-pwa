@@ -1,6 +1,9 @@
 """Read-only explanations. These never authorize movement or clear faults."""
 import math
 
+def meridian_error(error):
+    return error == 'Meridian Limit (W) Exceeded'
+
 
 def diagnostics(connected, ready, error, rotator, meridian):
     fault = error not in [None, 'None', 'No Error', 'No error', '']
@@ -9,7 +12,7 @@ def diagnostics(connected, ready, error, rotator, meridian):
         reason = 'disconnected'
     elif not ready:
         reason = 'initializing'
-    elif fault:
+    elif fault and not meridian_error(error):
         reason = kind
     elif not rotator['supported']:
         reason = 'not-advertised-or-incomplete'
@@ -26,4 +29,5 @@ def diagnostics(connected, ready, error, rotator, meridian):
         except (ValueError, TypeError):
             pass
     return dict(controllerFault=kind, rotatorReason=reason,
-                meridianLimitsMinutes=limits, recoveryImplemented=False)
+                meridianLimitsMinutes=limits, recoveryImplemented=True,
+                recoveryRequired=meridian_error(error))
