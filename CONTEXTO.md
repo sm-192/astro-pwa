@@ -1074,3 +1074,27 @@ Otimizacoes seguras: TCP_NODELAY no canal proprio; nao reenviar TELESCOPE_SLEW_R
 
 16/12/2026 - Investigacao concluida sem iniciar motores: docs/DIAGNOSTICO-LATENCIA-MOTORES.md. Driverreal1.26/indi-bin2.2.1. Mesmo valor de velocidade indice8 reaplicado com equipamento parado: envio0.10-1.78ms, ACK4.81/996.73/1342.92/2076.53/1251.96ms com polling1000. A/B temporario5000ms: ACK363.8/1.97/2.03/1.93/1.93ms. Original1000ms salvoem backups/latency-ab-20261216-055825/polling-original.json e RESTAURADOemfinally, conferido porsegundo processo. Sem persistirconfig/restart/pacotes/rede/firmware. BluetoothSNIFF somente consultado, nao provarmodoativo.
 Clique->fetch0.9ms com POSTfake etodosPOSTsreaisbloqueados; HTTPdiretoWindowsPi82.5-117.8ms/ping5-21mssemperdas; navegadorheadlesssoftware403.7-598.2msnaorepresentaprodfisica. Gargaloprincipalreproduzido: atendimentodriverentreconsultas; naomedirrotacaofisica. Proxima correcao: driver com comandosprioritarios/consultascurtas, semsegundaSerialconcorrente, preservarsafety. Poll5sapenasmascara picos, naoadotardefinitivo. Backupdosregistroslatency-report-20261216-060110. Nenhum movimento/GoTo/trackingON/rotator/captura/Home; velocidadefinaligual8, estadoparado. Bateria10.959Vultimaobservacao, protecao9.6Vcontinua.
+
+
+## 16/12/2026 - Recuperacao de energia e prioridade OnStep implantadas
+Fonte constante confirmada pelo usuario. Backup datado e verificado no Pi:
+`backups/power-recovery-priority-20261010-041840` (RTC antigo antes do GPS).
+Falha anterior: estado failed impedia nova tentativa e retornava aceite sem
+reexecutar shutdown. Corrigidos retry automatico limitado, nova tentativa manual,
+erro preservado e registros sanitizados persistentes em /var/lib/astro-power.
+Preparacao com erro ainda tenta poweroff; autorizacao systemd restrita ao usuario
+astro-power, unidade poweroff.target, acao start. Fallback logind mantido.
+Nao ha evidencia persistente para provar a causa inicial da falha anterior.
+Protecao real 9,6 V e comando de corte 02 exclusivamente no hook final preservados.
+Servico de energia atualizado, idle/sem erro. Novo corte real nao foi testado.
+
+Driver cooperativo INDI 2.2.1 compilado com Clang19 extraido localmente, sem
+instalacao de pacotes. Testes C++/geracao/driver completo em PTY isolada passaram:
+ACK original 568,69 ms, cooperativo 18,2 ms; inversao/parada sinteticas verificadas.
+Selecao propria reversivel implantada; um unico driver isolado ativo, SHA igual
+ao build validado e driver original intacto. Nenhum servico INDI original
+reiniciado. Comandos aguardam STATE=ready apos inicializacao, STOP permanece livre.
+Receita/limites/rollback em drivers/onstep-priority/README.md.
+Fixtures Power/API/recuperacao/UI, montagem, seletor concorrente e assets passaram.
+Usuario escolheu concluir SEM mover motores. Resposta fisica, RA/DEC/rotador e
+novo desligamento controlado continuam pendentes; nao declarar 100% operacional.

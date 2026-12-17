@@ -36,6 +36,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--work-dir',type=pathlib.Path,default=ROOT/'run/onstep-priority-build')
     parser.add_argument('--offline',action='store_true')
+    parser.add_argument('--cxx',default=os.environ.get('CXX','g++'))
     parser.add_argument('--mains',action='store_true',help='Operator confirms a stable supply; do not use for a weak battery')
     args=parser.parse_args()
     if sys.platform!='linux':raise RuntimeError('Build this driver on Linux with matching installed INDI runtime libraries')
@@ -52,7 +53,11 @@ def main():
         with tarfile.open(archive) as source:source.extractall(work/'upstream',filter='data')
     source_dir=upstream/'drivers/telescope';generated=work/'generated'
     counts=generate(source_dir,generated)
+    generic=(source_dir/'lx200generic.cpp').read_text(encoding='utf-8-sig')
+    constructor=generic[generic.index('LX200Generic::LX200Generic()'):]
+    (generated/'astro_lx200generic.cpp').write_text('// Unchanged constructor from the pinned LGPL upstream source.\n#include "lx200generic.h"\n#include "lx200driver.h"\n'+constructor)
     (generated/'config.h').write_text('#define CMAKE_INDI_VERSION_STRING "2.2.1"\n#define DATA_INSTALL_DIR "/usr/share/indi"\n')
+    (generated/'indiversion.h').write_text('#define INDI_VERSION_MAJOR 2\n#define INDI_VERSION_MINOR 2\n#define INDI_VERSION_RELEASE 1\n#define INDI_VERSION "2.2.1"\n#define DATA_INSTALL_DIR "/usr/share/indi"\n')
     includes={generated,source_dir}
     includes.update(p.parent for p in (upstream/'libs').rglob('*.h'))
     nova=pathlib.Path('/usr/include/libnova')
@@ -67,16 +72,16 @@ def main():
         includes.add(sysroot/'usr/include')
     flags=['-std=c++20','-O1','-DNDEBUG','-pthread','-D_XOPEN_SOURCE=600','-D_POSIX_C_SOURCE=200809L']
     flags+=['-I'+str(p) for p in [generated,source_dir]+sorted(includes-{generated,source_dir})]
-    sources=[source_dir/'lx200driver.cpp',source_dir/'lx200telescope.cpp',generated/'lx200_OnStep.cpp',generated/'astro_onstep_main.cpp']
+    sources=[source_dir/'lx200driver.cpp',source_dir/'lx200telescope.cpp',generated/'astro_lx200generic.cpp',generated/'lx200_OnStep.cpp',generated/'astro_onstep_main.cpp']
     objects=[];object_dir=work/'objects';object_dir.mkdir(exist_ok=True)
     for source in sources:
         target=object_dir/(source.stem+'.o')
         print('Compiling',source.name,flush=True)
-        run(['g++',*flags,'-c',str(source),'-o',str(target)],args.mains);objects.append(target)
+        run([args.cxx,*flags,'-c',str(source),'-o',str(target)],args.mains);objects.append(target)
     binary_dir=work/'bin';binary_dir.mkdir(exist_ok=True);temporary=binary_dir/'indi_lx200_OnStep.new';binary=binary_dir/'indi_lx200_OnStep'
-    run(['g++','-pthread',*[str(p) for p in objects],'-l:libindidriver.so.2','-l:libnova-0.16.so.0','-o',str(temporary)],args.mains)
+    run([args.cxx,'-pthread',*[str(p) for p in objects],'-l:libindidriver.so.2','-l:libnova-0.16.so.0','-o',str(temporary)],args.mains)
     os.replace(temporary,binary)
-    manifest=dict(upstreamCommit=SOURCE_COMMIT,archiveSha256=ARCHIVE_SHA256,runtimeVersion=runtime,checkpoints=counts,
+    manifest=dict(upstreamCommit=SOURCE_COMMIT,archiveSha256=ARCHIVE_SHA256,runtimeVersion=runtime,compiler=args.cxx,checkpoints=counts,
                   binarySha256=hashlib.sha256(binary.read_bytes()).hexdigest(),activated=False)
     (work/'build-manifest.json').write_text(json.dumps(manifest,indent=2));os.sync()
     print('Built isolated driver:',binary,'; NOT installed or activated')

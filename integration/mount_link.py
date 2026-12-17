@@ -49,6 +49,7 @@ class NativeMount:
             self.rotator_supported=all(math.isfinite(x) for x in [angle,minimum,maximum]) and minimum<maximum and 'ABORT' in group('ROTATOR_ABORT_MOTION')['values']
         except (KeyError,ValueError,TypeError):angle=minimum=maximum=None;self.rotator_supported=False
         return dict(name=self.name,connected=group('CONNECTION')['values'].get('CONNECT')=='On',
+            driverReady=group('ASTROBERRY_POLLING')['values'].get('STATE','ready')=='ready',
             port=group('DEVICE_PORT')['values'].get('PORT'),tracking=group('TELESCOPE_TRACK_STATE')['values'].get('TRACK_ON')=='On',
             moving=group('EQUATORIAL_EOD_COORD')['state']=='Busy' or any(
                 v=='On' for p in ['TELESCOPE_MOTION_NS','TELESCOPE_MOTION_WE'] for v in group(p)['values'].values()),
@@ -96,7 +97,7 @@ class NativeMount:
             if state['connected']:
                 self.stop()  # Driver/firmware may enable tracking on connection.
                 state=self.read(fresh=True)
-                if not state['tracking'] and not state['moving']:return state
+                if state.get('driverReady',True) and not state['tracking'] and not state['moving']:return state
             time.sleep(.2)
         raise CameraError('mount-connect-or-stop-unconfirmed')
     def disconnect(self):
@@ -156,6 +157,7 @@ class NativeMount:
         self.timing_origin=time.monotonic();self.timings={}
         state=self.read(fresh=True)
         self.mark('safetyReadMs')
+        if not state.get('driverReady',True):raise CameraError('mount-initializing')
         if not state['connected'] or state['port']!='/dev/rfcomm0' or state['parked'] is not False or state['moving'] or state['coordinateState'] not in ['Idle','Ok']:raise CameraError('mount-not-idle-or-parked')
         if not state['directionSupported']:raise CameraError('manual-motion-unsupported')
         if state['controllerError'] not in [None,'None','No Error','No error','']:raise CameraError('onstep-controller-error')
@@ -169,12 +171,14 @@ class NativeMount:
         self.initiate(group,{x:'On' if x==element else 'Off' for x in choices},duration,cancel)
     def track(self,cancel=None):
         state=self.read()
+        if not state.get('driverReady',True):raise CameraError('mount-initializing')
         if not state['connected'] or state['port']!='/dev/rfcomm0' or state['parked'] is not False or state['moving'] or not state['trackingSupported'] or state['coordinateState'] not in ['Idle','Ok']:raise CameraError('mount-not-idle-or-parked')
         if state['controllerError'] not in [None,'None','No Error','No error','']:raise CameraError('onstep-controller-error')
         self.initiate('TELESCOPE_TRACK_STATE',dict(TRACK_ON='On',TRACK_OFF='Off'),10,cancel)
 
     def rotate(self,angle,cancel):
         state=self.read(fresh=True);r=state['rotator']
+        if not state.get('driverReady',True):raise CameraError('mount-initializing')
         if not self.channel or not r['supported'] or not state['connected'] or state['port']!='/dev/rfcomm0':raise CameraError('rotator-unavailable')
         if state['moving'] or state['tracking'] or r['state'] not in ['Idle','Ok']:raise CameraError('mount-not-idle-or-parked')
         if state['controllerError'] not in [None,'None','No Error','No error','']:raise CameraError('onstep-controller-error')
@@ -269,6 +273,7 @@ class MountLink:
                     if type(body.get('epoch')) is not int or body['epoch']!=self.control_epoch:raise CameraError('motor-intent-expired')
                     state=self.native.read()
                     if not state['connected']:raise CameraError('connect-mount-first')
+                    if not state.get('driverReady',True):raise CameraError('mount-initializing')
                     if action=='rotator-arm' and not state.get('rotator',{}).get('supported'):raise CameraError('rotator-unavailable')
                     self.native.stop();state=self.native.wait_stopped()
                     if state['tracking'] or state['moving']:raise CameraError('mount-stop-unconfirmed')

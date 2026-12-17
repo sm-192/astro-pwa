@@ -1,0 +1,23 @@
+[Unit]
+Description=Astroberry isolated OnStep cooperative driver selection
+After=astroberry-indiwebmanager.service
+ConditionPathExists=/usr/local/libexec/astroberry/indi_lx200_OnStep
+
+[Service]
+Type=simple
+User=astroberry
+Group=astroberry
+ExecStart=/usr/bin/python3 -B @PROJECT_ROOT@/integration/onstep_priority.py watch
+Restart=on-failure
+RestartSec=5
+RuntimeDirectory=astro-onstep-priority
+RuntimeDirectoryMode=0750
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=read-only
+RestrictAddressFamilies=AF_UNIX AF_INET
+CapabilityBoundingSet=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

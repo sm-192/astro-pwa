@@ -4,6 +4,7 @@
  let data=null,busy=false,pending=false,shutdownRequested=false,warned=null,timer,dialogVersion=0;
  const phases={idle:'Funcionamento normal',blocked:'Desligamento real bloqueado na configuracao',preparing:'Preparando desligamento seguro',quiesced:'Operacoes encerradas','poweroff-requested':'Linux encerrando; aguarde a conclusao',simulated:'SIMULACAO concluida: nenhum desligamento real',failed:'Falha no desligamento; confira o diagnostico',unavailable:'Servico indisponivel'};
  function render(){
+  if(data?.phase==='failed'||data?.phase==='blocked')shutdownRequested=false;
   const b=$('#battery-button'),known=Boolean(data?.connected&&data?.battery),battery=known?data.battery:{};
   const style=AstroPower.presentation({percent:known?battery.percent:null,simulated:data?.simulated});
   $('#battery-percent').textContent=style.label+(known?' '+battery.voltage.toFixed(2)+'V':'');
@@ -17,7 +18,7 @@
   if(known&&['low','critical'].includes(battery.state)&&warned!==battery.state){warned=battery.state;toast((data.simulated?'SIMULACAO: ':'')+'Bateria '+(battery.state==='critical'?'critica':'baixa')+' | '+battery.voltage.toFixed(2)+' V','ENERGIA');}
   if(known&&battery.state==='normal')warned=null;
   if($('#power-status')){
-   $('#power-status').textContent=(data?.simulated?'SIMULACAO | ':'')+(phases[data?.phase]||'Estado indisponivel')+(shutdownRequested&&!data?.available?' | Conexao encerrada durante desligamento; confirme fisicamente o fim do processo.':'');
+   $('#power-status').textContent=(data?.simulated?'SIMULACAO | ':'')+(phases[data?.phase]||'Estado indisponivel')+(data?.phase==='failed'?' | etapa: '+(data.failureStage||'desconhecida')+' | tente desligar novamente.':'')+(shutdownRequested&&!data?.available?' | Conexao encerrada durante desligamento; confirme fisicamente o fim do processo.':'');
    $('#power-connection').textContent=data?.available?(data.boardEnabled===false?'Placa Power Control desabilitada. O botao encerra o Linux; nao corta a alimentacao.':data.connected?'Placa: comunicacao valida':'Placa: desconectada; aguardando recuperacao'):'Servico de energia indisponivel; PWA continua funcionando.';
    $('#power-battery').textContent=known?battery.voltage.toFixed(3)+' V | media calculada: '+battery.averageCellVoltage.toFixed(3)+' V/celula | carga estimada '+style.label:'Tensao e carga desconhecidas.';
    const gps=data?.indicators?.gpsFix,mount=data?.indicators?.mount;

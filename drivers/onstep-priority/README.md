@@ -1,98 +1,75 @@
-# OnStep: polling cooperativo, implementação em preparação
+# OnStep: consultas cooperativas e prioridade de comandos
 
-**Estado em 16/12/2026: código preparado e geração verificada. Ainda não foi
-compilado contra INDI, testado em um driver completo nem ativado no Pi.**
-O trabalho no Pi foi interrompido quando a bateria chegou a 10,61 V. O usuário
-confirmou que continua usando essa bateria. O driver original permanece ativo.
+Estado em 16/12/2026: driver compilado, validado com controlador falso e
+implantado no Pi. O usuario pediu concluir sem movimentar motores; a latencia
+fisica e o rotacionador ainda exigem validacao presencial autorizada.
 
-Durante o salvamento, a leitura caiu a 8,91 V e depois 8,66 V. O serviço de
-energia estava em `failed`; a solicitação pela PWA retornou aceita, mas continuou
-nessa fase. Foi solicitado `systemctl poweroff` como contingência. A conexão
-SSH encerrou e **o usuário confirmou o corte físico pelo relé**. O Pi está
-desligado. Investigar essa falha de energia antes de novos testes de motores.
-As causas do estado `failed` ainda não foram obtidas.
+## Funcionamento e limites
 
-## Alteração proposta
-
-A fonte é a mesma versão instalada: INDI 2.2.1, commit
+Fonte INDI 2.2.1 fixada no commit
 `1384307f841b2914183a958343271c912f75ab65`, driver OnStep 1.26.
-`prepare_source.py` verifica o hash do arquivo original e gera uma cópia separada.
-Os arquivos originais não são modificados. O arquivo de origem e seus avisos de
-licença LGPL permanecem na cópia gerada; ela deriva do projeto INDI.
+`prepare_source.py` verifica o hash e gera uma copia, mantendo os avisos LGPL.
+As consultas de estado, RA/DEC, foco e rotacionador cedem o laco de eventos
+entre transacoes seriais completas. Comandos cancelam consultas suspensas,
+incluindo subtarefas; nao existe segunda conexao serial nem thread de I/O.
+`ASTROBERRY_POLLING.MODE=cooperative-v1` identifica o driver;
+`STATE=ready` libera comandos apenas apos inicializacao. STOP continua permitido.
+Uma transacao ja iniciada ainda pode aguardar o timeout: nao ha garantia de
+latencia zero ou parada mecanica com falha de radio.
 
-O polling de RA/DEC, estado, foco, rotacionador e erro de alinhamento passa a
-usar tarefas C++20 suspensas entre transações seriais completas. Os temporizadores
-de 1 ms devolvem o controle ao laço de eventos INDI entre as consultas.
-Não há threads adicionais de acesso serial nem segunda conexão à OnStep.
+## Build reproduzivel no ambiente atual
 
-Antes de executar comandos por `ISNewSwitch` ou `ISNewNumber`, o driver cancela
-o polling suspenso, incluindo sub-rotinas pendentes. Isso atende movimento/parada
-antes das consultas restantes e impede que uma leitura antiga sobrescreva o
-estado atualizado pelo comando. O próximo ciclo inicia pelo timer normal.
-Desconexão e destruição cancelam a tarefa e o timer. Uma propriedade somente de
-leitura, `ASTROBERRY_POLLING.MODE=cooperative-v1`, identificará a versão alterada.
-
-Os comandos de movimento continuam usando a implementação original. A mudança
-divide o trabalho de fundo e mantém o acesso serial em sequência; não desativa
-consultas de segurança nem aumenta permanentemente o intervalo de polling.
-Uma transação serial individual ainda pode aguardar o timeout do protocolo:
-isso não constitui garantia de latência zero ou STOP mecânico com rádio perdido.
-
-## Verificações feitas
-
-O teste de geração foi executado no Windows com a fonte oficial copiada:
+E necessario Linux, runtime INDI exatamente 2.2.1, libnova e compilador C++20.
+O GCC 14 instalado apresentou erro interno de compilacao nas corrotinas.
+A compilacao validada usa Clang 19, extraido localmente, sem instalar pacotes:
 
 ```sh
-python tests/verify-onstep-priority-source.py --source-dir CAMINHO_DA_FONTE_OFICIAL
+mkdir -p run/onstep-priority-build/deps
+cd run/onstep-priority-build/deps
+apt-get download clang-19 libclang-common-19-dev
+for package in clang-19_*.deb libclang-common-19-dev_*.deb; do
+  dpkg-deb -x "$package" compiler
+done
+cd ../../..
+python3 drivers/onstep-priority/build.py --mains --cxx "$PWD/run/onstep-priority-build/deps/compiler/usr/bin/clang++-19"
 ```
 
-Foram verificados: fonte exata/hash, saída isolada, original intacto, 21 pontos
-de suspensão inseridos automaticamente no polling principal e 18 nos auxiliares,
-além das suspensões explícitas de RA/DEC e delegação de subtarefas,
-cancelamento antes de comandos e ao desconectar/destruir. Isso é uma verificação
-estrutural; **não substitui compilação nem teste funcional**.
+Esse compilador usa libclang-cpp19/libLLVM19 ja presentes neste Pi; em outro
+sistema e preciso provisionar dependencias compativeis antes. Fonte e headers
+libnova sao baixados/extratos em `run/`; `--offline` exige esses dados locais.
+`--mains` requer fonte estavel confirmada. Sem ele, o build monitora tensao e
+para abaixo de 11 V, sem modificar a protecao real de desligamento de 9,6 V.
+O build gera binario e manifesto, mas nao instala nem ativa o resultado.
 
-O teste C++ da tarefa está preparado, mas ainda não foi executado:
+## Validacao e instalacao isoladas
 
 ```sh
 g++ -std=c++20 -Wall -Wextra -pedantic tests/verify-onstep-priority-task.cpp -o /tmp/astro-onstep-task
 /tmp/astro-onstep-task
+sudo python3 tests/verify-onstep-driver-pty.py --binary run/onstep-priority-build/bin/indi_lx200_OnStep --validation-report run/onstep-priority-build/validated.json
+python3 tests/verify-onstep-priority-selector.py
+bash deploy/install-onstep-priority.sh
 ```
 
-## Build isolado — executar somente com alimentação suficiente
+O teste PTY executa o driver como nobody, sem acesso a serial fisica, com HOME
+isolado e controlador falso. Verifica direcao/inversao/parada/desconexao e
+resposta durante consultas. No mesmo cenario, ACK de velocidade: original
+568,69 ms; cooperativo 18,2 ms. Isso nao mede movimento fisico nem toda a rede.
+O instalador exige manifesto e relatorio validados do mesmo hash de binario.
+
+O servico proprio `astro-onstep-priority` seleciona a copia em
+`/usr/local/libexec/astroberry/indi_lx200_OnStep` via FIFO do INDI existente,
+somente com OnStep desconectada e equipamentos ociosos. Nao conecta hardware,
+nao reinicia o servidor original e preserva `/usr/bin/indi_lx200generic`.
+Lock entre seletores evita drivers duplicados. Shutdown inibe ativacao.
+A selecao espera desconexao se o driver legado ja estiver conectado.
+
+Rollback, apenas com equipamento desconectado e ocioso:
 
 ```sh
-python3 drivers/onstep-priority/build.py
+sudo systemctl disable --now astro-onstep-priority.service
+python3 integration/onstep_priority.py rollback
 ```
 
-O script baixa a fonte oficial com hash fixado e usa seus cabeçalhos, compilador
-e bibliotecas de execução já existentes. Se necessário, baixa e extrai somente
-os arquivos de `libnova-dev` em `run/`; não instala pacotes. O repositório antigo
-retornou 404 para `libindi-dev` 2.2.1, portanto a receita usa os cabeçalhos da
-fonte exata, sem atualizar as bibliotecas do sistema. Não exige CMake.
-
-O build monitora a tensão e interrompe os próprios processos de compilação se
-ela ficar abaixo de 11,0 V. Esse é um limite operacional para o build, não uma
-mudança no desligamento real de 9,6 V. `--mains` é reservado à confirmação
-explícita de alimentação estável; não usar para contornar bateria baixa.
-`--offline` recusa downloads e exige os arquivos já disponíveis.
-
-O resultado previsto fica em
-`run/onstep-priority-build/bin/indi_lx200_OnStep`, com manifesto de hash.
-**O script não instala nem ativa o resultado.**
-
-## Pendências obrigatórias antes de ativar
-
-1. Disponibilizar fonte estável ou bateria suficiente.
-2. Executar o teste C++ e compilar o driver; corrigir qualquer erro de API/ABI.
-3. Exercitar o driver completo com um controlador falso em PTY, perfil/HOME
-   temporários e sem abrir `/dev/rfcomm0`, verificando prioridade e cancelamento.
-4. Preparar uma seleção reversível do executável isolado, preservando o original
-   `/usr/bin/indi_lx200generic` e os outros drivers LX200. A ativação ainda não
-   está implementada nesta entrega.
-5. Com equipamentos ociosos, ativar somente a cópia validada e confirmar STOP.
-6. Pedir e aguardar confirmação específica do usuário antes de cada movimento
-   físico, e comparar os tempos com o diagnóstico anterior.
-
-Não considerar a latência corrigida na instalação atual enquanto essas etapas
-estiverem pendentes. Backups, perfis pessoais e artefatos de build não vão ao Git.
+Backups, builds, perfis pessoais e relatorios locais nao vao ao Git.
+Cada movimento real exige confirmacao especifica do usuario antes de executar.

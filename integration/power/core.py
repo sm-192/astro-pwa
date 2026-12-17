@@ -6,7 +6,7 @@ from .protocol import decode,GPS_COMMANDS,MOUNT_COMMANDS
 
 class PowerCore:
     def __init__(self,c,factory,indicators=lambda:(0,0),prepare=lambda:None,poweroff=lambda:None,
-                 clock=time.monotonic,wall=time.time,event=lambda text:None,inhibit=lambda:None):
+                 clock=time.monotonic,wall=time.time,event=lambda text:None,inhibit=lambda:None,record=lambda value:None):
         self.c=c;self.factory=factory;self.indicators=indicators;self.prepare=prepare;self.poweroff=poweroff
         self.clock=clock;self.wall=wall;self.event=event;self.lock=threading.RLock();self.bus=None
         self.inhibit=inhibit
@@ -14,6 +14,7 @@ class PowerCore:
         self.sent=None;self.desired=(0,0);self.next_try=0;self.phase='idle';self.reason=None;self.error=None
         self.requests={};self.trace=[];self.shutdown_thread=None;self.override_until=0
         self.battery_state=None
+        self.record=record;self.failure_stage=None;self.failure_code=None;self.attempts=0;self.retry_at=0;self.previous_shutdown=None
 
     def snapshot(self):
         with self.lock:
@@ -24,6 +25,9 @@ class PowerCore:
                         boardEnabled=self.c.get('board_enabled',True),
                         shutdownThresholdMv=self.c.get('host_shutdown_mv'),
                         phase=self.phase,reason=self.reason,error=self.error,realShutdownEnabled=self.c['real_shutdown'],
+                        failureStage=self.failure_stage,failureCode=self.failure_code,shutdownAttempts=self.attempts,
+                        retryInSeconds=max(0,round(self.retry_at-self.clock(),1)) if self.phase=='failed' else None,
+                        previousShutdown=self.previous_shutdown,
                         board=dict(self.telemetry) if fresh else None,
                         indicators=dict(gpsFix=self.desired[0],mount=self.desired[1]),
                         trace=list(self.trace) if self.c['mode']=='simulation' else [])
@@ -36,21 +40,23 @@ class PowerCore:
             try:
                 if self.bus is None:self.bus=self.factory()
                 data=decode(self.bus.read());reconnected=not self.connected
-                self.connected=True;self.telemetry=data;self.valid_at=self.wall();self.valid_mono=self.clock();self.error=None
+                self.connected=True;self.telemetry=data;self.valid_at=self.wall();self.valid_mono=self.clock()
+                self.error=(self.failure_code or self.error) if self.phase=='failed' else None
                 threshold=self.c.get('host_shutdown_mv')
-                if self.c['mode']=='real' and threshold is not None and data['battery_mv']<=threshold and self.phase=='idle':
+                ready=self.phase=='idle' or self.phase=='failed' and self.clock()>=self.retry_at
+                if self.c['mode']=='real' and threshold is not None and data['battery_mv']<=threshold and ready:
                     self.request_shutdown('battery')
                 if reconnected:self.event('board communication restored');self.sent=None
                 level=battery(data['battery_mv'],self.c)['state']
                 if level!=self.battery_state and level in ['low','critical']:self.event('battery '+level)
                 self.battery_state=level
-                if self.clock()>=self.override_until:self.desired=self.indicators()
+                if self.phase=='idle' and self.clock()>=self.override_until:self.desired=self.indicators()
                 gps,mount=self.desired
                 current=(GPS_COMMANDS.get(gps,0x10),MOUNT_COMMANDS.get(mount,0x20))
                 for index,command in enumerate(current):
                     if self.sent is None or self.sent[index]!=command:self.bus.write(command)
                 self.sent=current
-                if data['power'] in [1,2] and self.phase=='idle':
+                if data['power'] in [1,2] and (self.phase=='idle' or self.phase=='failed' and self.clock()>=self.retry_at):
                     self.request_shutdown('mcu',notify=False)
             except (OSError,ValueError,TimeoutError):
                 if self.connected or self.error!='board-unavailable':self.event('board communication lost/unavailable; reconnect scheduled')
@@ -62,17 +68,23 @@ class PowerCore:
 
     def request_shutdown(self,reason,notify=True,linux=False):
         with self.lock:
-            if self.phase!='idle':return dict(ok=True,accepted=True,simulated=self.c['mode']=='simulation',phase=self.phase)
             if reason not in ['pwa','mcu','linux','diagnostic','battery']:raise ValueError('invalid-shutdown-reason')
+            if self.phase=='failed':
+                if self.shutdown_thread and self.shutdown_thread.is_alive() or reason in ['battery','mcu'] and self.clock()<self.retry_at:
+                    return dict(ok=False,accepted=False,simulated=self.c['mode']=='simulation',phase=self.phase)
+            elif self.phase!='idle':return dict(ok=self.phase!='blocked',accepted=self.phase!='blocked',simulated=self.c['mode']=='simulation',phase=self.phase)
             simulated=self.c['mode']=='simulation'
             if not simulated and not self.c['real_shutdown']:
                 self.phase='blocked';self.reason=reason;self.event('shutdown requested but real shutdown is disabled')
                 return dict(ok=False,accepted=False,simulated=False,phase=self.phase)
             if not simulated:
+                self.attempts+=1;self.reason=reason
                 try:self.inhibit()
-                except OSError:
-                    self.phase='failed';self.error='inhibition-failed';raise ValueError('inhibition-failed') from None
+                except OSError as error:
+                    self._failure('inhibit',error)
+                    return dict(ok=False,accepted=False,simulated=False,phase=self.phase)
             self.phase='preparing';self.reason=reason;self.event('shutdown requested: '+reason)
+            self.error=None;self._record()
             if notify and not linux and self.bus:
                 try:self.bus.write(1)
                 except OSError:self.event('MCU shutdown notification unavailable')
@@ -89,14 +101,31 @@ class PowerCore:
             self.shutdown_thread.start()
             return dict(ok=True,accepted=True,simulated=False,phase=self.phase)
 
+    def _record(self):
+        try:self.record(dict(phase=self.phase,reason=self.reason,attempt=self.attempts,stage=self.failure_stage,error=self.failure_code))
+        except Exception:self.event('shutdown diagnostic persistence unavailable')
+
+    def _failure(self,stage,error):
+        with self.lock:
+            self.phase='failed';self.failure_stage=stage
+            self.failure_code='shutdown-'+stage+'-'+type(error).__name__
+            self.error=self.failure_code;self.retry_at=self.clock()+min(10,2**min(self.attempts,4))
+            self._record()
+        self.event('shutdown failed at '+stage+'; retry available; physical cut NOT authorized by service')
+
     def _shutdown(self,linux):
+        stage='prepare'
         try:
-            self.prepare()
+            try:self.prepare()
+            except Exception as error:
+                # A best-effort preparation failure must not strand a low battery.
+                self._failure('prepare',error)
+                if linux:return
+            stage='poweroff'
             with self.lock:self.phase='quiesced' if linux else 'poweroff-requested'
             if not linux:self.poweroff()
-        except Exception:
-            with self.lock:self.phase='failed';self.error='shutdown-failed'
-            self.event('shutdown failed; physical cut NOT authorized by service')
+            self._record()
+        except Exception as error:self._failure(stage,error)
 
     def command(self,data):
         action=data.get('action')

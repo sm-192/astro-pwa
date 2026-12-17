@@ -1,0 +1,112 @@
+"""Full compiled driver against an isolated fake PTY. Driver runs as nobody.
+
+Requires root ONLY to drop the child to nobody and assign the fake PTY.
+The child has no serial-device groups and no real configuration directory.
+"""
+import argparse,collections,os,pathlib,pwd,select,shutil,subprocess,tempfile,termios,threading,time,tty,xml.etree.ElementTree as ET,hashlib,json
+from xml.sax.saxutils import quoteattr
+
+parser=argparse.ArgumentParser();parser.add_argument('--binary',required=True);parser.add_argument('--delay',type=float,default=.025)
+parser.add_argument('--baseline',action='store_true')
+parser.add_argument('--validation-report',type=pathlib.Path)
+args=parser.parse_args();assert os.geteuid()==0,'Run harness as root to isolate driver uid; it never connects real hardware'
+unpriv=pwd.getpwnam('nobody');device='LX200 OnStep'
+for path in ['/dev/rfcomm0','/dev/ttyAMA0','/dev/ttyS0']:
+ if os.path.exists(path):
+  mode=os.stat(path);assert mode.st_uid!=unpriv.pw_uid and not mode.st_mode&0o006,'Physical device accessible to nobody'
+
+with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
+ home=pathlib.Path(temporary);os.chown(home,unpriv.pw_uid,unpriv.pw_gid)
+ binary=home/'indi_lx200_OnStep';shutil.copy2(args.binary,binary);os.chmod(binary,0o555)
+ master,slave=os.openpty();port=os.ttyname(slave);assert port.startswith('/dev/pts/')
+ tty.setraw(slave);os.chown(port,unpriv.pw_uid,unpriv.pw_gid);os.chmod(port,0o600)
+ stop=threading.Event();queries=[];commands=[];errors=collections.deque(maxlen=12)
+ responses={':GVP#':'OnStepX#',':GVN#':'10.29f#',':GVD#':'Jan 01 2026#',':GVT#':'00:00:00#',
+ ':GU#':'nNpvz/ET170#',':GR#':'00:00:00#',':GD#':'+00*00:00#',':GL#':'00:00:00#',':GC#':'01/01/26#',':GG#':'+00#',
+ ':Gt#':'+00*00#',':Gg#':'000*00#',':GX90#':'0.5#',':GX95#':'0#',':GX96#':'B#',':GXE9#':'30#',':GXEA#':'30#',
+ ':Go#':'90#',':Gh#':'-30#',':GX9A#':'25#',':GX9B#':'1013#',':GX9C#':'50#',':GX9E#':'10#',':GX9F#':'40#',
+ ':A?#':'900#',':GX02#':'0#',':GX03#':'0#',':rG#':'0.0#',':rI#':'-90#',':rM#':'90#',':rT#':'S#',':rb#':'0#'}
+ def controller():
+  buffer=b''
+  while not stop.is_set():
+   if not select.select([master],[],[],.1)[0]:continue
+   try:buffer+=os.read(master,4096)
+   except OSError:continue
+   while buffer:
+    if buffer[0]==6:os.write(master,b'P');buffer=buffer[1:];continue
+    if b'#' not in buffer:break
+    raw,buffer=buffer.split(b'#',1);command=raw.decode(errors='replace')+'#'
+    if not command.startswith(':'):continue
+    if command.startswith((':G',':r',':F',':f',':%',':A?',':$Q')):
+     queries.append((time.monotonic(),command));time.sleep(args.delay)
+     os.write(master,responses.get(command,'0#').encode())
+    else:
+     commands.append((time.monotonic(),command))
+     # OnStep acknowledges these setter procedures with a single byte.
+     if command.startswith((':S',':T')):os.write(master,b'1')
+ threading.Thread(target=controller,daemon=True).start()
+ env=dict(os.environ,HOME=str(home),INDICONFIG=str(home/'config.xml'),XDG_CONFIG_HOME=str(home),TMPDIR=str(home))
+ process=subprocess.Popen([str(binary)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
+     text=True,bufsize=1,env=env,cwd=home,user=unpriv.pw_uid,group=unpriv.pw_gid,extra_groups=[])
+ condition=threading.Condition();vectors={};revisions={};sequence=[0]
+ def output():
+  parser=ET.XMLPullParser(events=['end']);parser.feed('<root>')
+  try:
+   for line in process.stdout:
+    if line.startswith('<?xml'):continue
+    parser.feed(line)
+    for _,v in parser.read_events():
+     if v.tag.endswith('Vector'):
+      with condition:
+       sequence[0]+=1;name=v.get('name');vectors[name]=dict(state=v.get('state'),values={x.get('name'):(x.text or '').strip() for x in v});revisions[name]=sequence[0];condition.notify_all()
+      v.clear()
+  except Exception as error:errors.append('output:'+type(error).__name__)
+ def stderr():
+  for line in process.stderr:errors.append(line.strip())
+ threading.Thread(target=output,daemon=True).start();threading.Thread(target=stderr,daemon=True).start()
+ def wait(name,predicate=lambda v:True,timeout=15,after=0):
+  deadline=time.monotonic()+timeout
+  with condition:
+   while time.monotonic()<deadline:
+    if revisions.get(name,0)>after and predicate(vectors.get(name,{})):return vectors[name]
+    if process.poll() is not None:raise AssertionError('driver exited '+str(process.returncode))
+    condition.wait(.02)
+  raise AssertionError('timeout '+name+'; fixture log '+repr(list(errors)))
+ def send(name,values,kind='Switch'):
+  with condition:before=sequence[0]
+  xml='<new'+kind+'Vector device='+quoteattr(device)+' name='+quoteattr(name)+'>'+''.join('<one'+kind+' name='+quoteattr(k)+'>'+str(v)+'</one'+kind+'>' for k,v in values.items())+'</new'+kind+'Vector>\n'
+  process.stdin.write(xml);process.stdin.flush();return before
+ try:
+  process.stdin.write('<getProperties version="1.7"/>\n');process.stdin.flush();wait('DEVICE_PORT')
+  before=send('DEVICE_AUTO_SEARCH',{'INDI_ENABLED':'Off','INDI_DISABLED':'On'});wait('DEVICE_AUTO_SEARCH',lambda v:v['values'].get('INDI_DISABLED')=='On',after=before)
+  before=send('DEVICE_PORT',{'PORT':port},'Text');wait('DEVICE_PORT',lambda v:v['values'].get('PORT')==port,after=before)
+  send('CONNECTION',{'CONNECT':'On','DISCONNECT':'Off'});wait('CONNECTION',lambda v:v['values'].get('CONNECT')=='On',timeout=35)
+  if not args.baseline:wait('ASTROBERRY_POLLING',lambda v:v['values'].get('MODE')=='cooperative-v1' and v['values'].get('STATE')=='ready')
+  wait('TELESCOPE_SLEW_RATE')
+  settled=time.monotonic()+12
+  while sum(command==':GU#' for _,command in queries)<3 and time.monotonic()<settled:time.sleep(.01)
+  assert sum(command==':GU#' for _,command in queries)>=3,'periodic polling did not begin'
+  # Send a rate change while a serial query is waiting for its fake response.
+  deadline=time.monotonic()+4
+  while (not queries or time.monotonic()-queries[-1][0]>args.delay*.7) and time.monotonic()<deadline:time.sleep(.001)
+  start=time.monotonic();before=send('TELESCOPE_SLEW_RATE',{'9':'On'});wait('TELESCOPE_SLEW_RATE',lambda v:v['values'].get('9')=='On',after=before)
+  latency=time.monotonic()-start
+  if not args.baseline:assert latency<.25,('command did not preempt polling',latency,[q for t,q in queries if t>=start])
+  send('TELESCOPE_MOTION_NS',{'MOTION_NORTH':'On','MOTION_SOUTH':'Off'});wait('TELESCOPE_MOTION_NS',lambda v:v['values'].get('MOTION_NORTH')=='On')
+  send('TELESCOPE_ABORT_MOTION',{'ABORT':'On'});send('TELESCOPE_MOTION_NS',{'MOTION_NORTH':'Off','MOTION_SOUTH':'Off'})
+  wait('TELESCOPE_MOTION_NS',lambda v:all(x=='Off' for x in v['values'].values()))
+  send('TELESCOPE_MOTION_NS',{'MOTION_NORTH':'Off','MOTION_SOUTH':'On'});wait('TELESCOPE_MOTION_NS',lambda v:v['values'].get('MOTION_SOUTH')=='On')
+  send('TELESCOPE_ABORT_MOTION',{'ABORT':'On'});send('TELESCOPE_MOTION_NS',{'MOTION_NORTH':'Off','MOTION_SOUTH':'Off'})
+  wait('TELESCOPE_MOTION_NS',lambda v:all(x=='Off' for x in v['values'].values()))
+  send('CONNECTION',{'CONNECT':'Off','DISCONNECT':'On'});wait('CONNECTION',lambda v:v['values'].get('CONNECT')=='Off')
+  directions=[cmd for _,cmd in commands if cmd in [':Mn#',':Ms#',':Me#',':Mw#']]
+  assert directions==[':Mn#',':Ms#'],directions
+  if args.validation_report and not args.baseline:
+   report=dict(binarySha256=hashlib.sha256(pathlib.Path(args.binary).read_bytes()).hexdigest(),cooperative=True,fakePtyOnly=True,rateAckMs=round(latency*1000,2),reversalAndStop=True)
+   args.validation_report.parent.mkdir(parents=True,exist_ok=True);args.validation_report.write_text(json.dumps(report,indent=2));os.sync()
+  print('PASS',('baseline' if args.baseline else 'cooperative'),'driver/fake PTY as nobody: rate ACK',round(latency*1000,2),'ms, synthetic N/stop/S/stop/disconnect; NO physical serial access')
+ finally:
+  stop.set();process.terminate()
+  try:process.wait(3)
+  except subprocess.TimeoutExpired:process.kill();process.wait()
+  os.close(master);os.close(slave)

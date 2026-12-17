@@ -15,8 +15,22 @@ from .config import load_config,RUNTIME
 from .protocol import RawBus,MockBus
 from .core import PowerCore
 from .indi import inventory,mount_state,stop_devices
+from .diagnostics import record_shutdown,previous_shutdown
 
 LOG=logging.getLogger('astro-power')
+
+
+def request_poweroff(runner=None):
+    runner=runner or subprocess.run
+    commands=[['/usr/bin/systemctl','--no-block','start','poweroff.target'],
+              ['/usr/bin/systemctl','--no-block','poweroff']]
+    for index,command in enumerate(commands):
+        try:
+            runner(command,check=True,timeout=5,capture_output=True,text=True)
+            return
+        except (subprocess.CalledProcessError,subprocess.TimeoutExpired,OSError):
+            LOG.error('Poweroff backend %d failed',index+1)
+            if index==len(commands)-1:raise
 
 
 class RealIndicators:
@@ -65,7 +79,8 @@ def serve(config_path=None):
     factory=(lambda:mock) if mock else (lambda:RawBus(c))
     indicators=(lambda:(0,0)) if mock else RealIndicators(c)
     core=PowerCore(c,factory,indicators,lambda:prepare(c,token),
-        lambda:subprocess.run(['/usr/bin/systemctl','poweroff'],check=True,timeout=10),event=LOG.warning,inhibit=inhibit)
+        request_poweroff,event=LOG.warning,inhibit=inhibit,record=record_shutdown)
+    core.previous_shutdown=previous_shutdown()
     if (RUNTIME/'shutdown-requested').exists():
         core.phase='failed';core.error='shutdown-recovery-required'
         LOG.error('Previous shutdown inhibited operations; manual recovery or reboot required')
