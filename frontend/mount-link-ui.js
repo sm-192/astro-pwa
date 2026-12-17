@@ -26,6 +26,7 @@
   $('#link-status').textContent=pending?'Enviando comando…':data?(labels[data.error]||data.error||(n?.connected?'Montagem conectada ao INDI.':'Montagem desconectada.'))+' '+(data.state!=='idle'?'Operação: '+(data.phase||data.state):''):'Consultando Bluetooth e driver...';
   $('#link-native').textContent=view==='bluetooth'?(n?.connected?'Comunicação com a OnStep estabelecida.':'Aguardando conexão com a OnStep.'):n?.connected?'Rastreio: '+(n.tracking?'ligado':'desligado')+' · eixos: '+(n.moving?'em movimento':'parados')+(n.parked?' · ESTACIONADA':'')+(n.controllerError&&n.controllerError!=='None'?' · OnStep: '+n.controllerError:''):'Conecte a montagem pelo painel Bluetooth.';
   $('#link-ekos').textContent=data?.ekosError?'Ekos: '+data.ekosError+' · use Conexão para revisar o perfil.':'';
+  if(view!=='bluetooth'&&n?.diagnostics?.controllerFault==='meridian-limit')$('#link-native').textContent+=' · Limite de meridiano: a PWA bloqueia novos movimentos nos dois sentidos. Recuperação requer conferir a referência física e os limites; não altere Home apenas para apagar o erro.';
   const select=$('#link-device'),devices=b?.devices||[];
   if(select){
   const selected=select.value;

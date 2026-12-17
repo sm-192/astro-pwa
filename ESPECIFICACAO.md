@@ -869,3 +869,7 @@ Receita/limites/rollback em drivers/onstep-priority/README.md.
 Fixtures Power/API/recuperacao/UI, montagem, seletor concorrente e assets passaram.
 Usuario escolheu concluir SEM mover motores. Resposta fisica, RA/DEC/rotador e
 novo desligamento controlado continuam pendentes; nao declarar 100% operacional.
+
+
+## 17/12/2026 - RA/DEC validados pelo usuario; meridiano e rotador investigados
+Usuario confirmou funcionamento perfeito RA/DEC e melhora de resposta. OnStep atualmente desconectada: nao conectar nem mover sem acompanhamento. Erro anterior nao recuperavel dos journals atuais. Codigo confirma bloqueio global PWA quando controllerError indica meridiano, inclusive rotador. Acrescentados diagnosticos somente leitura e mensagens; nenhuma guarda removida. Causas do rotador ainda nao comprovadas: erro compartilhado, capacidade AXIS3/config/porta ou driver. Ver docs/MERIDIANO-ROTACIONADOR-20261217.md. Backup Pi mount-diagnostics-20261217-093253. Nenhum comando fisico, Home/sync, mudanca de limites ou firmware nesta sessao.

@@ -5,6 +5,7 @@ from camera_control import CameraError
 from power.indi import inventory
 from power.client import shutting_down
 from indi_mount_channel import MountChannel
+from mount_diagnostics import diagnostics
 
 SOCKET='/run/astro-mount-link/control.sock'
 
@@ -48,7 +49,7 @@ class NativeMount:
             angle=float(rv['values']['ANGLE']);minimum=float(limits['min']);maximum=float(limits['max'])
             self.rotator_supported=all(math.isfinite(x) for x in [angle,minimum,maximum]) and minimum<maximum and 'ABORT' in group('ROTATOR_ABORT_MOTION')['values']
         except (KeyError,ValueError,TypeError):angle=minimum=maximum=None;self.rotator_supported=False
-        return dict(name=self.name,connected=group('CONNECTION')['values'].get('CONNECT')=='On',
+        result=dict(name=self.name,connected=group('CONNECTION')['values'].get('CONNECT')=='On',
             driverReady=group('ASTROBERRY_POLLING')['values'].get('STATE','ready')=='ready',
             port=group('DEVICE_PORT')['values'].get('PORT'),tracking=group('TELESCOPE_TRACK_STATE')['values'].get('TRACK_ON')=='On',
             moving=group('EQUATORIAL_EOD_COORD')['state']=='Busy' or any(
@@ -61,6 +62,8 @@ class NativeMount:
             directionSupported=all((self.name,p) in vectors for p in ['TELESCOPE_MOTION_NS','TELESCOPE_MOTION_WE']),
             trackingSupported=(self.name,'TELESCOPE_TRACK_STATE') in vectors,
             rotator=dict(supported=self.rotator_supported,angle=angle,minimum=minimum,maximum=maximum,state=rv['state']))
+        result['diagnostics']=diagnostics(result['connected'],result['driverReady'],result['controllerError'],result['rotator'],group('Minutes Past Meridian')['values'])
+        return result
     def send(self,group,values,kind='Switch',cancel=None):
         if not self.name:raise CameraError('mount-not-selected')
         enables=(group=='CONNECTION' and values.get('CONNECT')=='On' or
