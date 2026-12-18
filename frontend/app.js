@@ -231,7 +231,7 @@ $('#utility-close').addEventListener('click', () => { $('#utility-panel').hidden
 $('#connection-button').addEventListener('click', () => globalThis.ekosSessionUI?.open());
 $('#camera-button').addEventListener('click', () => openCamera());
 $('#focus-button').addEventListener('click',()=>utility('Foco','<p>Focador e autofocus ainda sem driver validado. Nenhum comando enviado.</p>'));
-$('#atlas-button').addEventListener('click',()=>showPlanetarium());
+$('#atlas-button').addEventListener('click',()=>globalThis.skyMenuUI?skyMenuUI.open():showPlanetarium());
 $('#solve-button').addEventListener('click', () => globalThis.plateAlignmentUI?.open());
 function options() {
   utility('Ajustes', '<p>Astroberry PWA v2 · controle real pelo Ekos.</p><button id="option-profiles">Equipamentos</button><button id="option-fullscreen">Alternar tela cheia</button><button id="option-fit">Ajustar imagem à tela</button><button id="option-frame">Abrir enquadramento</button><button id="option-hide-frame">Ocultar campo de visão</button><small>Sem instalação de PWA ou service worker.</small>', () => {

@@ -110,3 +110,12 @@ html,body{overflow:hidden;overscroll-behavior:none}
 
 .rotate-phone{width:104px;height:104px;overflow:visible}.rotate-phone-body{color:#eee;transform-origin:40px 40px;animation:astro-rotate-phone 2.8s ease-in-out infinite}.rotate-phone-arrow{color:#25c75a;animation:astro-rotate-arrow 2.8s ease-in-out infinite}@keyframes astro-rotate-phone{0%,15%{transform:rotate(0deg);opacity:1}55%,80%{transform:rotate(-90deg);opacity:1}92%{transform:rotate(-90deg);opacity:0}93%,100%{transform:rotate(0deg);opacity:0}}@keyframes astro-rotate-arrow{0%,15%{opacity:.25}35%,75%{opacity:1}95%,100%{opacity:.25}}@media(prefers-reduced-motion:reduce){.rotate-phone-body{animation:none;transform:rotate(-90deg)}.rotate-phone-arrow{animation:none}}
 .image-info .gps-clock{flex:0 0 auto;font-size:10px;color:#aaa;font-variant-numeric:tabular-nums;letter-spacing:.3px;pointer-events:none;white-space:nowrap}.image-info .gps-clock[data-live=true]{color:#bdd0c1}
+
+/* Planetarium controls live in contextual panels; no permanent toolbar. */
+#sky-toolbar{display:none!important}
+.sky-search-panel{position:absolute;z-index:18;top:calc(var(--top) + 8px);left:calc(var(--left) + 8px);width:min(360px,calc(100% - var(--left) - var(--right) - 16px));max-height:calc(100% - var(--top) - 36px);overflow:auto;padding:8px;overscroll-behavior:contain}
+.sky-search-panel .panel-head{padding:0 0 6px;gap:8px}.sky-search-panel .panel-head strong{font-size:12px}.sky-search-panel .panel-head button{min-width:44px;min-height:44px}.sky-search-panel input{min-height:44px;width:100%}
+.sky-search-panel #sky-search-results{position:static;width:auto;max-height:35dvh;padding:4px 0}
+.sky-menu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.sky-menu-grid button,.composition-actions button{min-height:44px;font-size:12px;white-space:normal}
+.composition-actions{display:grid;gap:6px;margin:8px 0}
+.planetarium-mode .framing-panel{top:calc(var(--top) + 8px);max-height:calc(100% - var(--top) - 36px)}
