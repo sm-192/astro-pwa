@@ -881,3 +881,7 @@ Recuperacao explicita de RA com erro exato de meridiano, pulsos ate2s e2x..48x, 
 
 ## 18/12/2026 - Planetario com interface simplificada
 Removida a barra horizontal permanente. Icone superior Planetario abre menu contextual com busca, catalogo, camadas, data/hora e sensores. Busca flutuante recolhe ao selecionar/Escape/toque fora; ultima foto movida para Camera. Enquadrar oferece Ajustar composicao (arraste/gesto local existente) e Apontar para este enquadramento (revisa GoTo existente, sem automatico). Sem botao Posicionar permanente; zoom permanece por gestos/roda. IDs internos antigos preservados ocultos para compatibilidade, novos menus nao enviam comandos. Assets/Node e Edge900x410DPR2.75+desktop1366x768 passaram: busca/menu, arraste mantendoangulo, datahora e ultimaFotoacessiveis, zeroPOSTs/errosJS. Nenhum backend/servico/hardwarealterado. BackupPi clean-planetarium-20261218-042522.
+
+
+## 18/12/2026 - Rotador consultado diretamente, sem movimento
+OnStepINDIdesconectado; consultasBluetooth exclusivas confirmaram firmware10.29f, rotadorR, posicao0, limites-90/+90, estadoS3, velocidade10graus/s, calibracao0.50625graus/passo, eixo3Step/DirTMC2209UART. Consultasdetalhadas retornam0, nao provam falha nem correntezero. Usuario confirmou conectorZ, correspondente ao pinmappublicoE4. Nenhum movimento, enable, zeragem, calibracao oufirmwarealterado. Testefisicoindividual solicitado aguardandoresposta; nao executar semconfirmacao. Ver docs/ROTADOR-LEITURAS-20261218.md. BackupPi rotator-readonly-20261010-042118 (RTCsemsincronismo).
