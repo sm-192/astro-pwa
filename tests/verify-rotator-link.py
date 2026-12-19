@@ -3,7 +3,7 @@ import sys,threading,time,xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest.mock import Mock
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'integration'))
-from mount_link import NativeMount,MountLink
+from mount_link import NativeMount,MountLink,rotator_tolerance
 from camera_control import CameraError
 from operation_gate import OperationGate
 from types import SimpleNamespace
@@ -31,6 +31,9 @@ class FakeChannel:
     self.condition.notify_all()
 
 c=FakeChannel();n=NativeMount(channel=c,lease=Mock(return_value={'token':'fixture'}),activate=Mock())
+assert abs(29+52/60-30)<rotator_tolerance(.50625)
+assert rotator_tolerance(float('nan'))==.1 and rotator_tolerance(None)==.1
+assert rotator_tolerance(180)==.5
 assert n.read()['rotator']['supported']
 n.rotate(30,threading.Event());assert len(c.sent)==1 and 'newNumberVector' in c.sent[0] and '>30<' in c.sent[0]
 n.lease.assert_called_once_with(30,kind='rotator');n.activate.assert_called_once()

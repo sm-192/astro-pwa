@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
  ':GU#':'nNpvz/ET170#',':GR#':'00:00:00#',':GD#':'+00*00:00#',':GL#':'00:00:00#',':GC#':'01/01/26#',':GG#':'+00#',
  ':Gt#':'+00*00#',':Gg#':'000*00#',':GX90#':'0.5#',':GX95#':'0#',':GX96#':'B#',':GXE9#':'30#',':GXEA#':'30#',
  ':Go#':'90#',':Gh#':'-30#',':GX9A#':'25#',':GX9B#':'1013#',':GX9C#':'50#',':GX9E#':'10#',':GX9F#':'40#',
- ':A?#':'900#',':GX02#':'0#',':GX03#':'0#',':GX98#':'R',':GE#':'42#',':rG#':'0.0#',':rI#':'-90#',':rM#':'90#',':rT#':'S#',':rb#':'0#'}
+ ':A?#':'900#',':GX02#':'0#',':GX03#':'0#',':GX98#':'R',':GE#':'42#',':rD#':'0.50625#',':rG#':'0.0#',':rI#':'-90#',':rM#':'90#',':rT#':'S#',':rb#':'0#'}
  rotator_position=['0.0#']
  def controller():
   buffer=b''
@@ -106,6 +106,14 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
   send('TELESCOPE_ABORT_MOTION',{'ABORT':'On'});send('TELESCOPE_MOTION_NS',{'MOTION_NORTH':'Off','MOTION_SOUTH':'Off'})
   wait('TELESCOPE_MOTION_NS',lambda v:all(x=='Off' for x in v['values'].values()))
   if not args.baseline:
+   poll_count=sum(c==':GU#' for _,c in queries)
+   for _ in range(2):
+    send('TELESCOPE_MOTION_NS',{'MOTION_NORTH':'Off','MOTION_SOUTH':'Off'})
+    send('TELESCOPE_MOTION_WE',{'MOTION_WEST':'Off','MOTION_EAST':'Off'})
+   poll_deadline=time.monotonic()+4
+   while sum(c==':GU#' for _,c in queries)<=poll_count and time.monotonic()<poll_deadline:time.sleep(.02)
+   assert sum(c==':GU#' for _,c in queries)>poll_count,'idempotent STOP disabled periodic polling'
+   wait('ASTROBERRY_ROTATOR_STEP',lambda v:abs(float(v['values'].get('DEGREES',0))-.50625)<1e-6)
    wait('ABS_ROTATOR_ANGLE')
    for target,expected in [(13,'Alert'),(10,'Busy'),(-.5,'Busy')]:
     before=send('ABS_ROTATOR_ANGLE',{'ANGLE':target},'Number')

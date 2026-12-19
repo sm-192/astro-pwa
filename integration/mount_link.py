@@ -9,6 +9,11 @@ from mount_diagnostics import diagnostics,meridian_error
 
 SOCKET='/run/astro-mount-link/control.sock'
 
+def rotator_tolerance(step):
+    if type(step) not in [int,float] or not math.isfinite(step) or step<=0:return .1
+    # Half a reported step plus the firmware's one-arcminute display precision.
+    return max(.1,min(.5,step/2+1/60))
+
 def bluetooth(action,data=None):
     try:
         with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as connection:
@@ -64,6 +69,10 @@ class NativeMount:
             rotator=dict(supported=self.rotator_supported,angle=angle,minimum=minimum,maximum=maximum,state=rv['state']))
         result['diagnostics']=diagnostics(result['connected'],result['driverReady'],result['controllerError'],result['rotator'],group('Minutes Past Meridian')['values'])
         result['rotator']['command']=group('ASTROBERRY_ROTATOR_COMMAND')['values']
+        try:
+            step=float(group('ASTROBERRY_ROTATOR_STEP')['values'].get('DEGREES',0))
+            result['rotator']['stepDegrees']=step if math.isfinite(step) and step>0 else None
+        except (ValueError,TypeError):result['rotator']['stepDegrees']=None
         return result
     def send(self,group,values,kind='Switch',cancel=None):
         if not self.name:raise CameraError('mount-not-selected')
@@ -211,7 +220,7 @@ class NativeMount:
                         self.activate(reservation);activated=True;deadline=time.monotonic()+30
                     try:actual=float(vector['values']['ANGLE'])
                     except (KeyError,TypeError,ValueError):actual=None
-                    if vector.get('state') in ['Idle','Ok'] and actual is not None and math.isfinite(actual) and abs(actual-angle)<=.1:return
+                    if vector.get('state') in ['Idle','Ok'] and actual is not None and math.isfinite(actual) and abs(actual-angle)<=rotator_tolerance(r.get('stepDegrees')):return
                 if time.monotonic()>=deadline:raise CameraError('rotator-timeout')
                 self.channel.condition.wait(.05)
 

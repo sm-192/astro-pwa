@@ -98,11 +98,27 @@ def generate(source_dir,output_dir):
     if old not in body:raise ValueError('rotator sign anchor changed')
     body=body.replace(old,'snprintf(cmd, sizeof(cmd), ":rS%s%03d:%02d:%02d#", angle < 0 ? "-" : "", std::abs(d), std::abs(m), std::abs(s));')
     source=source[:a]+body+source[b:]
+    old='setCurrentPollingPeriod(m_RememberPollingPeriod);'
+    if source.count(old)!=2:raise ValueError('polling restore anchors changed')
+    source=source.replace(old,'''const uint32_t astroRestorePoll = m_RememberPollingPeriod > 0 ? m_RememberPollingPeriod : (getPollingPeriod() > 0 ? getPollingPeriod() : 1000);
+            setCurrentPollingPeriod(astroRestorePoll);
+            SetTimer(astroRestorePoll);''')
     output_dir.mkdir(parents=True,exist_ok=True);generated=[];counts={}
     for name in ['OSUpdateRotator','OSUpdateFocuser','UpdateAlignErr','ReadScopeStatus']:
         a,b,result,body=function(source,name)
         cloned=returns(body)
         cloned=re.sub(r'^(bool|int)\s+LX200_OnStep::'+name+r'\s*\(',f'AstroPollTask<{result}> LX200_OnStep::Astro{name}(',cloned,count=1)
+        if name=='OSUpdateRotator':
+            opening=cloned.index('{')+1
+            cloned=cloned[:opening]+'''
+    if (OSRotator1)
+    {
+        double astroStep = 0;
+        char astroStepResponse[RB_MAX_LEN] = {0};
+        if (getCommandDoubleResponse(PortFD, &astroStep, astroStepResponse, ":rD#") > 1 && astroStep > 0 && astroStep <= 180)
+        { astroRotatorStep[0].setValue(astroStep); astroRotatorStep.apply(); }
+    }
+'''+cloned[opening:]
         if name=='ReadScopeStatus':
             old='if (getLX200RA(PortFD, &currentRA) < 0 || getLX200DEC(PortFD, &currentDEC) < 0)'
             if old not in cloned:raise ValueError('RA/DEC anchor changed')
@@ -120,7 +136,7 @@ def generate(source_dir,output_dir):
         a,b,_,body=function(source,name);opening=body.index('{')+1
         source=source[:a]+body[:opening]+'\n    AstroCancelPoll(); // discard stale polling before any command\n'+body[opening:]+source[b:]
     a,b,_,body=function(source,'updateProperties');opening=body.index('{')+1
-    body=body[:opening]+'\n    if (!isConnected()) AstroCancelPoll();\n    if (isConnected()) { astroPollingInfo[1].setText("initializing"); defineProperty(astroPollingInfo); defineProperty(astroRotatorCommand); }\n    else { deleteProperty(astroPollingInfo.getName()); deleteProperty(astroRotatorCommand.getName()); }\n'+body[opening:]
+    body=body[:opening]+'\n    if (!isConnected()) AstroCancelPoll();\n    if (isConnected()) { astroPollingInfo[1].setText("initializing"); defineProperty(astroPollingInfo); defineProperty(astroRotatorCommand); defineProperty(astroRotatorStep); }\n    else { deleteProperty(astroPollingInfo.getName()); deleteProperty(astroRotatorCommand.getName()); deleteProperty(astroRotatorStep.getName()); }\n'+body[opening:]
     end=body.rfind('return true;')
     if end<0:raise ValueError('updateProperties return anchor changed')
     body=body[:end]+'if (isConnected()) { astroPollingInfo[1].setText("ready"); astroPollingInfo.apply(); }\n    '+body[end:]
@@ -129,11 +145,12 @@ def generate(source_dir,output_dir):
     if end<0:raise ValueError('initProperties return anchor changed')
     info='astroPollingInfo[0].fill("MODE", "Mode", "cooperative-v1");\n    astroPollingInfo[1].fill("STATE", "State", "disconnected");\n    astroPollingInfo.fill(getDeviceName(), "ASTROBERRY_POLLING", "Polling", OPTIONS_TAB, IP_RO, 0, IPS_OK);\n    '
     info+='astroRotatorCommand[0].fill("RESULT", "Command result", "none");\n    astroRotatorCommand[1].fill("TRANSPORT", "Transport result", "none");\n    astroRotatorCommand[2].fill("FIRMWARE_ERROR", "Firmware error", "unavailable");\n    astroRotatorCommand.fill(getDeviceName(), "ASTROBERRY_ROTATOR_COMMAND", "Rotator command diagnostic", OPTIONS_TAB, IP_RO, 0, IPS_OK);\n    '
+    info+='astroRotatorStep[0].fill("DEGREES", "Degrees per step", "%g", 0, 180, 0, 0);\n    astroRotatorStep.fill(getDeviceName(), "ASTROBERRY_ROTATOR_STEP", "Rotator resolution", OPTIONS_TAB, IP_RO, 0, IPS_OK);\n    '
     source=source[:a]+body[:end]+info+body[end:]+source[b:]
     if '~LX200_OnStep() {}' not in header:raise ValueError('destructor anchor changed')
     header=header.replace('~LX200_OnStep() {}','~LX200_OnStep() { AstroCancelPoll(); }')
     header='#include "astro_poll_task.hpp"\n'+header
-    header=header.replace('    private:\n','    private:\n        void AstroCancelPoll();\n        void AstroAdvancePoll();\n        AstroPollTask<bool> astroPollTask;\n        int astroPollTimer = -1;\n        INDI::PropertyText astroPollingInfo {2};\n        INDI::PropertyText astroRotatorCommand {3};\n',1)
+    header=header.replace('    private:\n','    private:\n        void AstroCancelPoll();\n        void AstroAdvancePoll();\n        AstroPollTask<bool> astroPollTask;\n        int astroPollTimer = -1;\n        INDI::PropertyText astroPollingInfo {2};\n        INDI::PropertyText astroRotatorCommand {3};\n        INDI::PropertyNumber astroRotatorStep {1};\n',1)
     source+='\n// Astroberry cooperative polling; original command methods remain synchronous.\n'+'\n\n'.join(generated)+'\n'
     (output_dir/'lx200_OnStep.cpp').write_text(source,encoding='utf-8')
     (output_dir/'lx200_OnStep.h').write_text(header,encoding='utf-8')
