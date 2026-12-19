@@ -1,5 +1,18 @@
 # Repositório e branch única de desenvolvimento
 
+## Autenticação conferida em 19/12/2026
+
+Windows: remoto HTTPS sem credencial embutida, com Git Credential Manager.
+Pi: remoto SSH com chave e comando `core.sshCommand` próprio. Preservar esse
+comando ao validar acesso; substituí-lo por um SSH genérico pode omitir a chave
+configurada. Ambos foram validados com consulta autenticada da branch
+`desenvolvimento`, sem expor segredos. Não há regras de reescrita de URL no
+clone Windows que introduzam credencial na URL efetiva.
+
+O relato anterior de bloqueio do push por credencial embutida não foi confirmado
+pela auditoria. As URLs já estavam adequadas e não precisaram ser alteradas.
+Não inserir tokens em remotos, comandos, documentação ou saídas de diagnóstico.
+
 Por determinação do usuário, a partir de 29/11/2026 todos os commits são feitos
 em `desenvolvimento`, independentemente do tipo de alteração ou da máquina.
 O histórico antigo é preservado; não reescrever commits antigos.
