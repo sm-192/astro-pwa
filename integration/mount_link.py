@@ -63,6 +63,7 @@ class NativeMount:
             trackingSupported=(self.name,'TELESCOPE_TRACK_STATE') in vectors,
             rotator=dict(supported=self.rotator_supported,angle=angle,minimum=minimum,maximum=maximum,state=rv['state']))
         result['diagnostics']=diagnostics(result['connected'],result['driverReady'],result['controllerError'],result['rotator'],group('Minutes Past Meridian')['values'])
+        result['rotator']['command']=group('ASTROBERRY_ROTATOR_COMMAND')['values']
         return result
     def send(self,group,values,kind='Switch',cancel=None):
         if not self.name:raise CameraError('mount-not-selected')

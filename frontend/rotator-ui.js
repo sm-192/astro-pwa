@@ -30,7 +30,8 @@
    'controller-error':'A OnStep informa um erro: '+(data?.native?.controllerError||'não identificado')+'. A rotação está bloqueada.',
    'not-advertised-or-incomplete':'A OnStep está conectada, mas o driver não anunciou um rotacionador com posição e limites válidos. Verifique a configuração do eixo 3 e sua porta na controladora.',
    'driver-alert':'O driver informa falha no rotacionador. Confira a controladora antes de tentar novamente.'};
-  if(!$('#framing-panel').hidden)$('#rotation-status').textContent=note||(moving?'Rotação em andamento.':reasons[data?.native?.diagnostics?.rotatorReason]||(data?.rotatorEnabled?'Rotacionador habilitado. Girar o campo só planeja; confirme para mover.':supported?'Leitura real da OnStep. Habilite para movimentar.':'Conecte a OnStep em Bluetooth para usar o rotacionador.'));
+  const commandFault=r?.command?.RESULT==='rejected'?(r.command.FIRMWARE_ERROR==='09'?'Rotacionador estacionado na OnStep. Liberação/referência requer confirmação; habilitar o botão não desestaciona o eixo.':'Último comando rejeitado: retorno '+r.command.TRANSPORT+'; código OnStep '+r.command.FIRMWARE_ERROR+'.'):'';
+  if(!$('#framing-panel').hidden)$('#rotation-status').textContent=note||(moving?'Rotação em andamento.':commandFault||reasons[data?.native?.diagnostics?.rotatorReason]||(data?.rotatorEnabled?'Rotacionador habilitado. Girar o campo só planeja; confirme para mover.':supported?'Leitura real da OnStep. Habilite para movimentar.':'Conecte a OnStep em Bluetooth para usar o rotacionador.'));
  }
  async function refresh(){
   if(reading)return reading;

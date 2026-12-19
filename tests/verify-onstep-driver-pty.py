@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
  ':GU#':'nNpvz/ET170#',':GR#':'00:00:00#',':GD#':'+00*00:00#',':GL#':'00:00:00#',':GC#':'01/01/26#',':GG#':'+00#',
  ':Gt#':'+00*00#',':Gg#':'000*00#',':GX90#':'0.5#',':GX95#':'0#',':GX96#':'B#',':GXE9#':'30#',':GXEA#':'30#',
  ':Go#':'90#',':Gh#':'-30#',':GX9A#':'25#',':GX9B#':'1013#',':GX9C#':'50#',':GX9E#':'10#',':GX9F#':'40#',
- ':A?#':'900#',':GX02#':'0#',':GX03#':'0#',':GX98#':'R',':rG#':'0.0#',':rI#':'-90#',':rM#':'90#',':rT#':'S#',':rb#':'0#'}
+ ':A?#':'900#',':GX02#':'0#',':GX03#':'0#',':GX98#':'R',':GE#':'42#',':rG#':'0.0#',':rI#':'-90#',':rM#':'90#',':rT#':'S#',':rb#':'0#'}
  rotator_position=['0.0#']
  def controller():
   buffer=b''
@@ -110,6 +110,9 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
    for target,expected in [(13,'Alert'),(10,'Busy'),(-.5,'Busy')]:
     before=send('ABS_ROTATOR_ANGLE',{'ANGLE':target},'Number')
     wait('ABS_ROTATOR_ANGLE',lambda v:v['state']==expected,after=before)
+    command=wait('ASTROBERRY_ROTATOR_COMMAND',after=before)
+    assert command['values']['RESULT']==('rejected' if expected=='Alert' else 'accepted')
+    if expected=='Alert':assert command['values']['FIRMWARE_ERROR']=='42'
     if expected=='Busy':wait('ABS_ROTATOR_ANGLE',lambda v:v['state']=='Ok')
    assert any(c==':rS-000:30:00#' for _,c in commands),'negative subdegree sign lost'
   send('CONNECTION',{'CONNECT':'Off','DISCONNECT':'On'});wait('CONNECTION',lambda v:v['values'].get('CONNECT')=='Off')

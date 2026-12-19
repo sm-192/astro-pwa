@@ -52,3 +52,7 @@ Fontes públicas consultadas:
 [pinmap FYSETC E4](https://github.com/hjd1964/OnStepX/blob/main/src/pinmaps/Pins.FYSETC_E4.h),
 [comandos do rotacionador](https://github.com/hjd1964/OnStepX/blob/main/src/telescope/rotator/local/Rotator.command.cpp).
 Estas fontes atuais não substituem a configuração compilada da versão instalada.
+
+
+## Teste fisico autorizado e causa identificada
+Usuario autorizou teste unico +30graus e repeticao instrumentada, cada qual precedida de aviso. Ambas as solicitacoes foram rejeitadas, posicao0; usuario relatou sem movimento/ruido, motor energizado. STOPfinal confirmouRA/DECparados/rastreioOff. Instrumentacao nova ASTROBERRY_ROTATOR_COMMAND captura resultado/transporte e GE imediatamente apos rejeicao. Codigo real09=CE_PARKED: rotacionador estacionado, independente de RA/DECdesestacionados. Desestacionamento INDIpadrao e ignorado quando montagemja esta desestacionada; comandoOnStephRglobalpodeatingiroutroseixos. NenhumhRglobalnemresetzeroenviado. ReferenciaespecificarZsomente aposconfirmacaoindividual; aguardandoresposta. Instrumentacao compilada/PTYvalidada(17.86ms) eimplantada; GUIexplicacodigo09. BackupPi rotator-command-error-20261010-042433.
