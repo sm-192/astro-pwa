@@ -56,3 +56,7 @@ Estas fontes atuais não substituem a configuração compilada da versão instal
 
 ## Teste fisico autorizado e causa identificada
 Usuario autorizou teste unico +30graus e repeticao instrumentada, cada qual precedida de aviso. Ambas as solicitacoes foram rejeitadas, posicao0; usuario relatou sem movimento/ruido, motor energizado. STOPfinal confirmouRA/DECparados/rastreioOff. Instrumentacao nova ASTROBERRY_ROTATOR_COMMAND captura resultado/transporte e GE imediatamente apos rejeicao. Codigo real09=CE_PARKED: rotacionador estacionado, independente de RA/DECdesestacionados. Desestacionamento INDIpadrao e ignorado quando montagemja esta desestacionada; comandoOnStephRglobalpodeatingiroutroseixos. NenhumhRglobalnemresetzeroenviado. ReferenciaespecificarZsomente aposconfirmacaoindividual; aguardandoresposta. Instrumentacao compilada/PTYvalidada(17.86ms) eimplantada; GUIexplicacodigo09. BackupPi rotator-command-error-20261010-042433.
+
+
+## 18/12/2026 - Referencia zero do rotador confirmada pelo usuario
+Usuario confirmou posicao fisica atual0graus e autorizou referencia especifica. AposSTOPe desconexaoINDI, portaBluetoothexclusiva; antesrG+000*00/rTS3. Enviado rZ umaunica vez, sem pedido de giro e semhRglobal. DepoisGE00/rG+000*00/rTS3: comando aceito, parado. Nenhuma alteracaoRA/DEC/limites/firmware/calibracao de passos. Novo teste+30solicitado separadamente; aguardarconfirmacao. BackupPi rotator-zero-20261219-023029 (UTC).
