@@ -218,7 +218,9 @@ class EkosSession:
         try:
             with self.lock:pass # Wait until start() has released the command's gate.
             with self.gate.hold('session-connect'):
-                deadline=time.monotonic()+60;sent=False
+                deadline=time.monotonic()+60
+                sent=bool(not connect and self.record and self.record.get('serverMode')=='existing'
+                          and not self.record.get('attachOnly') and getattr(self.bus,'selected_camera',None))
                 while time.monotonic()<deadline:
                     if self.cancel.is_set():raise CameraError('session-wait-cancelled')
                     with self.lock:
@@ -236,6 +238,21 @@ class EkosSession:
                         if e==2 and i==2 and not (self.record and self.record.get('attachOnly')):
                             if self.record and self.record.get('serverMode')=='existing':self.bus.initialize_camera(self.record)
                             self.state='connected';return
+                        if e==2 and i in [1,3] and sent and self.record and self.record.get('serverMode')=='existing' and not self.record.get('attachOnly'):
+                            # Per-camera connection never connects shared motors/GPS.
+                            # Verify the actual selected device instead of waiting
+                            # for every device in the shared server to become ready.
+                            try:
+                                name=self.bus.selected_camera
+                                if self.bus.indi('getSwitch',name,'CONNECTION','CONNECT')!='On' or name+'.CCD_EXPOSURE.CCD_EXPOSURE_VALUE' not in self.bus.indi('getProperties',name).splitlines():
+                                    raise CameraError('camera-connection-pending')
+                                self.bus.initialize_camera(self.record)
+                                self.camera.ready(name)
+                            except CameraError as error:
+                                if error.code not in ['camera-connection-pending','capture-train-unavailable','select-ekos-camera','ekos-unavailable','ekos-response-uncertain']:raise
+                                self.cancel.wait(.2);continue
+                            if self.camera.bus.owner!=owner:raise CameraError('session-ownership-lost')
+                            self.state='partial';self.error=None;return
                         if e==2 and i==3 and not (self.record and self.record.get('attachOnly')):self.state='partial';self.error='some-devices-not-connected';return
                         if e==3:raise CameraError('ekos-start-failed')
                     time.sleep(1)

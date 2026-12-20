@@ -1487,3 +1487,37 @@ antes de eventualrecarga da ponte, limparsomente suafila concluida com camera/
 clear (preservararquivos), como na rodadaanterior. Monitorenergiaidle/~11.8V.
 Proximopasso fisico continua pendente deconfirmacao individual para10passosFora
 na velocidadeOnStep,watchdog2s. Analisecor nao autoriza movimento implicitamente.
+
+
+## 20/12/2026 - Camera independente apos novo boot
+
+Usuario perguntou porcamera desconectada. Leitura confirmouPi novo boot (uptime
+279s, journalcaptura debootdiferente), CanonpresenteUSBmasCONNECTIONOff; Ekos0/
+INDI0, servicoKStarsativoNRestarts0. Causa debootnaoinvestigada/naoatribuida a
+bateria oucodigo semprova. Energia11.80-11.81Vidle duranteestaetapa.
+
+Restabelecida SOMENTECanon peloperfil existente PWA CameraUSB (servidorlocal
+existente, apenasCCD,autoconnectfalse). SemconnectDevicesglobal e semconectar
+OnStep/GPS/motores. DriverpassouaOn,masINDIglobalpermaneceuPending1. Camera.ready
+aceitavaapenas2/3 e mascarava camerajaOncomoekos-not-ready. Alterado paraaceitar
+1 somentecomEkos2 e todasvalidacoesindividuaisjaexistentes: CCDconectado, camera
+real, contratoCapture/trenativoatual/cameraprincipal eSchedulerocioso. Desconectada
+continuanegada; naoaumentarpermissoes desimulacao/filas/ownership.
+
+Sessionwait emperfilCCD/servidorexistente agorainicializa e verificaa cameraja
+conectada mesmoemPending/Errorglobal; aguarda metadadosCCD, validaowner e marca
+partial semconectarosdemais. Reconnect tambemreconhece envioindividual anterior.
+Inicializado controleCameraonlynativo porAPI, semalterarperfilDBmanualmente.
+Ponte propria recarregada somenteaposcomprovarcamera/fila/video/foco/montagem/
+polar/alignociosos. NenhumCapture.start,LiveView.start oumovimento executado.
+
+Fixturesnativecompat/cameracontrol/readonlyAPIpassaram (PendingcomCameraOnaceito,
+CameraOffrejeitada, start/reconnect individuais semcomandosglobais). Verificacao
+real APIcamera readytrue,errornull,CanonEOS500D,queueInvalid,Livefalse,armedfalse.
+Controle de captura permanecedesabilitado ateacao normaldo usuario. Capturas
+anteriorespreservadas. BackupPiverificado camera-independent-ready-20261010-041910
+(fonteCamera/Session/test/context,RTCsemfix). Fonte/Gitbranchdesenvolvimento.
+
+Perfilnativoatual CameraUSB; antesde retomar focotestE0, preparar perfilcompartilhado
+adequadosemconexaoglobal/movimentos. Nudge10Fora aindaNAOautorizadoindividualmente,
+nenhummotorfoimovido. CorverdeFITScontinuaBUGdepreviewpendente, naoafirmarcorrigida.

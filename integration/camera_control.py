@@ -592,7 +592,9 @@ class CameraController:
 
     def ready(self, selected=None):
         self.bus.bind()
-        if self.bus.prop('/KStars/Ekos', 'org.kde.kstars.Ekos', 'ekosStatus') != '2' or self.bus.prop('/KStars/Ekos', 'org.kde.kstars.Ekos', 'indiStatus') not in ['2','3']:
+        # Aggregate INDI may remain Pending while unrelated shared devices are
+        # disconnected. Every selected camera/train is still verified below.
+        if self.bus.prop('/KStars/Ekos', 'org.kde.kstars.Ekos', 'ekosStatus') != '2' or self.bus.prop('/KStars/Ekos', 'org.kde.kstars.Ekos', 'indiStatus') not in ['1','2','3']:
             raise CameraError('ekos-not-ready')
         self.bus.contract()
         names = self.bus.indi('getDevices').splitlines()

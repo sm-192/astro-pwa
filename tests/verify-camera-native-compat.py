@@ -99,3 +99,41 @@ with patch.object(native,'active_capture_trains',return_value=[('active','Camera
  assert native.capture('camera')=='Camera'
  assert run.call_args_list[0].args[0][-2:]==['active','false']
 print('PASS: main camera lookup never queries inactive historical optical trains')
+
+class PendingCameraBus(fixture['FakeBus']):
+    def prop(self,path,interface,name):
+        if name=='indiStatus':return '1'
+        return super().prop(path,interface,name)
+with tempfile.TemporaryDirectory() as folder:
+    b=PendingCameraBus();c=CameraController(root=folder,bus=b,definitions=lambda _:fixture['caps'])
+    assert c.ready()[1]==b.camera
+    class OffCameraBus(PendingCameraBus):
+        def indi(self,method,*args):
+            if method=='getSwitch' and args[:2]==(self.camera,'CONNECTION'):return 'Off'
+            return super().indi(method,*args)
+    off=OffCameraBus();c=CameraController(root=folder,bus=off,definitions=lambda _:fixture['caps'])
+    denied('select-ekos-camera',lambda:c.ready())
+
+class PendingSharedBus(SharedBus):
+    def connect_camera(self,record):
+        self.calls.append('connect-one-camera');self.i=1;self.selected_camera='Camera'
+    def indi(self,method,*args):
+        return 'On' if method=='getSwitch' else 'Camera.CCD_EXPOSURE.CCD_EXPOSURE_VALUE'
+b=PendingSharedBus()
+from unittest.mock import Mock
+c=SimpleNamespace(arm=None,bus=SimpleNamespace(owner=b.owner),ready=Mock(return_value=(['Camera'],'Camera')))
+s=EkosSession(OperationGate(),c,mount,b,lambda:[record],lambda:True)
+s.command('start',dict(requestId='camera-pending-shared-0001',profile=record['name']))
+for _ in range(100):
+    if s.state!='connecting':break
+    time.sleep(.01)
+assert s.state=='partial' and s.error is None
+c.ready.assert_called_once_with('Camera')
+assert b.calls.count('connect-one-camera')==1 and b.calls.count('initialize-camera-train')==1
+assert not any(x in b.calls for x in ['connectDevices','disconnectDevices','stop'])
+s.command('connect',dict(requestId='camera-pending-reconnect-01'))
+for _ in range(100):
+    if s.state!='connecting':break
+    time.sleep(.01)
+assert s.state=='partial' and s.error is None and c.ready.call_count==2
+print('PASS: camera individually ready with aggregate INDI pending; disconnected camera denied; shared devices never connected')
