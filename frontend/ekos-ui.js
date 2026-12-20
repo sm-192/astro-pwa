@@ -22,6 +22,11 @@ function ekosSnapshot(data,now=Date.now()){
  }
  return data;
 }
+function ekosResponseSnapshot(data,dateHeader,elapsed){
+ const serverTime=Date.parse(dateHeader);
+ if(!Number.isFinite(serverTime)||!Number.isFinite(elapsed)||elapsed<0||elapsed>4000)throw Error('Horário da leitura indisponível.');
+ return ekosSnapshot(data,serverTime+elapsed);
+}
 function openEkosStatus(){
  let request=null,timer=null,generation=0;const expanded=new Set();
  utility('Conexão · leitura do Pi','<p><strong>EKOS · SOMENTE LEITURA</strong></p><p class="hint">Consulta ao KStars no Pi. Comandos reais exigem habilitação nos painéis de equipamentos. Perfis com simuladores não são aceitos para controle.</p><p id="ekos-summary" role="status">Consultando…</p><div id="ekos-values"></div><button id="ekos-refresh">Atualizar leitura</button><p class="hint">Nenhuma conexão de equipamento, captura ou movimento é iniciado por este painel.</p>',()=>{
@@ -38,9 +43,10 @@ function openEkosStatus(){
    try{
     const url=new URL('telemetry/ekos.json',document.baseURI);
     if(url.origin!==location.origin||!url.pathname.startsWith('/pwa/'))throw Error('Telemetria disponível somente na publicação /pwa/ do Pi.');
+    const started=performance.now();
     const response=await fetch(url,{method:'GET',cache:'no-store',signal:controller.signal,redirect:'error'});
     if(!response.ok)throw Error('Coletor de leitura indisponível.');
-    const data=ekosSnapshot(await response.json());if(!active()||id!==generation)return;
+    const data=ekosResponseSnapshot(await response.json(),response.headers.get('Date'),performance.now()-started);if(!active()||id!==generation)return;
     summary.textContent=data.kstars.available===true?'KStars disponível no Pi':data.kstars.available===false?'KStars não está em execução':'D-Bus não acessível';
     const label=n=>n===null?'Indisponível':['Inativo','Pendente','Conectado','Erro'][n]??('Código '+n);
     row('Ekos',label(data.ekos.status));row('INDI pelo Ekos',label(data.ekos.indiStatus));

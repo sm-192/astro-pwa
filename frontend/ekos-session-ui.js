@@ -48,6 +48,11 @@
   if([...select.options].some(o=>o.value===selected&&!o.disabled))select.value=selected;
   else select.value=data?.selectedProfile||(data?.profiles||[]).find(p=>p.eligible&&p.serverMode==='existing')?.name||(data?.profiles||[]).find(p=>p.eligible)?.name||'';
   $('#session-status').textContent=!data?'Consultando perfis no Pi…':data.error?messages[data.error]||data.error:data.state==='connecting'?'Iniciando/conectando perfil real…':'Ekos: '+(['inativo','iniciando','ativo','erro'][data.ekosStatus]||'indisponível')+' · INDI: '+(['inativo','conectando','conectado','parcial/erro'][data.indiStatus]||'indisponível');
+  const camera=globalThis.cameraControl;
+  if(data?.ekosStatus===2&&!data.error&&camera?.data?.ready&&!camera.failure){
+   const indi=['inativo','há dispositivos pendentes','conectado','conexão parcial ou erro'][data.indiStatus]||'indisponível';
+   $('#session-status').textContent='Ekos ativo · Câmera conectada · INDI – '+indi;
+  }
   const profile=(data?.profiles||[]).find(p=>p.name===select.value),existing=profile?.serverMode==='existing';
   $('#session-start').textContent=profile?.attachOnly?'Anexar OnStep/GPS ja conectado':'Iniciar e conectar perfil';
   $('#session-conflict').hidden=!data?.serverConflict||existing;

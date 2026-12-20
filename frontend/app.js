@@ -113,7 +113,7 @@ function desired(angle) {
   } catch (error) { toast(error.message); }
 }
 function positionImage() {
-  const stage = $('#stage'), live=$('#live-image'), image = $('#stage').classList.contains('live-mode')&&live?.naturalWidth?live:$('#sky');
+  const stage = $('#stage'), frames=$('#live-frames'), live=frames&&!frames.hidden?{naturalWidth:frames.width,naturalHeight:frames.height}:$('#live-image'), image = stage.classList.contains('live-mode')&&live?.naturalWidth?live:$('#sky');
   const inSky = typeof planetariumState !== 'undefined' && planetariumState.active;
   const rect = inSky ? {x:0,y:0,width:stage.clientWidth,height:stage.clientHeight} : F.containedRect(stage.clientWidth, stage.clientHeight, image.naturalWidth, image.naturalHeight);
   const plane = $('#image-plane');

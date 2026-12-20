@@ -56,7 +56,13 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
       type=({'.js':'application/javascript; charset=utf-8','.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.svg':'image/svg+xml','.jpg':'image/jpeg','.png':'image/png','.wasm':'application/wasm','.ttf':'font/ttf'})[path.extname(local)]||'application/octet-stream';body=fs.readFileSync(local).toString('base64');
      }else{await send('Fetch.continueRequest',{requestId});return;}
     }
-    await send('Fetch.fulfillRequest',{requestId,responseCode:status,responseHeaders:[{name:'Content-Type',value:type}],body:body||Buffer.from(JSON.stringify(data)).toString('base64')});
+    const responseHeaders=[{name:'Content-Type',value:type}];
+    if(url.pathname.endsWith('/camera/live/frame')){
+     responseHeaders[0].value='image/jpeg';
+     responseHeaders.push({name:'X-Frame-Sequence',value:String(++liveSequence)});
+     body=await value("document.createElement('canvas').toDataURL('image/jpeg').split(',')[1]");
+    }
+    await send('Fetch.fulfillRequest',{requestId,responseCode:status,responseHeaders,body:body||Buffer.from(JSON.stringify(data)).toString('base64')});
    }catch(error){if(!closing)errors.push(String(error));}
   };
   const value=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||expression);return r.result.value;};
@@ -80,6 +86,13 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
   await until("document.querySelector('#live-image').hidden");
   liveAge=10;
   await until("!document.querySelector('#live-image').hidden");
+  await value("document.querySelector('#live-stop').previousElementSibling.click()");
+  await until("!document.querySelector('#live-frames').hidden");
+  const drawn=await value("document.querySelector('#live-status').textContent");
+  await wait(500);
+  assert.notEqual(await value("document.querySelector('#live-status').textContent"),drawn);
+  await value("document.querySelector('#live-stop').previousElementSibling.click()");
+  await until("document.querySelector('#live-frames').hidden&&!document.querySelector('#live-image').hidden");
   assert.equal(errors.length,0,errors.join('\n'));
   assert.equal(posts.length,0);
   console.log('PASS: Live View visible with Pi/browser UTC mismatch; monotonic stale detection and recovery; zero real commands');

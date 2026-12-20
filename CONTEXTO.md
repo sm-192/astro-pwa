@@ -1521,3 +1521,13 @@ anteriorespreservadas. BackupPiverificado camera-independent-ready-20261010-0419
 Perfilnativoatual CameraUSB; antesde retomar focotestE0, preparar perfilcompartilhado
 adequadosemconexaoglobal/movimentos. Nudge10Fora aindaNAOautorizadoindividualmente,
 nenhummotorfoimovido. CorverdeFITScontinuaBUGdepreviewpendente, naoafirmarcorrigida.
+
+20/12/2026 - Ekos ativo (2), INDI pendente (1), Canon conectada, OnStep/GPSD/
+SkySafari desconectados no INDI. Edge via IP recebeu MJPEG 928x616 a ~30 fps
+no Pi e pixels visiveis. Usuario relatou tela preta/parada em seu navegador.
+Diagnostico compara observedAt com Date HTTP do Pi, independente da data do PC.
+Recuperar video alterna para JPEG sequencial desenhado em canvas sem POST,
+com contador de quadros desenhados. Automatico em erro ou MJPEG sem dimensoes.
+Fixtures de navegador, telemetria e assets passaram. Validacao no navegador
+do usuario pendente. Sem movimentos, capturas ou reinicios. Backup verificado
+no Pi backups/ekos-display-20261010-042937 (RTC).
