@@ -3,7 +3,7 @@
 Requires root ONLY to drop the child to nobody and assign the fake PTY.
 The child has no serial-device groups and no real configuration directory.
 """
-import argparse,collections,os,pathlib,pwd,select,shutil,subprocess,tempfile,termios,threading,time,tty,xml.etree.ElementTree as ET,hashlib,json
+import argparse,collections,os,pathlib,pwd,select,shutil,subprocess,tempfile,termios,threading,time,tty,fcntl,xml.etree.ElementTree as ET,hashlib,json
 from xml.sax.saxutils import quoteattr
 
 parser=argparse.ArgumentParser();parser.add_argument('--binary',required=True);parser.add_argument('--delay',type=float,default=.025)
@@ -26,7 +26,12 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
  ':Gt#':'+00*00#',':Gg#':'000*00#',':GX90#':'0.5#',':GX95#':'0#',':GX96#':'B#',':GXE9#':'30#',':GXEA#':'30#',
  ':Go#':'90#',':Gh#':'-30#',':GX9A#':'25#',':GX9B#':'1013#',':GX9C#':'50#',':GX9E#':'10#',':GX9F#':'40#',
  ':A?#':'900#',':GX02#':'0#',':GX03#':'0#',':GX98#':'R',':GE#':'42#',':rD#':'0.50625#',':rG#':'0.0#',':rI#':'-90#',':rM#':'90#',':rT#':'S#',':rb#':'0#'}
- rotator_position=['0.0#']
+ rotator_position=['0.0#'];rotator_move=[None]
+ def position():
+  move=rotator_move[0]
+  if move is None:return float(rotator_position[0].strip('#'))
+  start,target,begin=move;fraction=min(1,(time.monotonic()-begin)/3)
+  return start+(target-start)*fraction
  def controller():
   buffer=b''
   while not stop.is_set():
@@ -43,10 +48,13 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
      # Real setStandardProcedure: '1' => return 0 (success), '0' => -1.
      if command==':rS013:00:00#':os.write(master,b'0')
      else:
-      rotator_position[0]=command[3:-1]+'#';os.write(master,b'1')
+      parts=command[3:-1].split(':')
+      target=(-1 if parts[0].startswith('-') else 1)*(abs(int(parts[0]))+int(parts[1])/60+int(parts[2])/3600)
+      rotator_move[0]=(position(),target,time.monotonic());os.write(master,b'1')
     elif command.startswith((':G',':r',':F',':f',':%',':A?',':$Q')):
      queries.append((time.monotonic(),command));time.sleep(args.delay)
-     os.write(master,(rotator_position[0] if command==':rG#' else 'S1#' if command==':rT#' else responses.get(command,'0#')).encode())
+     value=str(position())+'#' if command==':rG#' else ('M3#' if rotator_move[0] and time.monotonic()-rotator_move[0][2]<3 else 'S3#') if command==':rT#' else responses.get(command,'0#')
+     os.write(master,value.encode())
     else:
      commands.append((time.monotonic(),command))
      # OnStep acknowledges these setter procedures with a single byte.
@@ -121,8 +129,21 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
     command=wait('ASTROBERRY_ROTATOR_COMMAND',after=before)
     assert command['values']['RESULT']==('rejected' if expected=='Alert' else 'accepted')
     if expected=='Alert':assert command['values']['FIRMWARE_ERROR']=='42'
-    if expected=='Busy':wait('ABS_ROTATOR_ANGLE',lambda v:v['state']=='Ok')
+    if expected=='Busy':
+     wait('ABS_ROTATOR_ANGLE',lambda v:v['state']=='Busy' and .1<abs(float(v['values']['ANGLE'])-target)<10,after=before)
+     wait('ABS_ROTATOR_ANGLE',lambda v:v['state']=='Ok' and abs(float(v['values']['ANGLE'])-target)<.1,after=before)
    assert any(c==':rS-000:30:00#' for _,c in commands),'negative subdegree sign lost'
+   # A disconnected controller can change independently. Old INDI position must
+   # never be presented as ready on reconnection, even with the same device name.
+   send('CONNECTION',{'CONNECT':'Off','DISCONNECT':'On'});wait('CONNECTION',lambda v:v['values'].get('CONNECT')=='Off')
+   # The harness keeps a slave FD open, unlike an unplugged physical serial
+   # port. Clear the exclusive flag on this fake PTY after the driver closes it.
+   fcntl.ioctl(slave,termios.TIOCNXCL)
+   rotator_move[0]=None;rotator_position[0]='35.0166666667#'
+   before=send('CONNECTION',{'CONNECT':'On','DISCONNECT':'Off'})
+   wait('CONNECTION',lambda v:v['values'].get('CONNECT')=='On',timeout=35,after=before)
+   wait('ASTROBERRY_POLLING',lambda v:v['values'].get('STATE')=='ready',after=before)
+   assert abs(float(vectors['ABS_ROTATOR_ANGLE']['values']['ANGLE'])-35.0166666667)<.1,'ready with stale rotator position'
   send('CONNECTION',{'CONNECT':'Off','DISCONNECT':'On'});wait('CONNECTION',lambda v:v['values'].get('CONNECT')=='Off')
   directions=[cmd for _,cmd in commands if cmd in [':Mn#',':Ms#',':Me#',':Mw#']]
   assert directions==[':Mn#',':Ms#'],directions

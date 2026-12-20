@@ -103,20 +103,30 @@ class NativeMount:
                 if self.read()['port']!='/dev/rfcomm0':raise CameraError('mount-port-unconfirmed')
             self.send('CONNECTION',dict(CONNECT='On',DISCONNECT='Off'))
         deadline=time.monotonic()+18
+        stopped=False
         while time.monotonic()<deadline:
             try:state=self.read()
             except CameraError:
                 time.sleep(.2);continue
             if state['connected']:
-                self.stop()  # Driver/firmware may enable tracking on connection.
+                if not stopped:
+                    self.stop()  # Driver/firmware may enable tracking on connection.
+                    stopped=True
                 state=self.read(fresh=True)
                 if state.get('driverReady',True) and not state['tracking'] and not state['moving']:return state
+            else:stopped=False
             time.sleep(.2)
         raise CameraError('mount-connect-or-stop-unconfirmed')
     def disconnect(self):
         self.stop();state=self.wait_stopped()
         self.send('CONNECTION',dict(CONNECT='Off',DISCONNECT='On'))
-        if self.read()['connected']:raise CameraError('mount-disconnect-unconfirmed')
+        deadline=time.monotonic()+6
+        while time.monotonic()<deadline:
+            try:
+                if not self.read(fresh=True)['connected']:return
+            except CameraError:pass
+            time.sleep(.1)
+        raise CameraError('mount-disconnect-unconfirmed')
     def wait_stopped(self):
         deadline=time.monotonic()+6
         while time.monotonic()<deadline:

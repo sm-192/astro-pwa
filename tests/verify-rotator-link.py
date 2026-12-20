@@ -76,3 +76,24 @@ with patch('mount_link.shutting_down',return_value=False):
  link.command('stop',dict(requestId='fixture-rotator-stop-00001'))
  assert not link.rotator_enabled and not link.tests_enabled
 print('PASS rotator: actual code, explicit absolute angle, driver limits +/-90, finite values, independent lease, cancelled start, abort; fake INDI only')
+
+# Reconnection must allow the initial hardware poll to finish. Repeated STOPs
+# cancel the cooperative poll and would prevent the new readiness barrier.
+disconnected=dict(connected=False,port='/dev/rfcomm0')
+initializing=dict(connected=True,port='/dev/rfcomm0',driverReady=False,tracking=False,moving=False)
+ready=dict(initializing,driverReady=True)
+connection=NativeMount()
+connection.read=Mock(side_effect=[disconnected,initializing,initializing,initializing,ready])
+connection.send=Mock();connection.stop=Mock()
+with patch('mount_link.time.sleep'):
+ assert connection.connect()['driverReady']
+connection.stop.assert_called_once()
+print('PASS reconnect: STOP once, then wait for fresh driver readiness; no hardware')
+
+connection.read=Mock(side_effect=[dict(connected=True),dict(connected=False)])
+connection.wait_stopped=Mock(return_value=ready)
+with patch('mount_link.time.sleep'):
+ connection.disconnect()
+assert connection.read.call_count==2
+assert all(call.kwargs==dict(fresh=True) for call in connection.read.call_args_list)
+print('PASS disconnect: wait for asynchronous connection Off, no stale-cache error; no hardware')

@@ -1146,3 +1146,37 @@ Nao repetir movimento sem nova confirmacao. Investigar firmware/saidaZ STEP/DIR,
 
 ## 20/12/2026 - OnStep10.30e reconectada e teste+10
 Aposflash, BTfalhava: HCI06PINorKeyMissing/05AuthenticationFailed. Backupprivadoroot0700onstep-bt-repair-20261220-050248, removidoapenasvinculoONSTEPX e recriadoSSPpadraosemPINdigitado; pareou/conectou. Firmware10.30e, resolucao0.01488grau/passo coerente16micro/67.222222stepsgrau/polias16/121. GXU3retorna0semstatusutil; usuario confirmaSTATUSONnobuild, causaaindanao comprovada. BelowHorizonRADEC indevidamentebloqueavarotador: whitelistrotadorsomentemeridiano/horizonteinferior/superior, falhaseletricassensores/desconhecidos continuam bloqueando; RADECrestricoespreservadas. Backupcodigo onstep-1030e-geometry-20261220-050750; fixturespassaram e pontepropria reiniciada ociosa. TesteUNICO+10autorizado/avisado: comandoaceito,0->8->10.016667graus,finalOk/idle/semerror, STOPconfirmadoRADECparados/trackingOff/desarmado. Usuario relata nenhumgiro/ruido; giroesperadomotor75.6graus. Nao confundirlogicacomfeedbackmecanico. Proximo: Config.h efetivodofirmware e STEP/DIR/UART/TMCsaidaZ, nenhum novomovimento semconfirmacao. Ver docs/ONSTEP-1030E-20261220.md. NenhumhR/rZ/GOTO/firmware/corrente/redealterado nestaetapa.
+
+## 20/12/2026 - Rotacionador fisicamente validado direto e via PWA/INDI
+
+Usuario confirmou giro perfeito no teste direto +20.0167->+35.0167 e no teste
+PWA/INDI inverso +50.0167->+35.0167, com parada automatica normal. Cada movimento
+autorizado individualmente/avisado; RADECparados/trackingOff. Trace do inverso
+confirmou rS035:01:00 e STOP apenas apos chegar ao alvo. Perfil selecionado
+PWA OnStep GPS ja inclui rotador LX200 OnStep no tremoptico; nao foi alterado.
+Nao atribuir historico inteiro a perfil/eletronica: causa unica nao comprovada.
+Ver docs/ROTADOR-VALIDACAO-20261220.md; clique/gesto no navegador e precisao
+mecanica na montagem ainda requerem validacao. Nenhum novo movimento semconfirmacao.
+
+Reconexao revelou ready prematuro com angulo antigo10.0167 antesdeatualizar35.0167.
+Corrigido gerador: initializing ate primeiro ciclo de polling bem-sucedido.
+NativeMount.connect enviaSTOPuma vez e aguarda leitura/prontidao semcancelarpoll
+repetidamente. RegressaoPTYcomposicaoprogressiva/reconexaoalterada e fixtureSTOPunico.
+BackupPi rotator-ready-20261220-054633 verificado antesdeeditar. Energiareal11.805V,
+daemonindependente/protecao9.6Vativos. Firmware/rede/Caddy/INDIoriginal preservados.
+
+Conclusao: buildoffline ePTYcompleto passaram(ACK20.55ms), incluindo posicao
+progressiva e reconexao comanguloalterado. Desconexao tambem corrigida: aguarda
+Offfrescoate6s emvezdeerroimediatoporcachestale. Drivervalidado instalado ehash
+do processo conferido; pontepropria reiniciadaociosa. Ciclo REALdisconnect/connect
+passou, angulo35.0167/ready/parado/trackingOff, semnovosalvos. Energia11.811V/idle/semerror.
+Backupbinario/unidade rotator-ready-installed-20261220-054952.
+
+Incidente duranteativacao: FIFO/tmp/indiFIFO ausente, seletorproprio recusou.
+Tentativamanualporfdapagado foiinadequada e fezservidorencerraraoreabrirocaminho;
+NAOREPETIR, precedenteCAMERA-VALIDACAO-REAL.md. WebManagerOnstepXsemLabels nao
+iniciouprocessoapesarmensagemsucesso. Restaurados FIFOvalido e processoINDI
+commesmosparametros/4driversreais, semalterarservicosoriginais/perfis/firmware.
+Todosiniciaramdesconectados; depoisOnStepreconectadapelaponte evalidadaociosa.
+Receitas/limites emdocs/ROTADOR-VALIDACAO-20261220.md. Servidororiginal foi
+restaurado, naoafirmarqueoprocessonuncareiniciou; configuracoespreservadas.

@@ -33,6 +33,10 @@
   físicas dependem de habilitação explícita, capacidades e guardas existentes.
 - Interface isolada em `/pwa/`, sem rotas globais `/api` ou `/ws`, recursos externos,
   registro automático de service worker ou acesso público automático.
+- Administração INDI: conferir existência, tipo FIFO e proprietário do canal
+  antes de trocar drivers. Se `/tmp/indiFIFO` estiver removido, não escrever pelo
+  descritor antigo em `/proc/.../fd`: isso já encerrou o servidor em duas sessões.
+  Consultar `docs/ROTADOR-VALIDACAO-20261220.md` e coordenar recuperação ociosa.
 - Tailscale autorizado e instalado no Pi/Windows em29/11/2026. Ambos autenticados;
   **SSH direto é prioritário quando Pi e computador estão na mesma rede.** Alias
   `Astroberry` usa LAN por padrão. Tailscale somente para uma ação solicitada pelo

@@ -19,6 +19,10 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-source-') as temporary:
     assert 'if (!isConnected()) AstroCancelPoll();' in cpp
     assert '~LX200_OnStep() { AstroCancelPoll(); }' in header
     assert 'ASTROBERRY_POLLING' in cpp and 'cooperative-v1' in cpp
+    update=module.function(cpp,'updateProperties')[3]
+    assert 'setText("initializing")' in update and 'setText("ready")' not in update
+    advance=cpp[cpp.index('void LX200_OnStep::AstroAdvancePoll()'):]
+    assert advance.index('const bool success')<advance.index('setText("ready")')
     assert cpp.count('SetTimer(astroRestorePoll);')==2
     assert 'setCurrentPollingPeriod(m_RememberPollingPeriod);' not in cpp
     assert 'getLX200RA(PortFD, &currentRA) < 0 || getLX200DEC' not in cpp

@@ -68,6 +68,11 @@ void LX200_OnStep::AstroAdvancePoll()
         const bool success = !astroPollTask.failed() && astroPollTask.result();
         astroPollTask = {};
         if (!success) { EqNP.setState(IPS_ALERT); EqNP.apply(); }
+        else if (strcmp(astroPollingInfo[1].getText(), "initializing") == 0)
+        {
+            astroPollingInfo[1].setText("ready");
+            astroPollingInfo.apply();
+        }
     }
 }
 '''
@@ -139,7 +144,8 @@ def generate(source_dir,output_dir):
     body=body[:opening]+'\n    if (!isConnected()) AstroCancelPoll();\n    if (isConnected()) { astroPollingInfo[1].setText("initializing"); defineProperty(astroPollingInfo); defineProperty(astroRotatorCommand); defineProperty(astroRotatorStep); }\n    else { deleteProperty(astroPollingInfo.getName()); deleteProperty(astroRotatorCommand.getName()); deleteProperty(astroRotatorStep.getName()); }\n'+body[opening:]
     end=body.rfind('return true;')
     if end<0:raise ValueError('updateProperties return anchor changed')
-    body=body[:end]+'if (isConnected()) { astroPollingInfo[1].setText("ready"); astroPollingInfo.apply(); }\n    '+body[end:]
+    # Readiness is published only after a successful hardware polling cycle.
+    # updateProperties can still contain the position from the previous connection.
     source=source[:a]+body+source[b:]
     a,b,_,body=function(source,'initProperties');end=body.rfind('return true;')
     if end<0:raise ValueError('initProperties return anchor changed')

@@ -916,4 +916,14 @@ Nao repetir movimento sem nova confirmacao. Investigar firmware/saidaZ STEP/DIR,
 
 
 ## 20/12/2026 - OnStep10.30e reconectada e teste+10
+
+Atualizacao posterior da mesma sessao: rotacionador fisicamente confirmado pelo
+usuario tanto no comando direto quanto no caminho PWA/INDI, incluindo giro
+inverso e parada automatica. Perfil PWA OnStep GPS ja tem rotador associado.
+Ver docs/ROTADOR-VALIDACAO-20261220.md. Nao generalizar validacao para precisao
+mecanica ou montagem instalada. Na reconexao, manter controles bloqueados ate
+primeiro ciclo de telemetria bem-sucedido; nao anunciar ready com angulo da
+conexao anterior. Conexao envia STOP uma vez antesdeaguardar prontidao, sem
+interromper repetidamente o polling. Todos os novos testes fisicos continuam
+dependentes de autorizacao individual. BackupPi rotator-ready-20261220-054633.
 Aposflash, BTfalhava: HCI06PINorKeyMissing/05AuthenticationFailed. Backupprivadoroot0700onstep-bt-repair-20261220-050248, removidoapenasvinculoONSTEPX e recriadoSSPpadraosemPINdigitado; pareou/conectou. Firmware10.30e, resolucao0.01488grau/passo coerente16micro/67.222222stepsgrau/polias16/121. GXU3retorna0semstatusutil; usuario confirmaSTATUSONnobuild, causaaindanao comprovada. BelowHorizonRADEC indevidamentebloqueavarotador: whitelistrotadorsomentemeridiano/horizonteinferior/superior, falhaseletricassensores/desconhecidos continuam bloqueando; RADECrestricoespreservadas. Backupcodigo onstep-1030e-geometry-20261220-050750; fixturespassaram e pontepropria reiniciada ociosa. TesteUNICO+10autorizado/avisado: comandoaceito,0->8->10.016667graus,finalOk/idle/semerror, STOPconfirmadoRADECparados/trackingOff/desarmado. Usuario relata nenhumgiro/ruido; giroesperadomotor75.6graus. Nao confundirlogicacomfeedbackmecanico. Proximo: Config.h efetivodofirmware e STEP/DIR/UART/TMCsaidaZ, nenhum novomovimento semconfirmacao. Ver docs/ONSTEP-1030E-20261220.md. NenhumhR/rZ/GOTO/firmware/corrente/redealterado nestaetapa.
