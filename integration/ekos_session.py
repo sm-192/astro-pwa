@@ -37,7 +37,7 @@ def profiles(db=None):
                          and sum(d['role'] in ['CCD','CCDs'] for d in drivers)<=1
                          and all(d['role'] in ['CCD','CCDs'] or
                                  (d['role']=='Telescopes' and d['label']=='LX200 OnStep') or
-                                 (d['role']=='Auxiliary' and d['label']=='GPSD') for d in drivers))
+                                 (d['role']=='Auxiliary' and d['label'] in ['GPSD','SkySafari']) for d in drivers))
             reason=None
             if not drivers:reason='profile-empty'
             elif is_simulator(name) or any(is_simulator(d['label']) for d in drivers):reason='simulator-not-allowed'
@@ -84,11 +84,17 @@ class SessionBus(Bus):
         # Resolve the live train ID, never the currently highlighted dropdown.
         root='/KStars/Ekos/OpticalTrain'
         children=ET.fromstring(self._run([self.owner,root,'org.freedesktop.DBus.Introspectable.Introspect'])).findall('node')
-        if len(children)!=1 or not re.fullmatch('[0-9]+',children[0].get('name','')):
+        ids=[node.get('name','') for node in children]
+        if not 1<=len(ids)<=32 or any(not re.fullmatch('[0-9]+',n) for n in ids):
             raise CameraError('capture-train-unavailable')
-        ident=children[0].get('name')
         db=Path.home()/'.local/share/kstars/userdb.sqlite'
         with closing(sqlite3.connect(db.as_uri()+'?mode=ro',uri=True)) as c:
+            if len(ids)!=1:
+                trains=c.execute('SELECT id FROM opticaltrains WHERE profile=(SELECT profile FROM opticaltrains WHERE id=?)',(ids[0],)).fetchall()
+                if {str(t[0]) for t in trains}!=set(ids):raise CameraError('capture-train-unavailable')
+            pref=c.execute('SELECT settings FROM profilesettings WHERE profile=(SELECT profile FROM opticaltrains WHERE id=?)',(ids[0],)).fetchone()
+            ident=str(json.loads(pref[0]).get('0')) if pref else ''
+            if ident not in ids:raise CameraError('capture-train-unavailable')
             row=c.execute('SELECT p.name,t.name,t.camera,t.mount,t.focuser,t.rotator,t.filterwheel,t.dustcap,t.lightbox,s.settings FROM opticaltrains t JOIN profile p ON p.id=t.profile JOIN profilesettings s ON s.profile=p.id WHERE t.id=?',(ident,)).fetchone()
         if not row or str(json.loads(row[-1]).get('0'))!=ident or not row[2] or row[2]=='--':
             raise CameraError('capture-train-unavailable')

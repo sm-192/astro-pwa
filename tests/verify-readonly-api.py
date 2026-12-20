@@ -82,5 +82,12 @@ try:
         assert request('/pwa/bridge/session/start','POST',dict(headers,Origin='https://foreign.invalid'),body)[0]==403
         assert request('/pwa/bridge/session/rpc','POST',headers,body)[0]==404
         command.assert_not_called()
+    with patch.object(api.EDITOR.store,'catalog',return_value={'items':[]}),patch.object(api.EDITOR,'command',return_value={'ok':True}) as edit:
+        assert request('/pwa/bridge/session/profiles')[1]['items']==[]
+        for extra in [{'Origin':'https://foreign.invalid'},{'X-Astroberry-CSRF':'wrong'},{'Sec-Fetch-Site':'cross-site'}]:
+            assert request('/pwa/bridge/session/profile','POST',dict(headers,**extra),body)[0]==403
+        edit.assert_not_called()
+        assert request('/pwa/bridge/session/profile','POST',headers,body)[0]==200
+        edit.assert_called_once_with(json.loads(body))
     print('PASS: catalog read-only; camera/session allowlists, origin/CSRF/JSON validation, bounded concurrency, sanitized errors')
 finally:server.shutdown();server.server_close();thread.join()

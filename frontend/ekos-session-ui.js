@@ -66,18 +66,24 @@
   $('#session-drivers').textContent=(profile?.drivers.map(d=>d.label).join(' · ')||'Nenhum perfil disponível.')+(profile?.attachOnly?' · Conecte a OnStep por Bluetooth. A câmera pode ser conectada separadamente.':'');
   const blocked=(data?.profiles||[]).filter(p=>!p.eligible);$('#session-blocked').textContent=blocked.map(p=>p.name+': '+(messages[p.reason]||p.reason)).join(' / ');
  }
- function open(){
+ function open(preferred){
+  data=null;
   utility('Conectar equipamentos · Ekos',
    '<p id="session-status" role="status"></p><label>Perfil nativo do KStars<select id="session-profile"></select></label><p id="session-drivers" class="hint"></p><p id="session-blocked" class="hint"></p>'+
    '<p id="session-conflict" class="profile-notice" hidden>Já existe uma sessão INDI ativa. Revise a conexão no Web Manager.</p>'+
    '<button id="session-start" class="green">Iniciar e conectar perfil</button><button id="session-connect">Conectar dispositivos do perfil</button><button id="session-cancel">Cancelar espera</button><button id="session-stop">Desconectar e encerrar sessão própria</button>'+
-   '<button id="session-camera">Câmera</button><button id="session-mount">Montagem</button><button id="session-diagnostic">Diagnóstico somente leitura</button><a id="session-manager" target="_blank" rel="noopener noreferrer">Abrir INDI Web Manager existente</a><p class="hint">Perfis ópticos locais não são perfis de conexão do Ekos. Criação/edição de perfil nativo ainda usa o KStars; os existentes podem ser iniciados aqui. Bluetooth precisa estar configurado no driver.</p>',()=>{
+   '<button id="session-edit">Gerenciar perfis do Ekos</button><button id="session-camera">Câmera</button><button id="session-mount">Montagem</button><button id="session-diagnostic">Diagnóstico</button><a id="session-manager" target="_blank" rel="noopener noreferrer">INDI Web Manager</a>',()=>{
     $('#utility-panel').classList.add('capture-panel');
     $('#session-start').onclick=()=>command('start',{profile:$('#session-profile').value});$('#session-stop').onclick=()=>command('stop');$('#session-cancel').onclick=()=>command('cancel');
     $('#session-profile').onchange=()=>render();
+    $('#session-edit').onclick=()=>nativeProfilesUI.open($('#session-profile').value);
     $('#session-camera').onclick=()=>cameraControl.open();$('#session-mount').onclick=()=>mountControlUI.open();$('#session-diagnostic').onclick=()=>openEkosStatus();
     const manager=new URL(location.origin);manager.port='8624';manager.pathname='/';$('#session-manager').href=manager.href;
-    render();refresh();
+    render();refresh().then(()=>{
+     if(typeof preferred==='string'&&$('#session-profile')&&data?.profiles.some(p=>p.name===preferred&&p.eligible)){
+      $('#session-profile').value=preferred;render();
+     }
+    });
    });
   if(!timer)timer=setInterval(()=>{if(data?.state==='connecting'||$('#session-status')&&!$('#utility-panel').hidden)refresh();},2000);
  }

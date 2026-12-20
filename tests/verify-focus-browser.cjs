@@ -39,6 +39,8 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
       if(url.pathname.endsWith('/focus/day-start')){focus.mode='daylight';focus.result={quality:'converged',score:123};focus.samples=[{position:480,score:70},{position:500,score:123},{position:520,score:70}];}
       data={ok:true,accepted:true};
      }else if(url.pathname.endsWith('/focus'))data=focus;
+     else if(url.pathname.endsWith('/session/profiles'))data={items:[{id:3,name:'OnstepX',editable:true,ccd:'Canon',mount:true,primary:1,trains:[{id:1,name:'55 mm',camera:'EOS',focus:true,scope:'55 mm'}]}],scopes:['55 mm'],ccds:['Canon'],revision:'v1',csrf:'fixture'};
+     else if(url.pathname.endsWith('/session'))data={schemaVersion:1,source:'ekos-session',realOnly:true,profiles:[],ekosStatus:0,indiStatus:0};
      else if(url.pathname.endsWith('/mount-link'))data=link;
      else if(url.pathname.endsWith('/mount'))data=mount;
      else if(url.pathname.endsWith('/camera'))data={schemaVersion:1,source:'ekos-camera',simulated:false,ready:false,armed:false,cameras:[],csrf:'fixture',run:null,error:'ekos-not-ready',live:{active:false}};
@@ -105,6 +107,21 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
   await value("document.querySelector('#profile-name').value='Lente 250';document.querySelector('#profile-focal').value=250;document.querySelector('#profile-form').requestSubmit()");
   assert(await value("profiles.active().focalLength===250&&profiles.list().length===2"));
   assert.equal(await value("JSON.stringify(profiles.list()[0])"),previous);
+  await value("nativeProfilesUI.open('OnstepX')");
+  await until("document.querySelector('#ep-focus')?.checked");
+  const before=posts.length;
+  await value("document.querySelector('#ep-delete').click();document.querySelector('#ep-cancel').click()");
+  assert.equal(posts.length,before);
+  await value("document.querySelector('#ep-copy').click();document.querySelector('#ep-rotator').click();document.querySelector('#ep-save').click()");
+  assert(await value("document.querySelector('#ep-dialog').open"));
+  assert.equal(posts.length,before);
+  await value("document.querySelector('#ep-confirm').click()");
+  await until("!!document.querySelector('#session-edit')");
+  assert.equal(posts.at(-1).path,'/pwa/bridge/session/profile');
+  assert.equal(posts.at(-1).input.operation,'create');
+  assert.equal(posts.at(-1).input.profile.focus,true);
+  assert.equal(posts.at(-1).input.profile.rotator,true);
+  assert.equal(posts.at(-1).input.profile.camera,'EOS');
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS: foco mobile/desktop; abrir sem POST, calibrar, passos, HFR, curva e bloqueio desconectado; ponte totalmente simulada');
  }finally{closing=true;if(ws?.readyState===1){try{await Promise.race([send('Browser.close'),wait(2000)]);}catch{}ws.close();}browser.kill();

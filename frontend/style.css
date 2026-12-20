@@ -179,3 +179,16 @@ html,body{overflow:hidden;overscroll-behavior:none}
 .focus-settings-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #focus-settings label{font-size:11px;color:#bbb}
 #focus-settings p{font-size:11px;line-height:1.4;color:#999}
+#ep-fields{border:0;padding:0;min-width:0;margin:0}
+#ep-editor label{display:block;font-size:12px;color:#ccc;margin:6px 0}
+#ep-editor input:not([type=checkbox]),#ep-editor select{width:100%;min-height:40px;margin:3px 0}
+#ep-editor button{min-height:42px;margin:4px 0}
+#ep-editor .ep-options,#ep-editor .ep-row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#ep-editor .ep-options label{display:flex;align-items:center;gap:6px;min-height:42px;margin:0}
+#ep-editor input[type=checkbox]{width:18px;height:18px;accent-color:#009933}
+#ep-message,#ep-delete{font-size:12px;color:#ffb153}
+#ep-message:empty{display:none}
+#ep-dialog{max-width:min(360px,90dvw);max-height:90dvh;margin:auto;color:#eee;background:#1c1c1c;border:1px solid #555;border-radius:8px;padding:16px;overflow:auto;font-size:13px}
+#ep-dialog::backdrop{background:#000b}
+#ep-dialog p{margin:10px 0;line-height:1.4}
+#ep-dialog button{white-space:normal}

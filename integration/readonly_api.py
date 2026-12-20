@@ -11,6 +11,7 @@ from plate_alignment import PlateAlignment
 from mount_control import MountController
 from operation_gate import OperationGate
 from ekos_session import EkosSession
+from native_profiles import ProfileEditor
 from gps_status import GPS
 from gps_kstars import GPSSynchronizer
 from power_backend import PowerBridge,authorized_prepare,prepare_operations
@@ -51,6 +52,7 @@ def gps_sync_safe():
 
 GPS_SYNC=GPSSynchronizer(GPS,GATE,gps_sync_safe)
 POWER=PowerBridge()
+EDITOR=ProfileEditor(GATE,SESSION,lambda:gps_sync_safe() and MOUNT_LINK.state=='idle')
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -104,6 +106,11 @@ class Handler(BaseHTTPRequestHandler):
             if path.path.endswith('/status'):
                 return self.reply(200,receiver.status() if receiver else dict(active=False,sequence=0,frameTime=None,frameAgeMs=None,fps=0,error=None))
             return self.live_stream(receiver)
+        if path.path=='/pwa/bridge/session/profiles':
+            if path.query or self.headers.get('Sec-Fetch-Site')=='cross-site':return self.reply(403,{'error':'origin-denied'})
+            try:catalog=EDITOR.store.catalog()
+            except Exception:return self.reply(503,{'error':'profiles-unavailable'})
+            return self.reply(200,dict(catalog,csrf=CAMERA.csrf))
         if path.path=='/pwa/bridge/session':
             if path.query:return self.reply(400,{'error':'invalid-query'})
             if not SLOTS.acquire(blocking=False):return self.reply(429,{'error':'busy'})
@@ -282,6 +289,7 @@ class Handler(BaseHTTPRequestHandler):
             if not hmac.compare_digest(token.encode(),CAMERA.csrf.encode()):
                 return self.reply(403,{'error':'session-expired'})
             allowed=['configure','jog','nudge','measure','start','stop','day-analyze','day-measure','day-start'] if focus else ['scan','pair','connect','disconnect','arm','release','jog','tracking','stop','rotator-arm','rotator-rotate','rotator-zero'] if link else ['shutdown'] if power else ['start','connect','disconnect','stop','cancel'] if session else ['arm','release','limits','park','unpark','goto','cancel'] if mount else ['solve','capture','goto','cancel'] if alignment else ['reset','measure','capture','refresh','capture-refresh','cancel'] if polar else ['arm','release','recover','start','pause','resume','abort','live-start','live-stop','live-zoom','clear']
+            if session:allowed.append('profile')
             if path.path[len(prefix):] not in allowed:
                 return self.reply(404,{'error':'action-denied'})
             if not power and shutting_down() and path.path[len(prefix):] not in ['abort','cancel','live-stop','release','stop']:
@@ -299,6 +307,8 @@ class Handler(BaseHTTPRequestHandler):
             if not slots.acquire(blocking=False):return self.reply(429,{'error':'busy'})
             acquired=True
         try:
+            if path.path=='/pwa/bridge/session/profile':
+                return self.reply(200,EDITOR.command(body))
             result=(FOCUS if focus else MOUNT_LINK if link else POWER if power else SESSION if session else MOUNT if mount else ALIGNMENT if alignment else POLAR if polar else CAMERA).command(path.path[len(prefix):],body)
             return self.reply(200,result)
         except (CameraError,PolarError,FileError) as e:return self.reply(e.status,{'error':e.code})
