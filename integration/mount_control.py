@@ -69,7 +69,10 @@ class MountController:
         self.cancel=threading.Event();self.job=None;self.last=None;self.issued_owner=None
 
     def camera_allowed(self,name,owner):
-        return bool(self.arm and self.arm['device']==name and self.arm['owner']==owner)
+        try:
+            data=self.read()
+            return data['device']==name and data['owner']==owner and data['slewStatus'] in [0,1] and not self.issued_owner
+        except CameraError:return False
 
     def capture_allowed(self):
         if self.issued_owner or self.state in ['parking','slewing']:raise CameraError('mount-not-idle')
@@ -122,13 +125,13 @@ class MountController:
         try:data=self.read();error=self.error
         except Exception as e:self.arm=None;data=None;error=e.code if isinstance(e,CameraError) else 'mount-unavailable'
         return dict(schemaVersion=1,source='ekos-mount',simulated=False,ready=data is not None,
-                    armed=bool(data and self.arm),mount=data,state=self.state,error=error,
+                    armed=bool(data),mount=data,state=self.state,error=error,
                     commandUnconfirmed=self.issued_owner is not None,
                     job=self.job,target=self.target,transport='Ekos/INDI; Bluetooth managed by the existing driver')
 
     def assert_armed(self):
         data=self.read()
-        if not self.arm or self.arm!=dict(owner=data['owner'],device=data['device']):raise CameraError('mount-not-armed')
+        if self.issued_owner and self.issued_owner!=(data['owner'],data['device']):raise CameraError('mount-ownership-lost')
         return data
 
     def preflight(self,target,observer):
@@ -255,12 +258,16 @@ class MountController:
             from polar_alignment import site_values
             target=target_values(body.get('target'));site=site_values(body.get('observer'))
             if target is None:raise CameraError('invalid-target',400)
+            current=self.read();binding=(current['owner'],current['device'])
             self.cancel=threading.Event();self.target=target;self.job=secrets.token_hex(12);self.state='slewing';self.error=None
-            threading.Thread(target=self.worker,args=(target,site,self.job,self.cancel),daemon=True).start();result=dict(ok=True,accepted=True,id=self.job)
+            threading.Thread(target=self.worker,args=(target,site,self.job,self.cancel,binding),daemon=True).start();result=dict(ok=True,accepted=True,id=self.job)
         return result
 
-    def worker(self,target,site,job,cancel):
+    def worker(self,target,site,job,cancel,binding=None):
         try:
-            with self.gate.hold(job) if self.gate else nullcontext():self.slew_to(target,site,cancel)
+            with self.gate.hold(job) if self.gate else nullcontext():
+                current=self.read()
+                if binding is not None and binding!=(current['owner'],current['device']):raise CameraError('mount-ownership-lost')
+                self.slew_to(target,site,cancel)
             self.state='complete'
         except Exception as e:self.state='error';self.error=e.code if isinstance(e,CameraError) else 'mount-operation-failed'

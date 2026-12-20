@@ -129,7 +129,7 @@
   render(){
    this.syncFrame();if(!this.real)return;
    const d=this.data,r=d?.run,c=d?.capabilities,unknown=Boolean(this.failure||!d?.ready),running=['Running','PausePending'].includes(r?.state),paused=r?.state==='Paused';
-   document.querySelectorAll('.simulation').forEach(el=>el.textContent='CONTROLE REAL · EKOS');
+   document.querySelectorAll('.simulation').forEach(el=>el.textContent='CONECTADO · EKOS');
    $('#iso-value').textContent=this.settings.isoIndex===null?c?.iso.find(value=>value.selected)?.label||'—':c?.iso[this.settings.isoIndex]?.label||'—';
    $('#iso-button').hidden=!c?.iso.length;
    $('#iso-button').setAttribute('aria-label','Configuração de sensibilidade da câmera no Ekos');
@@ -195,7 +195,7 @@
   },
   open(){
    utility('Câmera · Ekos',
-    '<p class="profile-notice">CÂMERA REAL · recursos disponíveis conforme o driver.</p><div class="camera-mode-actions"><button id="real-camera-sim">Desabilitar câmera</button><button id="real-camera-refresh">Atualizar estado</button></div>'+
+    '<div class="camera-mode-actions"><button id="real-camera-sim">Desabilitar câmera</button><button id="real-camera-refresh">Atualizar estado</button></div>'+
     '<p id="real-camera-name"></p><p id="real-camera-status" role="status"></p><p id="real-camera-storage" class="hint"></p><button id="real-camera-last-photo">Última foto</button><section id="real-camera-recovery" hidden><p id="real-camera-recovery-note" class="hint camera-path"></p><button id="real-camera-recover">Recuperar sessão registrada</button><button id="real-camera-history-files">Ver arquivos</button></section><button class="green" id="real-camera-arm">Habilitar esta câmera</button>'+
     '<form id="real-camera-form"><div class="capture-grid"><label>Exposição · s<input id="real-camera-exposure" type="number" step="any" list="real-camera-exposure-presets" required><datalist id="real-camera-exposure-presets"></datalist></label><label>Quantidade<input id="real-camera-quantity" type="number" min="1" max="999" step="1" required></label>'+
     '<label>Tipo de frame<select id="real-camera-type"></select></label><label>Arquivo<select id="real-camera-encoding"></select></label><label id="real-camera-iso-label">ISO<select id="real-camera-iso"></select></label><label id="real-camera-format-label">Modo do sensor<select id="real-camera-format"></select></label></div>'+

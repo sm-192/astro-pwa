@@ -115,9 +115,8 @@ c.vectors['fixture','TELESCOPE_TRACK_STATE']['values']['TRACK_ON']='Off'
 helper=Mock(return_value={'ok':True,'independentWatchdog':True,'token':'fixture'})
 link=MountLink(OperationGate(),SimpleNamespace(arm=None,run=None,live=None),SimpleNamespace(arm=None,issued_owner=None),SimpleNamespace(),n,helper)
 with patch('mount_link.shutting_down',return_value=False):
- try:link.command('rotator-zero',dict(requestId='fixture-zero-unarmed-00001',zeroConfirm='DEFINIR ZERO',epoch=link.control_epoch))
- except CameraError as e:assert e.code=='rotator-not-armed'
- else:raise AssertionError('zero unarmed')
+ link.command('rotator-zero',dict(requestId='fixture-zero-direct-00001',zeroConfirm='DEFINIR ZERO',epoch=link.control_epoch))
+ assert link.worker_done.wait(2) and link.error is None
  link.command('rotator-arm',dict(requestId='fixture-zero-arm-00001',rotatorConfirm='ROTACIONADOR LIVRE',epoch=link.control_epoch))
  try:link.command('rotator-zero',dict(requestId='fixture-zero-no-confirm-001',epoch=link.control_epoch))
  except CameraError as e:assert e.code=='rotator-zero-confirmation-required'

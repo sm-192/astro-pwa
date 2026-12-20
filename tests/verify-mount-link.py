@@ -79,8 +79,8 @@ with patch('mount_link.socket.create_connection',return_value=FakeObserver()):
  native.send.assert_not_called()
 
 class FakeNative:
- def __init__(self):self.calls=[];self.moving=False;self.tracking=False
- def read(self):return dict(connected=True,moving=self.moving,tracking=self.tracking,parked=False)
+ def __init__(self):self.calls=[];self.moving=False;self.tracking=False;self.connected=True;self.ready=True
+ def read(self):return dict(connected=self.connected,driverReady=self.ready,moving=self.moving,tracking=self.tracking,parked=False)
  def stop(self):self.calls.append('stop');self.moving=self.tracking=False
  def wait_stopped(self):return self.read()
  def move(self,direction,rate,duration=.4,cancel=None):self.calls.append(('move',direction,rate));self.moving=True
@@ -95,7 +95,11 @@ def command(action,**body):
  if action in ['arm','jog','tracking']:body.setdefault('epoch',link.control_epoch)
  counter+=1;return link.command(action,dict(requestId=f'fixture-{counter:020}',**body))
 with patch('mount_link.shutting_down',return_value=False),patch('mount_link.inventory',return_value={}):
- rejects(lambda:command('jog',direction='north',rate=0),'bench-not-armed')
+ assert not native.calls,'opening control sent motion'
+ command('jog',direction='north',rate=0);assert link.worker_done.wait(2) and not link.error
+ assert ('move','north',0) in native.calls,'connected mount required unlocking'
+ native.connected=False;rejects(lambda:command('jog',direction='east',rate=0),'connect-mount-first');native.connected=True
+ native.ready=False;rejects(lambda:command('tracking'),'mount-initializing');native.ready=True
  rejects(lambda:command('arm'),'bench-confirmation-required')
  command('arm',benchConfirm='MOTORES EM BANCADA');assert link.tests_enabled
  rejects(lambda:command('jog',direction='bad',rate=0),'invalid-direction')
@@ -121,10 +125,11 @@ with patch('mount_link.shutting_down',return_value=False),patch('mount_link.inve
  deadline=time.monotonic()+2
  while link.state!='idle' and time.monotonic()<deadline:time.sleep(.02)
  assert not native.tracking and not native.moving and not link.tests_enabled
- camera.arm={'owner':'fixture'};rejects(lambda:command('scan'),'disable-equipment-first');camera.arm=None
+ camera.arm={'owner':'fixture'};command('jog',direction='east',rate=0);assert link.worker_done.wait(2) and not link.error;camera.arm=None
+ mount.issued_owner=('owner','device');rejects(lambda:command('scan'),'equipment-operation-active');mount.issued_owner=None
  camera.run={'finished':False};rejects(lambda:command('scan'),'capture-active');camera.run=None
  body=dict(requestId='same-request-fixture-001',benchConfirm='MOTORES EM BANCADA',epoch=link.control_epoch)
  link.command('arm',body);before=len(native.calls);link.command('arm',body);assert len(native.calls)==before
  rejects(lambda:link.command('scan',dict(requestId=body['requestId'])),'request-id-reused')
  with patch('mount_link.shutting_down',return_value=True):rejects(lambda:command('scan'),'system-shutting-down')
-print('PASS mount link: ONSTEPX-only selection, real driver, RA/DEC mappings, bounded rates/jog, stop/tracking cleanup, explicit arming, capture/ownership/shutdown guards, idempotence; NO hardware')
+print('PASS mount link: ONSTEPX-only selection, real driver, RA/DEC mappings, bounded rates/jog, stop/tracking cleanup, direct connected control, capture/ownership/shutdown guards, idempotence; NO hardware')

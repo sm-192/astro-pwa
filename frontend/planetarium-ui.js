@@ -111,7 +111,7 @@ function renderSkyObject(){
  $('#sky-object-info').textContent=(AstroAtlas.TYPE_NAMES[r.type]||'Objeto de céu profundo')+' · mag '+(r.magnitude??'—');
  $('#sky-object-coordinates').textContent='AR '+AstroAtlas.formatRA(r.ra)+' · DEC '+AstroAtlas.formatDec(r.dec)+(r.frame?' · '+r.frame+' · '+r.source:'');
  $('#sky-use').disabled=busy;$('#sky-use').textContent=selected?'Selecionado':'Selecionar';
- $('#sky-goto').disabled=!selected||busy;$('#sky-goto').textContent=targetSession.pending?'Preparando…':'GoTo real';
+ $('#sky-goto').disabled=!selected||busy;$('#sky-goto').textContent=targetSession.pending?'Preparando…':'GoTo';
  $('#sky-frame').disabled=!pointed||busy;
  $('#sky-operation').textContent=busy?(targetSession.pending?'GoTo, sem motor real.':'Captura em andamento; seleção bloqueada.'):pointed?'GoTo concluído. Pode enquadrar.':selected?'Alvo da sessão selecionado.':'Toque Selecionar para usar este alvo na sessão.';
 }

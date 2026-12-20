@@ -22,7 +22,7 @@
   'capture-timeout':'A captura excedeu o tempo de espera.',
   'live-view-active':'Pare o Live View antes de capturar.',
   'capture-ownership-lost':'A fila mudou. Confira o Ekos antes de continuar.'};
- Object.assign(errors,{'mount-not-armed':'Habilite a montagem real primeiro.',
+ Object.assign(errors,{'mount-not-armed':'Conecte a montagem.',
   'equipment-operation-active':'Existe outra operação de equipamentos em andamento.',
   'target-outside-limits':'Destino fora dos limites de altitude/ângulo horário.',
   'observer-clock-mismatch':'Localização/horário divergem do KStars.',
@@ -64,7 +64,7 @@
  function render(){
   if(!$('#alignment-panel'))return;
   const busy=pending||data?.state==='solving',r=data?.result,s=r?.solution,c=r?.comparison;
-  $('#alignment-status').textContent=!data?'Consultando solver no Pi…':data.error?errors[data.error]||'Falha ao resolver a imagem.':data.state==='solving'?(data.phase==='slewing'?'Movimentando montagem REAL…':data.phase==='capturing'?'Capturando um Light FITS real no Pi…':'Preparando/resolvendo pixels no Pi…'):(data.iterations?.length?'Centralização concluída com '+data.iterations.length+' medida(s).':r?'Imagem resolvida · nenhuma movimentação enviada.':'Selecione um FITS salvo ou capture uma medida real.');
+  $('#alignment-status').textContent=!data?'Consultando solver no Pi…':data.error?errors[data.error]||'Falha ao resolver a imagem.':data.state==='solving'?(data.phase==='slewing'?'Movimentando montagem…':data.phase==='capturing'?'Capturando um Light FITS…':'Preparando/resolvendo pixels no Pi…'):(data.iterations?.length?'Centralização concluída com '+data.iterations.length+' medida(s).':r?'Imagem resolvida.':'Selecione um FITS salvo ou capture uma imagem.');
   $('#alignment-path').value=selected;
   $('#alignment-target').textContent=selectedTarget()?'Comparar com: '+selectedTarget().name+' · '+selectedTarget().frame:'Sem alvo selecionado: será mostrado somente o campo resolvido.';
   $('#alignment-solve').disabled=busy||!data||!data.solverAvailable||!data.indexesReady||!selected;
@@ -97,13 +97,13 @@
  }
  function open(){
   utility('Plate Solve · campo real',
-   '<div id="alignment-panel"><p class="profile-notice">Resolver arquivo não move equipamentos. Capturar e resolver dispara uma foto REAL. GoTo e centralizar também MOVIMENTA a montagem habilitada.</p>'+
+   '<div id="alignment-panel">'+
    '<p id="alignment-status" role="status"></p><label>Arquivo FITS<input id="alignment-path" maxlength="1024" placeholder="Selecione em Arquivos"></label>'+
    '<div class="capture-actions"><button id="alignment-last">Último FITS da sessão</button><button id="alignment-files">Abrir arquivos</button></div>'+
    '<p id="alignment-target"></p><div class="capture-grid"><label>Campo aproximado · °<input id="alignment-fov" type="number" min="0.1" max="120" step="any"></label><label>Tolerância · segundos de arco<input id="alignment-tolerance" type="number" min="1" max="3600" step="any" value="30" required></label></div>'+
    '<p class="hint">Campo sugerido pelo perfil; apague para busca cega. Índices atuais priorizam campos amplos. A comparação usa o alvo selecionado ao iniciar a resolução.</p>'+
-   '<label>Exposição para resolver · s<input id="alignment-exposure" type="number" min="0.001" max="3600" step="any" required></label><div class="capture-actions"><button id="alignment-capture" class="green">Capturar e resolver · REAL</button><button id="alignment-camera">Configurar câmera</button></div><p class="hint">Uma foto Light/FITS, usando ISO/ganho da câmera. Mantém as configurações da sessão. A operação continua no Pi se o celular desconectar. Cancelar operação interrompe somente sua captura ou solução; não há nova tentativa automática.</p>'+
-   '<div class="capture-actions"><button id="alignment-mount">Configurar montagem</button><button id="alignment-goto" class="green">GoTo e centralizar · REAL</button></div><p class="hint">GoTo corretivo: até 3 capturas e movimentos, medidos pelo solver. Requer câmera e montagem habilitadas, posição real informada e limites do Ekos ativos. Não constrói modelo multiponto nem envia Sync.</p>'+
+   '<label>Exposição para resolver · s<input id="alignment-exposure" type="number" min="0.001" max="3600" step="any" required></label><div class="capture-actions"><button id="alignment-capture" class="green">Capturar e resolver</button><button id="alignment-camera">Configurar câmera</button></div><p class="hint">Uma foto Light/FITS, usando ISO/ganho da câmera. Mantém as configurações da sessão. A operação continua no Pi se o celular desconectar. Cancelar operação interrompe somente sua captura ou solução; não há nova tentativa automática.</p>'+
+   '<div class="capture-actions"><button id="alignment-mount">Configurar montagem</button><button id="alignment-goto" class="green">GoTo e centralizar</button></div><p class="hint">GoTo corretivo: até 3 capturas e movimentos, medidos pelo solver. Requer câmera e montagem habilitadas, posição real informada e limites do Ekos ativos. Não constrói modelo multiponto nem envia Sync.</p>'+
    '<div class="capture-actions"><button id="alignment-solve" class="green">Resolver arquivo</button><button id="alignment-cancel">Cancelar operação</button></div>'+
    '<section id="alignment-result" hidden><h3 id="alignment-offset"></h3><p id="alignment-coordinates"></p><p id="alignment-metrics"></p><p id="alignment-directions"></p><p id="alignment-result-path" class="camera-path"></p>'+
    '<svg id="alignment-plot" viewBox="0 0 200 200" role="img" aria-label="Distância do centro da foto ao alvo" style="display:block;width:180px;height:180px;max-width:100%;margin:auto"><circle cx="100" cy="100" r="76" fill="none" stroke="#ffffff44"/><path d="M24 100H176M100 24V176" stroke="#ffffff55"/><circle id="alignment-plot-tolerance" cx="100" cy="100" r="1" fill="#00993322" stroke="#009933"/><line id="alignment-plot-line" x1="100" y1="100" x2="100" y2="100" stroke="#009933"/><circle id="alignment-plot-target" cx="100" cy="100" r="4" fill="#00cc55"/><g fill="#ddd" stroke="none" font-size="12"><text x="96" y="15">N</text><text x="8" y="104">L</text><text x="181" y="104">O</text></g></svg>'+

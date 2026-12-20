@@ -24,7 +24,7 @@ try{
 
  const jpeg="/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAgADADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCnRRRXzJ8EFFFFABRRRQAUUUUAFFFFABRRRQB//9k=";
 
- const mount={schemaVersion:1,source:'ekos-mount',simulated:false,ready:true,armed:false,csrf:'fixture-token',state:'idle',error:null,mount:{device:'OnStep fixture',raHoursEOD:5.5,decDegreesEOD:-5,azimuth:180,altitude:60,slewStatus:1,parked:false,tracking:true,limits:[20,85],limitsEnabled:true}};
+ const mount={schemaVersion:1,source:'ekos-mount',simulated:false,ready:true,armed:true,csrf:'fixture-token',state:'idle',error:null,mount:{device:'OnStep fixture',raHoursEOD:5.5,decDegreesEOD:-5,azimuth:180,altitude:60,slewStatus:1,parked:false,tracking:true,limits:[20,85],limitsEnabled:true}};
  const cam={schemaVersion:1,source:'ekos-camera',simulated:false,ready:true,armed:false,csrf:'fixture-token',camera:'Camera fixture',cameras:['Camera fixture'],run:null,error:null,queueState:'Idle',capabilities:{liveView:false,exposure:{min:.001,max:3600},frameTypes:['LIGHT'],iso:[],formats:[],encodings:[{id:'FITS',label:'FITS'}],controls:{}},live:{active:false,owned:false,supported:false}};
  const solve={raDegrees:83.8,decDegrees:-5.4,utc:'2026-11-25T03:00:00',fieldWidthDegrees:4,fieldHeightDegrees:3,scaleXArcsec:2,scaleYArcsec:2,fitsYPositionAngleDegrees:15};
  const alignment={schemaVersion:1,source:'plate-alignment',simulated:false,mountCommandsEnabled:true,captureSupported:true,state:'idle',result:null,error:null,job:null,solverAvailable:true,indexesReady:true,csrf:'fixture-token',iterations:[]};
@@ -64,11 +64,11 @@ try{
   try{await send('Fetch.fulfillRequest',{requestId,responseCode:status,responseHeaders:[{name:'Content-Type',value:type}],body:body||Buffer.from(JSON.stringify(value)).toString('base64')});}catch(error){if(!closing)throw error;}
  };
  const until=async expression=>{for(let i=0;i<150;i++){if(await value(expression))return;await wait(100);}throw Error(expression);};
- await value('mountControlUI.open()');await until("!document.querySelector('#real-mount-arm').disabled");
+ await value('mountControlUI.open()');await until("!document.querySelector('#real-mount-limits').disabled");
  assert.equal(calls.filter(c=>c.method==='POST').length,0,'Opening controls sent hardware command');
- await value("document.querySelector('#real-mount-arm').click()");await until('mountControlUI.armed');
- assert(await value("document.querySelector('.simulation').textContent.includes('CONTROLE REAL')"));
- await value("selectSessionTarget(atlasCatalog.resolve('M42').id);document.querySelector('#real-mount-lat').value='-30';document.querySelector('#real-mount-lon').value='40';document.querySelector('#real-mount-limits').click()");
+ assert(await value("!document.querySelector('#real-mount-arm')"));
+ assert(await value("document.querySelector('.simulation').textContent.includes('CONECTADO')"));
+ await value("globalThis.gpsObserverForControl=()=>({latitude:-30,longitude:40,height:0});selectSessionTarget(atlasCatalog.resolve('M42').id);document.querySelector('#real-mount-limits').click()");
  await until("!document.querySelector('#real-mount-goto').disabled");
  await value("document.querySelector('#real-mount-goto').click()");await until("document.querySelector('#real-mount-status').textContent.includes('dispon')");
  assert(calls.some(c=>c.path.endsWith('/mount/goto')));

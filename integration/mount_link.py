@@ -275,11 +275,11 @@ class MountLink:
         except Exception:native=None
         if native is None or not native['connected'] or error:self.tests_enabled=False;self.rotator_enabled=False
         return dict(schemaVersion=1,source='onstep-link',bluetooth=bt,native=native,state=self.state,
-                    error=self.error or error,benchArmed=self.tests_enabled,
-                    ekosError=self.attach_error,operationId=self.operation_id,phase=self.phase,controlEpoch=self.control_epoch,rotatorEnabled=self.rotator_enabled,latencyMs=getattr(self.native,'timings',{}))
+                    error=self.error or error,benchArmed=bool(native and native['connected'] and native.get('driverReady',True)),
+                    ekosError=self.attach_error,operationId=self.operation_id,phase=self.phase,controlEpoch=self.control_epoch,rotatorEnabled=bool(native and native['connected'] and native.get('driverReady',True) and native.get('rotator',{}).get('supported')),latencyMs=getattr(self.native,'timings',{}))
     def idle(self,check_devices=True):
         self.gate.check('mount-link')
-        if self.mount.arm or self.mount.issued_owner or self.camera.arm:raise CameraError('disable-equipment-first')
+        if self.mount.issued_owner:raise CameraError('equipment-operation-active')
         if self.camera.run and not self.camera.run.get('finished') or self.camera.live:raise CameraError('capture-active')
         if not check_devices:return
         channel=getattr(self.native,'channel',None)
@@ -332,8 +332,10 @@ class MountLink:
                     self.helper('lease-stop')
                     self.control_epoch+=1;self.tests_enabled=action=='arm';self.rotator_enabled=action=='rotator-arm';self.error=None;response=dict(ok=True,controlEpoch=self.control_epoch)
                 else:
-                    if action in ['jog','tracking'] and not self.tests_enabled:raise CameraError('bench-not-armed')
-                    if action in ['rotator-rotate','rotator-zero'] and not self.rotator_enabled:raise CameraError('rotator-not-armed')
+                    if action in ['jog','tracking','rotator-rotate','rotator-zero']:
+                        current=self.native.read()
+                        if not current['connected']:raise CameraError('connect-mount-first')
+                        if not current.get('driverReady',True):raise CameraError('mount-initializing')
                     if action in ['jog','tracking','rotator-rotate','rotator-zero'] and (type(body.get('epoch')) is not int or body['epoch']!=self.control_epoch):raise CameraError('motor-intent-expired')
                     if action=='rotator-zero' and body.get('zeroConfirm')!='DEFINIR ZERO':raise CameraError('rotator-zero-confirmation-required',400)
                     self.state=action;self.error=None;self.cancel=threading.Event()

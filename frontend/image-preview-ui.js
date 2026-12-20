@@ -12,7 +12,7 @@
   'image-decode-failed':'Não foi possível interpretar esta imagem.', 'image-too-large':'Imagem acima do limite de prévia.'};
  async function show(path){
   const id=++generation;
-  toast('Preparando prévia no Pi…','IMAGEM REAL');
+  toast('Preparando prévia no Pi…','IMAGEM');
   try{
    if(camera.data?.live?.owned)await camera.command('live-stop');
    const url=new URL('bridge/files/image-info',location.href);if(url.origin!==location.origin)throw Error();
@@ -25,11 +25,11 @@
    const blob=await response.blob();if(id!==generation)return;
    liveViewUI.clear();leavePlanetarium();$('#stage').classList.add('capture-preview-mode');$('#utility-panel').hidden=true;
    const old=blobURL;blobURL=URL.createObjectURL(blob);image.src=blobURL;image.hidden=false;if(old)URL.revokeObjectURL(old);
-   current=path;bar.hidden=false;$('#demo-label').hidden=true;$('#image-source').textContent='EXPOSIÇÃO REAL · '+meta.name;
+   current=path;bar.hidden=false;$('#demo-label').hidden=true;$('#image-source').textContent='EXPOSIÇÃO · '+meta.name;
    $('#capture-preview-name').textContent=meta.name+' · '+meta.width+'×'+meta.height+(meta.bayer?' · prévia Bayer 2×2':'');
    $('#capture-preview-stretch').disabled=!['FITS','FIT','FTS','CR2','CR3','NEF','ARW','DNG','RAF','ORF','RW2','PEF','RAW'].includes(meta.format);
    const max=Math.max(1,...meta.histogram);$('#capture-preview-hist polyline').setAttribute('points',meta.histogram.map((n,i)=>i*2+','+(39-38*Math.log1p(n)/Math.log1p(max))).join(' '));
-  }catch(error){if(id===generation)toast(error.message||'Prévia indisponível.','IMAGEM REAL');}
+  }catch(error){if(id===generation)toast(error.message||'Prévia indisponível.','IMAGEM');}
  }
  function clear(){generation++;image.hidden=true;bar.hidden=true;$('#stage').classList.remove('capture-preview-mode');if(blobURL)URL.revokeObjectURL(blobURL);blobURL=null;}
  $('#capture-preview-sky').onclick=()=>{automatic=false;clear();showPlanetarium();};

@@ -27,6 +27,6 @@ vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'../front
  await new Promise(r=>setTimeout(r,20));
  assert.equal(posts.length,1);assert.ok(posts[0].url.endsWith('/rotator-zero'));
  assert.equal(posts[0].body.zeroConfirm,'DEFINIR ZERO');assert.equal(posts[0].body.epoch,4);
- assert.equal(desiredAngle,0);assert.equal($('#rotator-zero').disabled,true);
+ assert.equal(desiredAngle,0);assert.equal($('#rotator-zero').disabled,false);
  console.log('PASS zero modal: cancel has no POST; explicit acceptance, epoch, confirmed planning zero; mock HTTP only');
 })().catch(error=>{console.error(error);process.exitCode=1;});

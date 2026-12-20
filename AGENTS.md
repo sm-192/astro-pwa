@@ -31,6 +31,12 @@
   Nunca versionar/exibir em logs coordenadas reais ou relatórios brutos do GPS.
 - Nunca reiniciar a ponte própria durante captura, Live View ou movimento. Ações
   físicas dependem de habilitação explícita, capacidades e guardas existentes.
+- Exceção de interface autorizada em 20/12/2026: motores usam conexão pronta,
+  ajuste e execução direta, sem caixas de motor livre, ARM ou botão Habilitar.
+  Não recriar essas etapas na PWA. Abrir painéis/conectar não inicia movimento;
+  limites, propriedade da conexão, intertravamentos e paradas continuam ativos.
+  Definir zero conserva a confirmação da mudança de referência. Esta exceção
+  não autoriza o agente a fazer testes físicos sem confirmação de cada movimento.
 - Interface isolada em `/pwa/`, sem rotas globais `/api` ou `/ws`, recursos externos,
   registro automático de service worker ou acesso público automático.
 - Administração INDI: conferir existência, tipo FIFO e proprietário do canal

@@ -49,7 +49,7 @@
   else select.value=data?.selectedProfile||(data?.profiles||[]).find(p=>p.eligible&&p.serverMode==='existing')?.name||(data?.profiles||[]).find(p=>p.eligible)?.name||'';
   $('#session-status').textContent=!data?'Consultando perfis no Pi…':data.error?messages[data.error]||data.error:data.state==='connecting'?'Iniciando/conectando perfil real…':'Ekos: '+(['inativo','iniciando','ativo','erro'][data.ekosStatus]||'indisponível')+' · INDI: '+(['inativo','conectando','conectado','parcial/erro'][data.indiStatus]||'indisponível');
   const profile=(data?.profiles||[]).find(p=>p.name===select.value),existing=profile?.serverMode==='existing';
-  $('#session-start').textContent=profile?.attachOnly?'Anexar OnStep/GPS ja conectado':'Iniciar e conectar perfil REAL';
+  $('#session-start').textContent=profile?.attachOnly?'Anexar OnStep/GPS ja conectado':'Iniciar e conectar perfil';
   $('#session-conflict').hidden=!data?.serverConflict||existing;
   $('#session-start').disabled=pending||!select.value||(data?.ekosStatus!==0&&!(profile?.attachOnly&&data?.ekosStatus===2))||(data?.serverConflict&&!existing)||data?.state==='connecting';
   $('#session-connect').disabled=pending||!data?.owned||data?.attachOnly||data?.state==='connecting';
@@ -60,9 +60,9 @@
  }
  function open(){
   utility('Conectar equipamentos · Ekos',
-   '<p class="profile-notice">Somente equipamentos reais. Iniciar perfil executa seus drivers e pode conectar hardware. Abrir este painel não inicia nada. Perfis com simuladores ou scripts são bloqueados.</p><p id="session-status" role="status"></p><label>Perfil nativo do KStars<select id="session-profile"></select></label><p id="session-drivers" class="hint"></p><p id="session-blocked" class="hint"></p>'+
-   '<p id="session-conflict" class="profile-notice" hidden>Há um servidor INDI existente. Não será encerrado ou substituído pela PWA. No Web Manager, confira os drivers, encerre a sessão anterior e ajuste o Auto Start se necessário para evitar conflito.</p>'+
-   '<button id="session-start" class="green">Iniciar e conectar perfil REAL</button><button id="session-connect">Conectar dispositivos do perfil</button><button id="session-cancel">Cancelar espera</button><button id="session-stop">Desconectar e encerrar sessão própria</button>'+
+   '<p id="session-status" role="status"></p><label>Perfil nativo do KStars<select id="session-profile"></select></label><p id="session-drivers" class="hint"></p><p id="session-blocked" class="hint"></p>'+
+   '<p id="session-conflict" class="profile-notice" hidden>Já existe uma sessão INDI ativa. Revise a conexão no Web Manager.</p>'+
+   '<button id="session-start" class="green">Iniciar e conectar perfil</button><button id="session-connect">Conectar dispositivos do perfil</button><button id="session-cancel">Cancelar espera</button><button id="session-stop">Desconectar e encerrar sessão própria</button>'+
    '<button id="session-camera">Câmera</button><button id="session-mount">Montagem</button><button id="session-diagnostic">Diagnóstico somente leitura</button><a id="session-manager" target="_blank" rel="noopener noreferrer">Abrir INDI Web Manager existente</a><p class="hint">Perfis ópticos locais não são perfis de conexão do Ekos. Criação/edição de perfil nativo ainda usa o KStars; os existentes podem ser iniciados aqui. Bluetooth precisa estar configurado no driver.</p>',()=>{
     $('#utility-panel').classList.add('capture-panel');
     $('#session-start').onclick=()=>command('start',{profile:$('#session-profile').value});$('#session-connect').onclick=()=>command('connect');$('#session-stop').onclick=()=>command('stop');$('#session-cancel').onclick=()=>command('cancel');

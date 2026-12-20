@@ -46,7 +46,7 @@ try{
  assert.equal(await value("document.querySelector('#reported-readout').textContent"),'\u2014');
  assert(!requests.some(u=>/\/(capture-sequence|battery)\.js(?:\?|$)/.test(u)));
  await value("document.querySelector('#focus-button').click()");
- assert(await value("document.querySelector('#utility-body').textContent.includes('Nenhum comando')"));
+ assert(await value("document.querySelector('#utility-body').textContent.includes('indispon')"));
  await value("document.querySelector('#connection-button').click()");await until("document.querySelector('#session-profile')?.options.length===2");
  assert.equal(await value("document.querySelector('#session-profile').value"),'Real profile');
  assert.equal(await value("document.querySelector('#session-profile').options[1].disabled"),true);

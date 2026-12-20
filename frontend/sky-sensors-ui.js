@@ -1,14 +1,14 @@
 /* Orientação visual relativa; observador GPS real, sem comandos de equipamento. */
 'use strict';
 const skyObserver=new AstroSkySensors.ObserverContext();
-const skySensors={enabled:false,pending:false,revision:0,tracker:new AstroSkySensors.RelativeTracker(),lastReading:0,timer:null,message:'Desativado. A orientação não comanda equipamentos.'};
+const skySensors={enabled:false,pending:false,revision:0,tracker:new AstroSkySensors.RelativeTracker(),lastReading:0,timer:null,message:'Desativado.'};
 function renderSensorStatus(){
  const button=$('#sky-sensors');button.classList.toggle('selected',skySensors.enabled);button.setAttribute('aria-pressed',String(skySensors.enabled));
  if($('#sensor-status'))$('#sensor-status').textContent=skySensors.message;
  if($('#sensor-start')){$('#sensor-start').disabled=skySensors.pending;$('#sensor-start').textContent=skySensors.enabled?'Desativar sensores':'Ativar orientação';}
  if($('#sensor-observer')){const s=skyObserver.snapshot();$('#sensor-observer').textContent=s.positionValid?'Observador GPS do Pi · '+(Number.isFinite(s.elevation)?'altitude 3D disponível':'altitude indisponível; referência visual 0 m')+' · hora '+(s.timeSource==='gpsd'?'GPS':'do Pi'):'Posição do Pi: sem fix GPS recente. Hora provisória do navegador.';}
 }
-function stopSkySensors(message='Desativado. A orientação não comanda equipamentos.'){
+function stopSkySensors(message='Desativado.'){
  skySensors.revision++;skySensors.enabled=false;skySensors.pending=false;clearTimeout(skySensors.timer);skySensors.timer=null;window.removeEventListener('deviceorientation',onSkyOrientation);skySensors.tracker.reset();skySensors.message=message;renderSensorStatus();
 }
 function onSkyOrientation(event){
@@ -16,7 +16,7 @@ function onSkyOrientation(event){
  if(!planetariumState.active||document.hidden||$('#app').inert){stopSkySensors('Pausado ao sair da visualização ou girar para retrato.');return;}
  const pose=AstroSkySensors.devicePose(event.alpha,event.beta,event.gamma,screen.orientation?.angle||window.orientation||0);if(!pose)return;
  const now=performance.now();if(now-skySensors.lastReading<30)return;skySensors.lastReading=now;clearTimeout(skySensors.timer);
- const renderer=stellariumState.renderer;renderer.applyPose(skySensors.tracker.sample(pose,renderer.getPose()));skySensors.message='Orientação relativa ativa · sem alinhamento ou comando de montagem.';renderSensorStatus();requestSkyDraw();
+ const renderer=stellariumState.renderer;renderer.applyPose(skySensors.tracker.sample(pose,renderer.getPose()));skySensors.message='Orientação ativa.';renderSensorStatus();requestSkyDraw();
 }
 async function startSkySensors(){
  if(typeof planningState!=='undefined'&&planningState.mode){skySensors.message='Confirme ou cancele o posicionamento antes de ativar sensores.';renderSensorStatus();return;}

@@ -98,7 +98,7 @@ function refreshRotation() {
 function desired(angle) {
   try {
     rotation.setDesired(angle);
-    $('#rotation-status').textContent = 'Ajuste pendente. Nenhum comando enviado.';
+    $('#rotation-status').textContent = 'ângulo ajustado.';
     refreshRotation();
   } catch (error) { toast(error.message); }
 }
@@ -212,14 +212,6 @@ $('#hist-reset').addEventListener('click', () => {
   $('#hist-auto').setAttribute('aria-pressed', 'true'); $('#hist-auto').classList.add('green');
   toast('Histograma ilustrativo restaurado.');
 });
-$('#reticle-button').addEventListener('click', () => {
-  $('#reticle').hidden = !$('#reticle').hidden;
-  $('#reticle-button').setAttribute('aria-pressed', String(!$('#reticle').hidden));
-  $('#reticle-button').classList.toggle('selected', !$('#reticle').hidden);
-});
-$('#coordinates-button').addEventListener('click', () => {
-  $('#coordinates').hidden = !$('#coordinates').hidden; setExpanded('#coordinates-button', !$('#coordinates').hidden);
-});
 function utility(title, markup, callback) {
   closeFraming(); hideMount();
   $('#utility-panel').classList.remove('profile-editor','capture-panel','atlas-panel','mosaic-panel','files-panel');
@@ -230,11 +222,11 @@ function utility(title, markup, callback) {
 $('#utility-close').addEventListener('click', () => { $('#utility-panel').hidden = true; setExpanded('#options-button', false); });
 $('#connection-button').addEventListener('click', () => globalThis.ekosSessionUI?.open());
 $('#camera-button').addEventListener('click', () => openCamera());
-$('#focus-button').addEventListener('click',()=>utility('Foco','<p>Focador e autofocus ainda sem driver validado. Nenhum comando enviado.</p>'));
+$('#focus-button').addEventListener('click',()=>utility('Foco','<p>Focador indisponível.</p>'));
 $('#atlas-button').addEventListener('click',()=>globalThis.skyMenuUI?skyMenuUI.open():showPlanetarium());
 $('#solve-button').addEventListener('click', () => globalThis.plateAlignmentUI?.open());
 function options() {
-  utility('Ajustes', '<p>Astroberry PWA v2 · controle real pelo Ekos.</p><button id="option-profiles">Equipamentos</button><button id="option-fullscreen">Alternar tela cheia</button><button id="option-fit">Ajustar imagem à tela</button><button id="option-frame">Abrir enquadramento</button><button id="option-hide-frame">Ocultar campo de visão</button><small>Sem instalação de PWA ou service worker.</small>', () => {
+  utility('Ajustes', '<button id="option-profiles">Equipamentos</button><button id="option-fullscreen">Alternar tela cheia</button><button id="option-fit">Ajustar imagem à tela</button><button id="option-frame">Abrir enquadramento</button><button id="option-hide-frame">Ocultar campo de visão</button>', () => {
     $('#option-profiles').addEventListener('click', openProfiles);
     $('#option-fullscreen').addEventListener('click', fullscreen);
     $('#option-fit').addEventListener('click', () => { positionImage(); toast('Imagem integral, sem recorte ou deformação.'); });

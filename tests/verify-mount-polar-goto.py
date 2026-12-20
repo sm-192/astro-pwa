@@ -172,14 +172,17 @@ class NativeBus:
         return 'true'
     def limits(self,minimum,maximum):self.commands.append(('limits',(minimum,maximum)))
 bus=NativeBus();native=MountController(bus=bus,gate=gate)
-native.command('arm',dict(requestId='native-arm-fixture-001'));assert native.camera_allowed('OnStep fixture',':1.20')
+assert native.arm is None;assert native.camera_allowed('OnStep fixture',':1.20')
 native.preflight(target,site)
 bus.enabled=False;fail('enable-native-altitude-limits',lambda:native.preflight(target,site));bus.enabled=True
 bus.parked=True;fail('mount-parked',lambda:native.preflight(target,site));bus.parked=False
 fail('observer-clock-mismatch',lambda:native.preflight(target,dict(site,longitude=41.6)))
-bus.owner=':1.21';fail('mount-not-armed',lambda:native.preflight(target,site));assert not native.arm
+native.issued_owner=(':1.20','OnStep fixture');bus.owner=':1.21';fail('mount-ownership-lost',lambda:native.preflight(target,site));native.issued_owner=None
+native.preflight(target,site)
 assert not bus.commands,'Read/arm/preflight moved hardware'
-native.command('arm',dict(requestId='native-arm-fixture-002'))
+native.worker(target,site,'stale-owner',threading.Event(),(':1.20','OnStep fixture'))
+assert native.error=='mount-ownership-lost' and not bus.commands
+native.state='idle';native.error=None;assert native.arm is None
 native.slew_to(target,site,threading.Event());assert native.issued_owner is None
 bus.hold=True;cancel=threading.Event();before=len(bus.commands)
 def cancel_when_issued():
@@ -196,7 +199,7 @@ fail('mount-response-uncertain',lambda:native.command('park',request))
 fail('mount-response-uncertain',lambda:native.command('park',request))
 assert len(bus.commands)==before+1,'Ambiguous physical command repeated'
 native.command('cancel',dict(requestId='native-cancel-fixture-001'));assert native.issued_owner is None
-print('PASS native owner binding, arm without motion, park/limits/clock gates, owner change disarms; no hardware')
+print('PASS native connected identity, passive reads, direct park/limits/clock gates, stale owner blocked; no hardware')
 print('PASS explicit park/unpark/limits fixtures, no repetition after uncertain physical response, scoped stop')
 
 import json,urllib.request,urllib.error

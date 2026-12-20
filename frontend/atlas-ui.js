@@ -29,7 +29,7 @@ async function simulateTargetGoto(id=targetSession.selected?.id){
 }
 function simulateMountGoto(query){
  const record=atlasCatalog.resolve(query);
- if(!record){openAtlas(query);toast('Escolha um alvo do catálogo local para revisar o GoTo real.');return;}
+ if(!record){openAtlas(query);toast('Escolha um alvo do catálogo local para revisar o GoTo.');return;}
  simulateTargetGoto(record.id);
 }
 function openAtlas(query){
@@ -40,8 +40,8 @@ function openAtlas(query){
   '<div class="atlas-results" id="atlas-results" role="list" aria-label="Resultados do catálogo"></div><small class="atlas-source" id="atlas-source"></small></div>'+ 
   '<div class="atlas-detail-column"><canvas id="atlas-map" width="640" height="180" aria-label="Mapa equatorial esquemático de objetos do catálogo, sem horizonte"></canvas>'+ 
   '<h3 id="atlas-object-name"></h3><p id="atlas-object-info"></p><div class="atlas-coordinate-row"><span id="atlas-ra"></span><span id="atlas-dec"></span></div>'+ 
-  '<p class="atlas-disclaimer">Coordenadas de catálogo. O painel da montagem transforma e verifica o alvo antes do GoTo real.</p>'+
-  '<div class="atlas-actions"><button id="atlas-use" class="green">Selecionar</button><button id="atlas-goto">Revisar GoTo real</button><button id="atlas-frame">Enquadrar</button></div>'+
+  '<p class="atlas-disclaimer">Coordenadas de catálogo. O painel da montagem transforma e verifica o alvo antes do GoTo.</p>'+
+  '<div class="atlas-actions"><button id="atlas-use" class="green">Selecionar</button><button id="atlas-goto">Revisar GoTo</button><button id="atlas-frame">Enquadrar</button></div>'+
   '<p id="atlas-status" role="status"></p><small>Mapa equatorial sem horizonte/visibilidade local. A foto de demonstração não representa o alvo selecionado.</small></div></div>',()=>{
    $('#utility-panel').classList.add('atlas-panel');
    const input=$('#atlas-search'),filter=$('#atlas-filter'),results=$('#atlas-results'),canvas=$('#atlas-map');

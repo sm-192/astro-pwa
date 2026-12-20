@@ -1216,3 +1216,43 @@ passaram(18.51/20.61msACK), incluindo rejeicaozerodurantemovimento e semrZauto.
 Binariofinalimplantado/hashconferido, conectadopronto/parado, leiturareal0graus;
 agente nao enviouPOSTzero nemrZreal. Energia11.815V/idle. Backupantesdaultima
 substituicao rotator-zero-transaction-20261010-042756 (RTC semGPS; sessao20/12).
+
+## 20/12/2026 - Interface limpa e comandos diretos dos motores
+
+Autorizacao do usuario substitui as etapas manuais de ARM/desbloqueio da PWA:
+montagem conectada e pronta permite ajustar e executar. Removidos checkbox de
+motor livre, Habilitar rotacionador, Habilitar teste e Habilitar montagem.
+Abrir painel/conectar continua passivo, sem GoTo, tracking ou giro automatico.
+NativeMount conserva leitura atual, epoch/cancelamento, limites, gates, erro
+da controladora, captura/Live View e watchdog/parada. GoTo/Park/limites Ekos
+usam conexao atual; comando enfileirado vincula owner/device e rejeita troca.
+Endpoints ARM antigos ficam apenas para compatibilidade, sem uso pelo frontend.
+Zero mantem sua confirmacao de referencia, sem desbloqueio previo. A regra de
+confirmacao individual para testes fisicos do agente permanece obrigatoria.
+
+Reticulo incorporado ao centro do campo, sempre visivel com o enquadramento;
+sem botoes Reticulo/Coordenadas no dock. AR/DEC de alvos preservadas. Localizacao
+GPS preferencial; entrada manual centralizada no alinhamento polar, e GoTo
+reutiliza esse local preparado se nao houver GPS. Removidos avisos permanentes
+de implementacao, qualificadores REAL e redundancias; mantidas instrucoes de
+ajuste polar, indisponibilidade e alertas de erro. Focador segue indisponivel.
+
+Backup verificado no Pi: interface-direct-controls-20261220-094237 (132 arquivos
+proprios de frontend/testes, controles e registros; sem catalogos no Windows).
+Testes Python de movimentos/rotador/API/canal/GoTo/polar passaram com fakes.
+Astropy alertou sobre IERS antigo nos tempos sinteticos; nenhuma alteracao de
+indices/relogio/GPS ou download executado. Sintaxe JS e assets passaram.
+Edge 900x410 DPR2.75 e desktop1366x768: frontend local, TODOS pedidos da ponte
+interceptados; reticulo, ausencia de unlocks, Girar/setas/GoTo diretos, campos
+manuais polares e bloqueio desconectado verificados, zero erros JS, nenhum
+pedido de equipamento escapou. Nenhum movimento, zero, captura ou tracking
+real executado nesta etapa. Versoes JS atualizadas para invalidar cache.
+
+
+Implantacao concluida: ponte propria recarregada somente apos confirmar ausencia
+captura/live/movimento/tracking/medicao polar preparada. Arquivos HTTP servidos
+conferidos contra copia noPi, incluindo index/app/rotador/montagem/catalogosJS.
+Estado real consultado somenteleitura: linkidle/semerror/conectado/driverReady,
+controle de rotador disponivel sem ARM; monitor energiaidle/semerror,11.808V.
+Nenhum teste fisico, GOTO, giro, tracking, zero ou captura executado pelo agente.
+Firmware/servicos originais/Caddy/rede e arquivos nao rastreados preservados.

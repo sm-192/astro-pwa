@@ -963,3 +963,22 @@ passaram(18.51/20.61msACK), incluindo rejeicaozerodurantemovimento e semrZauto.
 Binariofinalimplantado/hashconferido, conectadopronto/parado, leiturareal0graus;
 agente nao enviouPOSTzero nemrZreal. Energia11.815V/idle. Backupantesdaultima
 substituicao rotator-zero-transaction-20261010-042756 (RTC semGPS; sessao20/12).
+
+## 20/12/2026 - Fluxo direto e simplificacao visual aprovados
+
+- Reticulo permanente no centro do enquadramento, acompanhando sua posicao e
+  rotacao; sem alternancia no dock. Retirar tambem o botao Coordenadas.
+- GPS fornece localizacao do observador; preservar AR/DEC dos alvos. A unica
+  entrada manual de localizacao fica no alinhamento polar. GoTo usa GPS atual
+  ou a localizacao preparada ali, com validacao de local/hora no backend.
+- Motores conectados/prontos: ajustar e executar diretamente. Nao exigir
+  declaracao de motor livre, ARM, Habilitar ou novo desbloqueio apos parar.
+  Conectar e abrir controles nunca inicia movimento automaticamente.
+- Preservar limites, intertravamentos de captura/operacao, disponibilidade,
+  identidade da conexao, cancelamento/epochs, watchdog e parada. Nao substituir
+  estacionamento ou recuperacao de meridiano por desativacao de limites.
+- Definir zero mantem confirmacao da mudanca de referencia; nao e desbloqueio.
+- Remover explicacoes de implementacao e repeticoes de REAL das telas. Manter
+  mensagens operacionais, passos de ajuste e erros que exigem acao do usuario.
+- Testes do agente continuam sem hardware ou dependem de autorizacao fisica
+  individual. Sem mudancas de firmware/rede/Caddy/servicos originais nesta fase.

@@ -1,4 +1,4 @@
-/* Bluetooth is handled by the Pi; motors remain behind explicit bench arming. */
+/* Bluetooth is handled by the Pi; commands require a ready connection. */
 'use strict';
 (function(){
  let data=null,pending=false,reading=null,switching=false,csrf='',intent=0,readEpoch=0,view='bluetooth';
@@ -9,7 +9,7 @@
   'motor-stop-unconfirmed':'Parada não confirmada. Novos movimentos estão bloqueados.',
   'motor-intent-expired':'O controle foi interrompido. Aguarde a leitura atual e toque novamente.',
   'disable-equipment-first':'Desabilite os controles reais de câmera/montagem antes de usar a motores.',
-  'bench-not-armed':'Habilite o teste de motores novamente.','mount-not-idle-or-parked':'Montagem ocupada ou estacionada.',
+  'bench-not-armed':'Conecte a montagem.','mount-not-idle-or-parked':'Montagem ocupada ou estacionada.',
   'mount-connect-or-stop-unconfirmed':'Conexão/parada não confirmada. Verifique a OnStep.',
   'onstep-controller-error':'A OnStep reporta um erro. Confira a mensagem abaixo antes de movimentar.',
   'meridian-recovery-required':'Ative a recuperação de meridiano para solicitar pulsos curtos de RA.',
@@ -42,11 +42,9 @@
   $('#link-connect').disabled=working||!devices.some(d=>d.address===select.value&&d.paired);
   $('#link-disconnect').disabled=working||!n?.connected;
   }
-  if(!$('#link-arm'))return;
-  $('#link-arm').disabled=working||!n?.connected||!$('#link-bench-check').checked;
-  $('#link-bench-state').textContent=data?.benchArmed?'Teste de motores habilitado.':'Controles dos motores desabilitados.';
-  for(const button of document.querySelectorAll('[data-link-direction]'))button.disabled=pending||switching||!['idle','jog'].includes(data?.state)||!data?.benchArmed||!n?.connected;
-  $('#link-tracking').disabled=working||!data?.benchArmed||!n?.connected;
+  if(!$('#link-rate'))return;
+  for(const button of document.querySelectorAll('[data-link-direction]'))button.disabled=pending||switching||!['idle','jog'].includes(data?.state)||!n?.driverReady||!n?.connected;
+  $('#link-tracking').disabled=working||!n?.driverReady||!n?.connected;
   const recovery=$('#link-meridian-recovery');
   if(recovery){recovery.disabled=n?.diagnostics?.controllerFault!=='meridian-limit';if(recovery.disabled)recovery.checked=false;}
   if(n?.diagnostics?.controllerFault==='meridian-limit')$('#link-tracking').disabled=true;
@@ -101,23 +99,23 @@
     const deadline=performance.now()+10000;
     while(data?.state!=='idle'&&performance.now()<deadline){await new Promise(r=>setTimeout(r,150));await refresh();}
     if(currentIntent!==intent)return;
-    if(data?.state!=='idle'||!data?.benchArmed){toast('Aguarde a parada e habilite o teste novamente.','MONTAGEM');return;}
+    if(data?.state!=='idle'||!data?.native?.driverReady){toast('Aguarde a parada.','MONTAGEM');return;}
    }finally{switching=false;render();}
   }
   await command('jog',extra);
  }
  function open(mode='bluetooth'){
-  if(mode!==view&&(pending||data?.benchArmed))leave();
+  if(mode!==view&&(pending||['jog','tracking'].includes(data?.state)))leave();
   view=mode;
   const transport='<label>Controladora<select id="link-device"></select></label><div class="capture-actions"><button id="link-scan">Buscar ONSTEPX</button><button id="link-pair">Parear</button></div>'+
    '<label>PIN Bluetooth, se necessário<input id="link-pin" type="password" maxlength="16" autocomplete="off" placeholder="PIN da controladora"></label>'+
    '<div class="capture-actions"><button id="link-connect" class="green">Conectar montagem</button><button id="link-disconnect">Desconectar</button></div>';
   const motors='<button id="link-open-bluetooth">Abrir conexão Bluetooth</button>'+
-   '<fieldset><legend>Testar motores</legend><label><input id="link-bench-check" type="checkbox"> Confirmo: motores livres, fora da montagem.</label><button id="link-arm">Habilitar teste de motores</button><p id="link-bench-state" class="hint"></p>'+
+   '<fieldset><legend>Motores</legend>'+
    '<div class="capture-grid"><label>Velocidade<select id="link-rate"></select></label><label>Duração do pulso<select id="link-duration"><option value="0.4">0,4 s</option><option value="1">1 s</option><option value="2">2 s</option><option value="30">30 s</option></select></label></div><div class="link-axes"><span>RA</span><button data-link-direction="east">Leste</button><button data-link-direction="west">Oeste</button><span>DEC</span><button data-link-direction="north">Norte</button><button data-link-direction="south">Sul</button></div>'+
-   '<p class="hint">Cada toque inicia um pulso com parada automática. Para inverter, toque no outro sentido: o eixo para antes de reiniciar. Max usa a velocidade de GoTo da OnStep, sem apontar para um alvo. Confira os sentidos físicos.</p><label><input id="link-meridian-recovery" type="checkbox"> Recuperar limite de meridiano: RA, até 2 s, máximo 48×. Confirmo supervisão dos eixos.</label><button id="link-tracking">Testar rastreio · 10 s</button></fieldset>'+
-   '<button id="link-stop" class="link-stop">Parar tudo / desabilitar motores</button><button id="link-astronomy">Voltar à montagem</button><p class="hint">Perda do rádio pode impedir a entrega da parada: supervisione os motores.</p>';
-  utility(view==='bluetooth'?'Bluetooth':'Montagem · Testar motores',
+   '<label><input id="link-meridian-recovery" type="checkbox"> Recuperação de meridiano · RA, até 2 s, máximo 48×</label><button id="link-tracking">Rastrear · 10 s</button></fieldset>'+
+   '<button id="link-stop" class="link-stop">Parar tudo</button><button id="link-astronomy">Voltar à montagem</button><p class="hint">Perda do rádio pode impedir a entrega da parada: supervisione os motores.</p>';
+  utility(view==='bluetooth'?'Bluetooth':'Motores',
    '<p id="link-status" role="status"></p><p id="link-native"></p><p id="link-ekos" class="hint"></p>'+(view==='bluetooth'?transport:motors),()=>{
     $('#utility-panel').classList.add('capture-panel','mount-link-panel');
     if(view==='bluetooth'){
@@ -127,12 +125,10 @@
     $('#link-disconnect').onclick=()=>command('disconnect',{address:$('#link-device').value});
     }else{
     $('#link-open-bluetooth').onclick=()=>open('bluetooth');
-    $('#link-bench-check').onchange=render;
     $('#link-meridian-recovery').onchange=render;
-    $('#link-arm').onclick=()=>command('arm',{benchConfirm:'MOTORES EM BANCADA'});
     for(const button of document.querySelectorAll('[data-link-direction]'))button.onclick=()=>jog(button.dataset.linkDirection);
     $('#link-tracking').onclick=()=>command('tracking');$('#link-stop').onclick=()=>{intent++;command('stop');};
-    $('#link-astronomy').onclick=async()=>{if(data?.benchArmed)await command('release');mountControlUI.open();};
+    $('#link-astronomy').onclick=async()=>{if(['jog','tracking'].includes(data?.state))await command('stop');mountControlUI.open();};
     }
     render();refresh();
    });
@@ -140,7 +136,7 @@
  $('#mount-link-button').addEventListener('click',()=>open('bluetooth'));
  $('#mount-button').addEventListener('click',event=>{event.preventDefault();event.stopImmediatePropagation();mountControlUI.open();},true);
  setInterval(()=>{if($('#link-status')&&!$('#utility-panel').hidden)refresh();},1500);
- function leave(){intent++;if(pending||switching||data?.benchArmed||['jog','tracking'].includes(data?.state))command('stop');}
+ function leave(){intent++;if(pending||switching||['jog','tracking'].includes(data?.state))command('stop');}
  let panelWasOpen=false;
  const panelObserver=new MutationObserver(()=>{
   const isOpen=Boolean($('#link-status'))&&!$('#utility-panel').hidden;

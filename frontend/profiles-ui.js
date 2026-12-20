@@ -32,7 +32,7 @@ function openCamera() { openCapturePanel(); }
 function openProfiles() { openProfileEditor(null); }
 function openObservedProfile(draft) { openProfileEditor(draft); }
 function openProfileEditor(draft = null) {
-  const markup = '<p class="profile-notice">PLANEJAMENTO · perfis guardados somente neste navegador. Nenhuma conexão com equipamentos.</p>' +
+  const markup = '' +
     '<label>Perfis salvos<select id="profile-select" aria-label="Selecionar perfil salvo"></select></label>' +
     '<div class="profile-buttons"><button id="profile-use" type="button">Usar selecionado</button><button id="profile-new" type="button">Novo perfil</button></div>' +
     '<div class="profile-buttons"><button id="profile-export" type="button">Exportar JSON</button><button id="profile-import" type="button">Importar JSON</button></div>' +
