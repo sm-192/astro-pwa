@@ -982,3 +982,15 @@ substituicao rotator-zero-transaction-20261010-042756 (RTC semGPS; sessao20/12).
   mensagens operacionais, passos de ajuste e erros que exigem acao do usuario.
 - Testes do agente continuam sem hardware ou dependem de autorizacao fisica
   individual. Sem mudancas de firmware/rede/Caddy/servicos originais nesta fase.
+
+## 20/12/2026 - Navegador de arquivos
+
+- Arvore unica com pastas e arquivos no mesmo fluxo, sem lista separada abaixo
+  ou texto anunciando arquivos nao exibidos. Remover a area de instrucoes.
+- Indicar Pasta vazia somente apos resposta vazia; erros oferecem nova tentativa.
+- Icones, nomes legiveis, tamanho e caminho navegavel. Uma area de rolagem
+  adaptada ao painel; atualizar mantem as pastas expandidas.
+- Detalhes em dialogo central; baixar original, pasta e selecionados continuam
+  explicitos. Itens em captura nao podem ser selecionados ou baixados.
+- Navegacao exclusivamente de leitura. Esta mudanca remove elementos visuais,
+  nao pastas, capturas ou dados de sessao do armazenamento.

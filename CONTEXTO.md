@@ -1256,3 +1256,27 @@ Estado real consultado somenteleitura: linkidle/semerror/conectado/driverReady,
 controle de rotador disponivel sem ARM; monitor energiaidle/semerror,11.808V.
 Nenhum teste fisico, GOTO, giro, tracking, zero ou captura executado pelo agente.
 Firmware/servicos originais/Caddy/rede e arquivos nao rastreados preservados.
+
+## 20/12/2026 - Arvore de capturas unificada
+
+Corrigida a separacao que mostrava somente diretorios na arvore e remetia os
+arquivos a uma lista abaixo. A mensagem Sem subpastas/arquivos listados abaixo
+era incondicional quando nao havia diretorios, mesmo sem verificar arquivos.
+Consulta somente leitura da pasta da referencia confirmou 4 arquivos e nenhuma
+subpasta, extensoes CR2/ESQ/JSON; nenhum conteudo de imagem foi aberto.
+
+Agora arquivos aparecem dentro da propria pasta, com icone/nome/tamanho,
+selecao e protecao de arquivos em captura. Removidos introducao, rodape e lista
+duplicada; uma unica area de rolagem usa o espaco disponivel. Pasta vazia apenas
+para resposta com entries vazia; erro tem Tentar novamente. Caminho navegavel,
+atualizacao preserva expansoes e limpa selecao antiga. Detalhes em dialogo
+central, original/ZIP/previa/solve/polar mantidos sob acao do usuario. Abrir ou
+inspecionar nao dispara download. Nomes usam textContent; respostas antigas
+nao alteram paineis novos. Cache isolado por abertura/atualizacao.
+
+BackupPi files-tree-20261220-100644 verificado antes de editar. Edge mobile
+900x410/DPR2.75 e desktop1366x768 passaram com todos pedidos da ponte simulados:
+arquivos na raiz/folha, pasta vazia, retry, selecao, captura ativa, nomes HTML
+inofensivos, dialogo e expansoes apos atualizar. Assets e sintaxe passaram.
+Somente frontend e testes/documentacao; backend, servicos, capturas e hardware
+permanecem inalterados. Monitor de energia idle/11.811V na leitura inicial.

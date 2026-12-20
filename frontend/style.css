@@ -83,7 +83,6 @@ html,body{overflow:hidden;overscroll-behavior:none}
 #stage.planetarium-mode .image-plane,#stage.planetarium-mode .fov-frame{pointer-events:none}#stage.planetarium-mode.field-gesture .fov-frame{pointer-events:auto}#stage.planetarium-mode.planning-editing:not(.mosaic-visible) .image-plane{pointer-events:auto}#field-gesture-toggle{width:100%;min-height:44px;font-size:11px;border:1px solid #ffffff30}#field-gesture-toggle[aria-pressed="true"]{background:#009933}.fov-frame{touch-action:none}
 /* Restore the original shutter, including pause/resume and its progress ring. */
 #shutter:not(.sequence-running):not(.sequence-paused)>span{display:block}.shutter-progress{stroke-dasharray:var(--exposure-percent,0) 100;stroke-dashoffset:0;stroke-linecap:butt}
-.files-panel{width:min(480px,calc(100% - var(--left) - var(--right) - 20px))}.files-actions{display:grid;grid-template-columns:1fr 1fr;gap:5px}.files-actions button{min-height:44px;font-size:11px}.files-list{display:flex;flex-direction:column}.file-row{display:flex;align-items:center;gap:6px;border-bottom:1px solid #ffffff18;min-height:44px}.file-row input{width:20px;min-height:44px;flex-shrink:0}.file-name{flex:1;min-width:0;overflow-wrap:anywhere;font-size:11px;text-align:left;color:#d6ebdc;padding:6px 0;text-decoration:none}.file-row small{font-size:9px;color:#aaa;white-space:nowrap}.file-name[aria-disabled]{opacity:.5}
 .live-actions{margin:10px 0}.live-actions button{min-height:44px;font-size:11px}.live-mode #sky,.live-mode #image-plane,.live-mode #histogram{display:none}#live-image{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#060606;pointer-events:none}.live-toolbar{position:absolute;top:calc(var(--top) + 8px);left:calc(var(--left) + 8px);right:calc(var(--right) + 8px);z-index:8;display:flex;align-items:center;gap:8px;padding:4px}.live-toolbar button{min-height:44px;font-size:11px}.live-toolbar span{flex:1;font-size:11px;color:#ace4bc}.live-mode{background:#060606}
 
 .live-mode:before{content:"Live View";position:absolute;inset:0;display:grid;place-items:center;color:#555;font-size:14px;pointer-events:auto;touch-action:none}#live-image{pointer-events:auto;touch-action:none}
@@ -92,7 +91,6 @@ html,body{overflow:hidden;overscroll-behavior:none}
 .sky-toolbar,.sky-toolbar-scroll{touch-action:pan-x}.image-info button{touch-action:pan-y}.landscape-gate{touch-action:none}
 #capture-mode{min-height:44px;max-width:100%;white-space:normal;line-height:1.15;padding:4px 2px}#capture-mode.selected{color:#b8ffd0;background:#00993344;border-color:#009933}
 
-.files-tree{max-height:min(180px,40dvh);overflow:auto;border:1px solid #ffffff20;border-radius:5px;padding:4px;margin-bottom:10px;touch-action:pan-y}.files-tree summary{min-height:44px;padding:10px 5px;cursor:pointer;font-size:11px;overflow-wrap:anywhere}.files-tree summary[data-current="true"]{color:#80e7a0;background:#00993322}.files-tree details>div{margin-left:7px;padding-left:10px;border-left:1px solid #ffffff20}.files-tree small{font-size:10px;color:#aaa;display:block;padding:5px}.file-detail{border:1px solid #00993366;border-radius:5px;margin-top:10px;padding:10px}.file-detail h4{margin:0;overflow-wrap:anywhere}.file-detail a{display:inline-flex;align-items:center;min-height:44px;padding:6px 10px;text-decoration:none;border-radius:4px;font-size:12px}
 
 .capture-preview-mode #sky,.capture-preview-mode #image-plane,.capture-preview-mode #histogram{display:none}#capture-preview-image{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#050505;touch-action:none}.capture-preview-bar{position:absolute;top:calc(var(--top) + 8px);left:calc(var(--left) + 8px);right:calc(var(--right) + 8px);z-index:8;display:flex;align-items:center;gap:6px;padding:4px}.capture-preview-bar button{min-height:44px;font-size:11px}.capture-preview-bar span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}.capture-preview-bar svg{width:96px;height:34px;color:#82e7a2;flex-shrink:0}.capture-photo-actions{margin:8px 0}.capture-photo-actions button,.file-detail button{min-height:44px;font-size:11px}.capture-photo-actions label{display:flex!important;align-items:center;font-size:11px}.capture-photo-actions input{width:20px!important;min-height:44px}#polar-panel button{min-height:44px;font-size:11px;margin:3px}#polar-panel input{width:100%;margin:4px 0}#polar-points{padding-left:20px;font-size:10px;overflow-wrap:anywhere}#polar-result{border:1px solid #00993388;padding:8px;margin-top:10px}#polar-state{color:#ffb460}
 
@@ -119,3 +117,33 @@ html,body{overflow:hidden;overscroll-behavior:none}
 .sky-menu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.sky-menu-grid button,.composition-actions button{min-height:44px;font-size:12px;white-space:normal}
 .composition-actions{display:grid;gap:6px;margin:8px 0}
 .planetarium-mode .framing-panel{top:calc(var(--top) + 8px);max-height:calc(100% - var(--top) - 36px)}
+.utility-panel.files-panel{width:min(600px,calc(100% - var(--left) - var(--right) - 20px));bottom:12px;max-height:none}
+.files-panel #utility-body{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:8px;flex:1}
+.files-navigation{display:flex;align-items:center;gap:4px;min-height:40px;margin-bottom:5px}
+.files-panel #utility-body .files-navigation>button{width:36px;min-width:36px;min-height:40px;margin:0;font-size:20px}
+#files-path{display:flex;align-items:center;overflow:auto;flex:1;min-width:0;scrollbar-width:thin}
+.files-panel #utility-body #files-path button{width:auto;min-height:40px;border:0;margin:0;padding:4px 6px;white-space:nowrap;font-size:11px;color:#ccc}
+#files-path button+button:before{content:'/';color:#777;margin-right:8px}
+#files-path button:last-child{color:#9ce4b2!important}
+.files-actions{display:flex;gap:6px;margin-bottom:6px}.files-panel #utility-body .files-actions button{width:auto;flex:1;min-height:40px;margin:0;font-size:11px}
+.files-panel #utility-body #files-status{font-size:11px;color:#e4b56b;margin:0}#files-status:empty{display:none}
+.files-tree{flex:1;min-height:80px;overflow:auto;scrollbar-width:thin;touch-action:pan-y;background:#0c0c0c44;border-radius:6px;padding:3px}
+.files-tree summary{list-style:none;cursor:pointer;border-radius:4px}.files-tree summary::-webkit-details-marker{display:none}
+.file-folder,.file-row{display:grid;grid-template-columns:12px 32px 18px minmax(0,1fr);align-items:center;gap:4px;min-height:44px;font-size:12px;color:#ddd;border-bottom:1px solid #ffffff08;padding:0 4px}
+.file-folder:before{content:'>';color:#777;font-size:13px;grid-column:1;grid-row:1;justify-self:center}
+.files-tree details[open]>.file-folder:before{transform:rotate(90deg);color:#8ad9a0}
+.file-folder[data-current=true]{background:#00993320;color:#a9edbd}
+.file-folder-name{overflow-wrap:anywhere;line-height:1.35;padding:7px 0;min-width:0}
+.file-children{margin-left:10px;border-left:1px solid #ffffff12;padding-left:3px}
+.file-row{grid-template-columns:12px 32px 18px minmax(0,1fr) auto}.file-row:hover,.file-folder:hover{background:#ffffff08}
+.file-icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;color:#8fbe9d}
+.files-panel #utility-body .file-select{display:flex;align-items:center;justify-content:center;width:32px;height:44px;padding:0;margin:0;cursor:pointer}
+.files-panel #utility-body .file-select input{width:18px;height:18px;min-height:18px;margin:0;accent-color:#009933}
+.files-panel #utility-body .file-name{width:100%;min-width:0;min-height:44px;border:0;padding:6px 0;margin:0;text-align:left;font-size:12px;line-height:1.35;overflow-wrap:anywhere;color:#ddd;background:transparent}
+.file-size{font-size:10px;color:#999;white-space:nowrap;padding-left:3px}
+.files-panel #utility-body .file-state{margin:0;padding:8px 12px;color:#999;font-size:11px}
+.files-panel #utility-body .file-retry{width:auto;margin:0 10px 8px;min-height:40px;font-size:11px}
+.file-detail{width:min(460px,calc(100dvw - 32px));text-align:left}.file-detail h2{overflow-wrap:anywhere;font-size:16px;padding-right:25px}
+.file-detail #files-detail-close{position:absolute;top:5px;right:5px;width:36px!important;margin:0!important;min-height:36px;font-size:22px}
+.file-detail .camera-path{overflow-wrap:anywhere;color:#999;font-size:11px}
+.file-detail-actions{display:flex;flex-wrap:wrap;gap:6px}.files-panel #utility-body .file-detail-actions button,.file-detail-actions a{display:inline-flex;align-items:center;justify-content:center;width:auto;flex:1 1 140px;min-height:44px;margin:0;padding:6px;border-radius:5px;text-decoration:none;color:#ddd;font-size:12px}
