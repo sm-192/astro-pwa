@@ -5,16 +5,23 @@ import math
 import threading
 import time
 import xml.etree.ElementTree as ET
-import sqlite3
-from pathlib import Path
-from contextlib import closing
 
 
-def focus_train_names():
-    # Private names are read only, never logged or exported in status/Git.
-    path=Path.home()/'.local/share/kstars/userdb.sqlite'
-    with closing(sqlite3.connect(path.as_uri()+'?mode=ro',uri=True)) as connection:
-        names=[r[0] for r in connection.execute('SELECT DISTINCT name FROM opticaltrains LIMIT 65')]
+def focus_train_names(bus, owner):
+    # Only live trains of this native session. Stored trains from other profiles
+    # may not have a Focus controller; never pass their names to native getters.
+    root='/KStars/Ekos/OpticalTrain'
+    proxy=bus.get_object(owner,root,introspect=False)
+    tree=ET.fromstring(proxy.Introspect(dbus_interface='org.freedesktop.DBus.Introspectable',timeout=2))
+    children=[n.get('name','') for n in tree.findall('node')]
+    if not children or len(children)>64 or any(not n.isascii() or not n.isdigit() for n in children):
+        raise RuntimeError('focus-trains-unavailable')
+    names=[]
+    for child in children:
+        train=bus.get_object(owner,root+'/'+child,introspect=False)
+        name=str(train.Get('org.kde.kstars.Ekos.OpticalTrain','name',
+                          dbus_interface='org.freedesktop.DBus.Properties',timeout=2))
+        names.append(name)
     if not names or len(names)>64 or any(not isinstance(n,str) or not n or len(n)>128 for n in names):
         raise RuntimeError('focus-trains-unavailable')
     return names
@@ -59,8 +66,8 @@ class NativeObserver:
                     if getattr(method_error, 'get_dbus_name', lambda: None)() != 'org.freedesktop.DBus.Error.UnknownMethod':
                         raise
                     # Multi-train Focus exposes status(trainname) -> (enum).
-                    # Check every configured train, never just the primary one.
-                    for train in focus_train_names():
+                    # Check live trains, not historical profiles in SQLite.
+                    for train in focus_train_names(self.bus,self.owner):
                         result = proxy.status(train, dbus_interface='org.kde.kstars.Ekos.Focus', timeout=2)
                         if not isinstance(result, (tuple, list)) or len(result)!=1 or int(result[0]) not in terminal:
                             return False

@@ -79,3 +79,19 @@ movimentação física do agente foi executada. Calibração de curso, direção
 resposta do motor, transferência FITS e precisão real permanecem para validação
 presencial após instalação. Dependências científicas e D-Bus já existentes no Pi;
 nenhum pacote ou firmware instalado nesta etapa.
+
+
+## Aproximacao inicial sem referencia fisica
+
+Antes da calibracao salva, botoes manuais usam nudge de1a10passos com watchdog2s.
+Isso nao determina zero, curso mecanico ou passos por volta. So permite uma
+aproximacao acompanhada pela imagem. Mantem limites anunciados pelo driver,
+intertravamentos e parada; nao inicia uma varredura completa automaticamente.
+A janela de autofoco deve ser validada antes da busca. Cada teste fisico do
+agente exige confirmacao individual de sentido/passos/prazo.
+
+Na inicializacao, consultas usam somente trens OpticalTrain vivos. Getters
+Capture dependentes de camera principal sao adiados ate existir seu widget.
+Perfil compartilhado com camera-- precisa de associacao explicita pela API
+nativa e inicializacao de Capture, sem motor/captura. Backups privados de perfis
+ficam no Pi. Essa associacao pessoal nao e incorporada ao clone Git.

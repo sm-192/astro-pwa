@@ -66,6 +66,12 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
   assert.equal(posts.length,0,'opening focus sent a command');
   assert(await value("document.querySelector('#focus-start').disabled"));
   assert(await value("document.querySelector('#focus-configuration').open"));
+  assert(await value("document.querySelector('#focus-step').max==='10'&&!document.querySelector('[data-focus-jog=out]').disabled"));
+  await value("document.querySelector('[data-focus-jog=out]').click()");
+  await until("!document.querySelector('[data-focus-jog=out]').disabled");
+  assert.equal(posts.at(-1).path,'/pwa/bridge/focus/nudge');assert.equal(posts.at(-1).input.steps,10);
+  posts.length=0;
+
   await value("document.querySelector('[name=minimum]').value=100;document.querySelector('[name=maximum]').value=1000;document.querySelector('[name=step]').value=10;document.querySelector('[name=travel]').value=100;document.querySelector('[name=tolerance]').value=5;document.querySelector('#focus-camera').value='Camera';document.querySelector('#focus-settings').requestSubmit()");
   await until("!document.querySelector('#focus-start').disabled");
   assert.equal(posts.length,1);assert(posts[0].path.endsWith('/focus/configure'));

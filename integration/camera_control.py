@@ -113,6 +113,19 @@ class Bus:
         if method=='getText' and (len(args)!=3 or args[1:]!=('DRIVER_INFO','DRIVER_EXEC')):raise CameraError('method-denied',400)
         return self._run([self.owner, '/KStars/INDI', 'org.kde.kstars.INDI.' + method, *map(str, args)])
 
+    def active_capture_trains(self):
+        root='/KStars/Ekos/OpticalTrain'
+        tree=ET.fromstring(self._run([self.owner,root,'org.freedesktop.DBus.Introspectable.Introspect']))
+        children=[n.get('name','') for n in tree.findall('node')]
+        if len(children)>64 or any(not n.isascii() or not n.isdigit() for n in children):
+            raise CameraError('capture-train-unavailable')
+        rows=[]
+        for child in children:
+            values=[self.prop(root+'/'+child,'org.kde.kstars.Ekos.OpticalTrain',k) for k in ['name','camera']]
+            if values[0] and values[1] not in ['', '--']:
+                rows.append(tuple(values))
+        return rows
+
     def capture(self, method, *args):
         if method not in ['camera', 'getJobCount', 'getActiveJobID', 'getJobImageCount',
                           'getJobImageProgress', 'getJobExposureDuration', 'getJobExposureProgress',
@@ -127,9 +140,7 @@ class Bus:
                 # This native getter can dereference a missing camera before train setup.
                 # findCameraPosition(..., false) only looks up existing widgets.
                 try:
-                    db=Path.home()/'.local/share/kstars/userdb.sqlite'
-                    with closing(sqlite3.connect(db.as_uri()+'?mode=ro',uri=True)) as c:
-                        candidates=c.execute("SELECT DISTINCT name,camera FROM opticaltrains WHERE camera IS NOT NULL AND camera NOT IN ('','--') LIMIT 64").fetchall()
+                    candidates=self.active_capture_trains()
                     valid=False
                     for train,camera in candidates:
                         if camera not in getattr(self,'_connected_cameras',[]):continue

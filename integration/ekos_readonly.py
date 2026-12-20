@@ -62,6 +62,7 @@ class Reader:
 
     def begin(self):
         self.deadline = time.monotonic() + 8
+        self.capture_initialized=None
 
     def _run(self, args, limit=16384):
         remaining = 2 if self.deadline is None else min(2, self.deadline-time.monotonic())
@@ -81,12 +82,29 @@ class Reader:
         self.owner = owner
 
     def query(self, key):
+        if key in ['Capture','captureSequence','captureCount','captureActive'] and not self.capture_ready():
+            return None
         args = list(QUERIES[key])  # No arbitrary method or arguments.
         if key not in ['owner', 'identity']:
             if not self.owner:
                 return None
             args[0] = self.owner  # Cannot auto-start KStars if it exits mid-poll.
         return self._run(args)
+
+    def capture_ready(self):
+        if getattr(self,'capture_initialized',None) is not None:return self.capture_initialized
+        self.capture_initialized=False
+        if not self.owner:return False
+        # Capture getters can dereference a missing primary widget in KStars.
+        # Only live trains may be passed to the lookup; never persisted profiles.
+        try:
+            from camera_control import Bus
+            bus=Bus();bus.owner=self.owner;bus.deadline=self.deadline
+            for train,camera in bus.active_capture_trains():
+                if self._run([self.owner,'/KStars/Ekos/Capture','org.kde.kstars.Ekos.Capture.findCameraPosition',train,'false'])=='0':
+                    self.capture_initialized=True;break
+        except Exception:pass
+        return self.capture_initialized
 
     def device_properties(self, device):
         if not self.owner or safe_names(device) != [device]:
@@ -107,7 +125,7 @@ class Reader:
 
     def capture_job(self, field, job):
         getter = JOB_GETTERS[field]
-        if not self.owner or type(job) is not int or not 0 <= job < 10000:
+        if not self.owner or type(job) is not int or not 0 <= job < 10000 or not self.capture_ready():
             return None
         return self._run([self.owner, '/KStars/Ekos/Capture',
                           'org.kde.kstars.Ekos.Capture.'+getter, str(job)])

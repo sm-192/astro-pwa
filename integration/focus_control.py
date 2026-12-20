@@ -239,9 +239,9 @@ class FocusController:
     def command(self, action, body):
         if not isinstance(body, dict) or not re.fullmatch(r'[A-Za-z0-9_-]{16,80}', str(body.get('requestId', ''))):
             raise CameraError('invalid-request', 400)
-        if action not in ['configure', 'jog', 'measure', 'start', 'stop', 'day-analyze', 'day-measure', 'day-start']:
+        if action not in ['configure', 'jog', 'nudge', 'measure', 'start', 'stop', 'day-analyze', 'day-measure', 'day-start']:
             raise CameraError('action-denied', 404)
-        expected = {'requestId'} | ({'settings'} if action == 'configure' else {'direction', 'steps'} if action == 'jog' else {'path', 'roi'} if action == 'day-analyze' else {'settings', 'roi'} if action.startswith('day-') else set())
+        expected = {'requestId'} | ({'settings'} if action == 'configure' else {'direction', 'steps'} if action in ['jog','nudge'] else {'path', 'roi'} if action == 'day-analyze' else {'settings', 'roi'} if action.startswith('day-') else set())
         if set(body) != expected:
             raise CameraError('invalid-request', 400)
         with self.lock:
@@ -327,9 +327,21 @@ class FocusController:
                     os.replace(temporary, self.path)
                     self.config = value
                 return dict(accepted=True)
-            if not self.config:
+            config=copy.deepcopy(self.config)
+            if action=='nudge':
+                integer(body['steps'],1,10)
+                hw=self.hardware()
+                native=self.native()
+                try:trains=[t for t in native.trains() if t['focuser']==hw['focuser']]
+                finally:native.close()
+                if len(trains)!=1:raise CameraError('focus-train-unavailable')
+                t=trains[0]
+                # Controller limits only; not a saved or inferred lens calibration.
+                config=dict(train=t['id'],focuser=t['focuser'],camera=t['camera'],minimum=0,
+                            maximum=hw['maximum'],step=1,travel=2,tolerance=5)
+            if not config:
                 raise CameraError('focus-calibration-required')
-            if action == 'jog':
+            if action in ['jog','nudge']:
                 if body['direction'] not in ['in', 'out']:
                     raise CameraError('invalid-focus-direction', 400)
                 integer(body['steps'], 1, 10000)
@@ -348,7 +360,7 @@ class FocusController:
             self.requests[key] = copy.deepcopy(body)
             while len(self.requests) > 64:
                 self.requests.pop(next(iter(self.requests)))
-            threading.Thread(target=self.run, args=(action, copy.deepcopy(body), copy.deepcopy(self.config)),
+            threading.Thread(target=self.run, args=(action, copy.deepcopy(body), config),
                              daemon=True, name='pwa-focus').start()
             return dict(accepted=True, job=key)
 
@@ -399,16 +411,16 @@ class FocusController:
                 issued = False
                 self.state = 'complete'
                 return
-            if action == 'jog':
+            if action in ['jog','nudge']:
                 target = hw['position'] + body['steps'] * (1 if body['direction'] == 'out' else -1)
                 if not config['minimum'] <= target <= min(config['maximum'], hw['maximum']):
                     raise CameraError('focus-limit-exceeded')
                 self.state = 'moving'
-                lease = self.lease(name, 32)
+                lease = self.lease(name, 2 if action=='nudge' else 32)
                 self.mark_active()
                 issued = True  # An uncertain write must still be followed by STOP.
                 self.send(name, 'ABS_FOCUS_POSITION', dict(FOCUS_ABSOLUTE_POSITION=target), 'Number')
-                deadline = time.monotonic()+30
+                deadline = time.monotonic()+(2 if action=='nudge' else 30)
                 while True:
                     if self.cancel.wait(.15) or shutting_down():
                         raise CameraError('cancelled')

@@ -91,3 +91,20 @@ with patch('gps_kstars.focus_train_names',return_value=['primary','secondary']):
  assert guard.idle()
  states['Focus.secondary']=5;assert not guard.idle();states['Focus.secondary']=0
 print('PASS multi-train Focus enum struct: secondary active focus blocks GPS update too')
+
+# No persisted profile may be queried: only children exported by this KStars.
+from gps_kstars import focus_train_names
+class ActiveTrainProxy:
+ def __init__(self,path):self.path=path
+ def Introspect(self,**kwargs):return '<node><node name="8"/></node>'
+ def Get(self,iface,name,**kwargs):
+  assert self.path.endswith('/8') and name=='name'
+  return 'active-primary'
+active_bus=SimpleNamespace(get_object=lambda owner,path,**kw:ActiveTrainProxy(path))
+assert focus_train_names(active_bus,':1.123')==['active-primary']
+class InvalidTrainProxy(ActiveTrainProxy):
+ def Introspect(self,**kwargs):return '<node><node name="../other-profile"/></node>'
+invalid_bus=SimpleNamespace(get_object=lambda owner,path,**kw:InvalidTrainProxy(path))
+try:focus_train_names(invalid_bus,':1.123');raise AssertionError('Invalid live train accepted')
+except RuntimeError:pass
+print('PASS: focus idle queries only live optical trains, never historical SQLite profiles')

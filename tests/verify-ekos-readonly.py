@@ -113,3 +113,16 @@ with patch.object(e.subprocess,'run') as run:
     except KeyError:pass
     else:raise AssertionError('Capture write method accepted')
 print('PASS: capture queue only when ready/connected, counts/time/progress, changing queue rejected, invalid IDs never queried')
+
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'integration'))
+reader=e.Reader();reader.bind(':1.9')
+with patch('camera_control.Bus.active_capture_trains',return_value=[]),patch.object(reader,'_run') as run:
+ assert reader.query('Capture') is None
+ assert reader.query('captureCount') is None
+ run.assert_not_called()
+reader.capture_initialized=None
+with patch('camera_control.Bus.active_capture_trains',return_value=[('active','Camera')]),patch.object(reader,'_run',side_effect=['0','0']) as run:
+ assert reader.query('Capture')=='0'
+ assert run.call_args_list[0].args[0][-2:]==['active','false']
+print('PASS: Capture getters blocked until a live primary camera widget is verified')

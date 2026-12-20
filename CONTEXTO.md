@@ -1367,3 +1367,56 @@ presencialmente. Exposicao/algoritmo/folga estelares ainda sao do perfil nativo,
 nao todos expostos naPWA. Sem afirmar operacionalidade fisica antes dos testes.
 Uso/limites/dependencias em docs/FOCO.md. Desenvolvimento e GitHub unicamente
 branch desenvolvimento; dados pessoais/diagnosticos reais ficam privados.
+
+
+## 20/12/2026 - Preparacao do teste fisico de foco STM 55mm
+
+Usuario confirmou motor de quatro fios em E0, passos por volta desconhecidos,
+lente EF-S55-250STM fisicamente55mm, lata Tek Bond a90-95cm da frente da lente.
+STM especifica minima0.85m; alvo mantido, usuario nao pode afasta-lo. Nenhum
+movimento de foco/RA/DEC/rotador foi enviado; PRIMEIRO movimento ainda depende
+confirmacao especifica (regraAGENTS). Nao gravar limites mecanicos inventados.
+
+Pi/usuario astroberry confirmados viaSSHdireto. Bluetooth ONSTEPX existente
+conectado, driver demorou a inicializar, depois pronto/parado/trackingOff.
+KStars sofreu SIGSEGV ao inicializar perfil compartilhado; original service
+reiniciou automaticamente6vezes, agente NAO reiniciou unidade original. GDB
+existente confirmou pilha de chamada QtDBus (sem simbolos/argumentos), memoria
+nao extraida. Servicos proprios de ponte/telemetria pausados temporariamente
+para isolar getters, depois restaurados. Nao instalaram pacotes/firmware.
+
+Perfil ativo Primary/id8 tinha camera--. Apos backupSQLite privado/integrityok,
+associada Canon conectada pela API nativa OpticalTrain.setCamera, inicializado
+Capture.findCameraPosition(Primary,true), sem disparo ou autofocus nessa acao.
+Capturas atuais/nativegetter retornam camera correta; contador de reinicios
+permaneceu6 depois de restaurar coletores e realizar captura.
+
+Corrigidas consultas de trens historicos: GPSidle usa somente OpticalTrain
+exportado na sessao; Camera.Bus.mainCameraDeviceName valida so trens ativos.
+Telemetria nao consulta status/fila/jobs de Capture sem verificar widget
+principal por lookup somente leitura. Regressao inclui perfil sem camera e
+nao consulta nomes historicos. Precisa continuar observando estabilidade;
+pilha semsimbolos nao identifica sozinha qual getter nativo falhou.
+
+Uma foto real de referencia autorizada:1/125s ISO100 RAW/FITS,4752x3168, somente
+RAM/Pi, alvo tek-bond-55mm-referencia. Muito desfocada, letras nao distinguiveis;
+metricainconclusive/no-texture, brilho medio0.0293, saturacao0. Foto preservada
+nas capturas; fila propria concluida limpa antes da recarga, sem apagar imagem.
+Nome/data dos arquivos usaRTC10/10/2026 enquantoGPSsemfix; nao ajustar relogio
+manual/NTP nem interpretar esse timestamp comoUTCconfiavel. PreviaWindows
+pequena temporaria apenas para inspecao visual, nao Git/backup.
+
+Nova aproximacao nudge:1-10passos por clique, direcaoexplicita, watchdog2s,
+limites anunciados da controladora (NAO calibracao da lente), mesmos guards/gate/
+marker/parada. Funciona sem config salva; nao redefinezero, nao persiste curso.
+UI manual usa nudge antes de calibrar; autofoco continua bloqueado ate janela
+validada. Testes fakes verificam10max/2s/configausente, API/Edge mobile/desktop,
+Camera compat/telemetria/GPS passaram; nenhum nudge real executado.
+
+BackupsPi verificados: focus-startup-20261010-042058 (GPShelper/test/context),
+focus-camera-init-20261010-042950 (fontes/camera/telemetria/testes eSQLite0600),
+focus-nudge-20261010-043508 (9arquivos). DatasbackupRTCnaoconfiavel, sessao20/12.
+Alimentacao11.81-11.83V/daemonidle observada continuamente, protecao9.6V intacta.
+Proximo: confirmar usuario para10passosFora na velocidade atualOnStep, parada
+solicitada no limite2s; observar fisicamente antes de novos passos/fotos. Depois
+avaliar direcao/folga e aproximar foco antes de propor janela curta de busca.

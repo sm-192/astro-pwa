@@ -65,7 +65,7 @@
  }
  function render(){
   if(!$f('#focus-status'))return;
-  const hw=data?.hardware,configured=Boolean(data?.settings),busy=pending||data?.active,ready=Boolean(hw)&&configured;
+  const hw=data?.hardware,configured=Boolean(data?.settings),busy=pending||data?.active,ready=Boolean(hw);
   $f('#focus-position').textContent=Number.isFinite(hw?.position)?Math.round(hw.position).toLocaleString('pt-BR'):'—';
   const last=data?.samples?.at(-1)||data?.result,value=daylight()?last?.score:last?.hfr;
   $f('#focus-hfr').parentElement.firstChild.textContent=daylight()?'Nitidez ':'HFR ';
@@ -76,7 +76,8 @@
   $f('#focus-samples').textContent=String(data?.samples?.length||0);
   for(const button of document.querySelectorAll('#focus-controls [data-focus-jog]'))button.disabled=!ready||busy||hw.moving;
   const train=data?.trains?.find(t=>t.id===data?.settings?.train);
-  const cameraReady=ready&&train?.camera===data?.settings?.camera&&hw.cameras?.includes(train.camera);
+  const cameraReady=ready&&configured&&train?.camera===data?.settings?.camera&&hw.cameras?.includes(train.camera);
+  $f('#focus-step').max=configured?'10000':'10';
   $f('#focus-measure').disabled=!cameraReady||busy||hw?.moving;
   $f('#focus-start').disabled=!cameraReady||busy||hw?.moving;
   $f('#focus-stop').disabled=!hw;
@@ -86,7 +87,7 @@
   const quality=(data?.mode||'stars')===mode?data?.result?.quality:null;
   $f('#focus-status').textContent=note||(data?.error?errors[data.error]||'Não foi possível concluir o foco.':
    data?.active?states[data.state]||'Focando…':quality==='converged'?'Autofoco concluído.':quality==='measured'?'HFR medido; execute o autofoco para buscar o melhor ponto.':
-   !configured?'Configure o curso útil após instalar o motor.':!cameraReady?'Conecte a câmera e associe-a ao perfil óptico de foco no Ekos.':'Pronto.');
+   !configured?'Aproxime o foco com passos curtos. Autofoco aguarda um intervalo de busca validado.':!cameraReady?'Conecte a câmera e associe-a ao perfil óptico de foco no Ekos.':'Pronto.');
   if(!note&&!data?.error&&!data?.active&&daylight()&&data?.mode==='daylight'){
    if(quality==='inconclusive')$f('#focus-status').textContent=reasons[data.result.reason]||'Medição inconclusiva.';
    else if(quality==='measured')$f('#focus-status').textContent='Nitidez medida. Valores maiores indicam mais detalhe na mesma cena e região.';
@@ -143,7 +144,10 @@
   $f('#focus-path').value=globalThis.imagePreviewUI?.current||(typeof camera!=='undefined'?camera.data?.run?.latestImage:'')||'';
   $f('#focus-path').oninput=render;
   $f('#focus-analyze').onclick=()=>command('day-analyze',{path:$f('#focus-path').value,roi:Number($f('#focus-roi').value)});
-  for(const button of document.querySelectorAll('[data-focus-jog]'))button.onclick=()=>command('jog',{direction:button.dataset.focusJog,steps:Number($f('#focus-step').value)});
+  for(const button of document.querySelectorAll('[data-focus-jog]'))button.onclick=()=>{
+   if(!$f('#focus-step').reportValidity())return;
+   command(data?.settings?'jog':'nudge',{direction:button.dataset.focusJog,steps:Number($f('#focus-step').value)});
+  };
   const evaluate=action=>{
    if(!daylight())return command(action);
    if(!$f('#focus-day-exposure').reportValidity())return;

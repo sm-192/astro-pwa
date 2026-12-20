@@ -88,3 +88,14 @@ assert bus.calls.count('initialize-camera-train')==1
 denied('shared-server-stop-not-supported',lambda:session.command('stop',dict(requestId='camera-shared-stop-000001')))
 assert session.snapshot()['sharedServer'] is True
 print('PASS: actual native RAW suffix, confirmed-only preview, RAM destination, shared server connects camera individually and never globally stops devices')
+
+from unittest.mock import patch
+from camera_control import Bus
+native=Bus();native.owner=':1.fixture';native._camera_method=(native.owner,'mainCameraDeviceName');native._connected_cameras=['Camera']
+with patch.object(native,'active_capture_trains',return_value=[]),patch.object(native,'_run') as run:
+ denied('capture-train-unavailable',lambda:native.capture('camera'))
+ run.assert_not_called()
+with patch.object(native,'active_capture_trains',return_value=[('active','Camera')]),patch.object(native,'indi',return_value='On'),patch.object(native,'_run',side_effect=['0','Camera']) as run:
+ assert native.capture('camera')=='Camera'
+ assert run.call_args_list[0].args[0][-2:]==['active','false']
+print('PASS: main camera lookup never queries inactive historical optical trains')

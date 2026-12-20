@@ -63,8 +63,9 @@ class Native:
 
 class Lease:
     completed = 0
+    durations = []
     def __init__(self, *args):
-        pass
+        self.durations.append(args[1])
     def complete(self):
         Lease.completed += 1
     def abandon(self):
@@ -103,6 +104,16 @@ with tempfile.TemporaryDirectory() as temporary, patch('operation_gate.shutting_
         raise AssertionError('uncalibrated focus accepted')
     except CameraError as error:
         assert error.code == 'focus-calibration-required'
+    request('nudge', direction='out', steps=2)
+    wait(c)
+    assert c.config is None and hw['position']==502 and Lease.durations[-1]==2
+    assert not c.path.exists(), 'uncalibrated nudge persisted invented calibration'
+    try:
+        request('nudge', direction='out', steps=11)
+        raise AssertionError('oversized uncalibrated step accepted')
+    except CameraError:
+        pass
+    hw['position']=500;commands.clear();Native.commands.clear()
     request('configure', settings=settings)
     assert not commands and not Native.commands
     assert FocusController(gate, Camera(), None, settings=c.path).config == settings
