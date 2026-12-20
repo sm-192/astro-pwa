@@ -36,8 +36,7 @@ function leavePlanetarium(){
  $('#stage').classList.remove('planetarium-mode');$('#planetarium-canvas').hidden=true;$('#sky-toolbar').hidden=true;$('#sky-readout').hidden=true;$('#sky-object').hidden=true;$('#sky-search-results').hidden=true;
  $('#image-source').textContent='Via Láctea · JPEG local';$('#demo-label').hidden=false;$('#histogram-button').disabled=false;$('#solve-button').disabled=false;
  $('#fov-caption').textContent='CAMPO · '+state.focal.toLocaleString('pt-BR')+' mm';$('#sensor-note').textContent=planetariumState.photoNote;
- $('#fov-frame').hidden=!planetariumState.photoField;state.framing=planetariumState.photoField;
- if(!state.framing)$('#stage').classList.remove('framing-active');if(typeof mosaicVisibility==='function')mosaicVisibility();positionImage();
+ syncFrameVisibility();if(typeof mosaicVisibility==='function')mosaicVisibility();positionImage();
 }
 function centerPlanetariumTarget(target=planetariumState.preview||targetSession.selected){
  if(typeof stopSkySensors==='function'&&skySensors.enabled)stopSkySensors('Vista centralizada pelo usuário.');

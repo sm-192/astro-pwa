@@ -72,7 +72,7 @@
    }
    if(data.sequence!==sequence){sequence=data.sequence;lastFrame=Date.now();}
    if(streamFailed||!image.naturalWidth)return;
-   image.hidden=false;
+   image.hidden=false;positionImage();
    $('#live-status').textContent='LIVE · '+image.naturalWidth+' × '+image.naturalHeight+' · '+data.fps+' fps no Pi · frame '+sequence;
    $('#image-source').textContent='Live View · vídeo contínuo · câmera real · sem gravação';
   }catch{if(generation===epoch&&Date.now()-lastFrame>5000){image.hidden=true;$('#live-status').textContent='Sem vídeo confirmado · confira a conexão';}}
@@ -86,12 +86,14 @@
  function show(){
   globalThis.imagePreviewUI?.clear();
   leavePlanetarium();$('#stage').classList.add('live-mode');image.hidden=true;$('#demo-label').hidden=true;$('#image-source').textContent='Live View · aguardando câmera real';
+  syncFrameVisibility();
   $('#utility-panel').hidden=true;bar.hidden=false;sequence=0;lastFrame=Date.now();epoch++;streamFailed=false;
   image.src=new URL('bridge/camera/live/stream',location.href).href;
   if(!timer)timer=setInterval(poll,1000);renderButton();poll();
  }
  function clear(){
   epoch++;clearInterval(timer);timer=null;bar.hidden=true;image.hidden=true;$('#stage').classList.remove('live-mode');
+  syncFrameVisibility();
   image.removeAttribute('src');streamFailed=false;renderButton();
  }
  function stop(){

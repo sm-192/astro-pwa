@@ -147,3 +147,11 @@ html,body{overflow:hidden;overscroll-behavior:none}
 .file-detail #files-detail-close{position:absolute;top:5px;right:5px;width:36px!important;margin:0!important;min-height:36px;font-size:22px}
 .file-detail .camera-path{overflow-wrap:anywhere;color:#999;font-size:11px}
 .file-detail-actions{display:flex;flex-wrap:wrap;gap:6px}.files-panel #utility-body .file-detail-actions button,.file-detail-actions a{display:inline-flex;align-items:center;justify-content:center;width:auto;flex:1 1 140px;min-height:44px;margin:0;padding:6px;border-radius:5px;text-decoration:none;color:#ddd;font-size:12px}
+
+/* Framing belongs only to the sky and live video; its origin never follows a target. */
+#stage:not(.planetarium-mode):not(.live-mode) #fov-frame{display:none!important}
+#stage:not(.planetarium-mode):not(.live-mode) #image-plane{pointer-events:none}
+#fov-frame{left:50%;top:50%}
+#stage.live-mode #image-plane{display:block;z-index:2;pointer-events:none}
+#stage.live-mode #fov-frame{pointer-events:none}
+#stage.live-mode.field-gesture #fov-frame{pointer-events:auto}

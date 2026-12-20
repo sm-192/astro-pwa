@@ -42,6 +42,7 @@ function toggleMount() {
   setExpanded('#mount-button', show);
 }
 function openFraming(editField = false) {
+  if(!framingViewActive())return;
   if(typeof planningState!=='undefined'&&planningState.mode)finishPlanning(false);
   if(typeof stopSkySensors==='function')stopSkySensors('Pausado para editar o campo.');
   if(typeof mosaicState!=='undefined'&&mosaicState.visible){mosaicState.visible=false;mosaicVisibility();}
@@ -73,6 +74,15 @@ function setFrameVisible(visible) {
   }
 }
 function displayFieldAngle(){return rotation.desiredAngle;}
+function framingViewActive(){return $('#stage').classList.contains('planetarium-mode')||$('#stage').classList.contains('live-mode');}
+function syncFrameVisibility(){
+  const allowed=framingViewActive(),visible=allowed&&state.framing;
+  $('#fov-frame').hidden=!visible;
+  if($('#stage').classList.contains('framing-active')!==visible)$('#stage').classList.toggle('framing-active',visible);
+  for(const id of ['#framing-button','#rotator-button'])if($(id))$(id).disabled=!allowed;
+  if(!allowed&&!$('#framing-panel').hidden)closeFraming();
+  positionImage();
+}
 function refreshRotation() {
   const value = rotation.desiredAngle;
   $('#fov-caption').textContent = 'CAMPO · ' + state.focal.toLocaleString('pt-BR') + ' mm';
@@ -103,7 +113,7 @@ function desired(angle) {
   } catch (error) { toast(error.message); }
 }
 function positionImage() {
-  const stage = $('#stage'), image = $('#sky');
+  const stage = $('#stage'), live=$('#live-image'), image = $('#stage').classList.contains('live-mode')&&live?.naturalWidth?live:$('#sky');
   const inSky = typeof planetariumState !== 'undefined' && planetariumState.active;
   const rect = inSky ? {x:0,y:0,width:stage.clientWidth,height:stage.clientHeight} : F.containedRect(stage.clientWidth, stage.clientHeight, image.naturalWidth, image.naturalHeight);
   const plane = $('#image-plane');
@@ -258,3 +268,7 @@ if (typeof ResizeObserver !== 'undefined') new ResizeObserver(positionImage).obs
 refreshRotation(); positionImage();
 // Leituras e comandos nativos usam somente a ponte isolada em /pwa/.
 // Perfis ópticos locais são planejamento, separados da conexão Ekos.
+
+// View changes may come from photo preview, live video, or the planetarium.
+new MutationObserver(syncFrameVisibility).observe($('#stage'),{attributes:true,attributeFilter:['class']});
+syncFrameVisibility();

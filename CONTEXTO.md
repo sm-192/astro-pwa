@@ -1280,3 +1280,26 @@ arquivos na raiz/folha, pasta vazia, retry, selecao, captura ativa, nomes HTML
 inofensivos, dialogo e expansoes apos atualizar. Assets e sintaxe passaram.
 Somente frontend e testes/documentacao; backend, servicos, capturas e hardware
 permanecem inalterados. Monitor de energia idle/11.811V na leitura inicial.
+
+## 20/12/2026 - Enquadramento fixo no centro
+
+Nova orientacao do usuario substitui o posicionamento livre do campo do sensor:
+retangulo sempre no centro da area visual, com ajustes apenas de campo focal e
+rotacao. Retirados Ajustar composicao/Apontar para este enquadramento do painel.
+Entrada antiga beginPlanning(field) redireciona para ajuste de rotacao, sem modo
+de arraste; posicao celestial antiga nao desloca o retangulo. Centro para legado
+GoTo do campo vem do centro atual da vista. Mosaico mantem arraste/rotacao da grade.
+
+Campo/reticulo ocultos fora de planetario e Live View, inclusive foto salva/JPEG;
+painel recolhido e botoes de enquadramento indisponiveis nesses outros contextos.
+CSS impede flash e interceptacao invisivel; observador de modo sincroniza estado.
+Live View usa camada de enquadramento visivel sobre o video e geometria atual
+da imagem, sem alterar stream/captura. Angulo nao acompanha movimento do fundo.
+
+BackupPi fixed-framing-20261220-101840 verificado antes de editar. Edge mobile
+900x410/DPR2.75 e desktop1366x768, todos pedidos da ponte interceptados: centro
+fixo apos pan/posicao antiga, focal altera tamanho, toque unico nao desloca,
+dois dedos giram sem POST, transicoes ceu/live/foto ocultam/restauram corretamente.
+Controles diretos anteriores e bloqueio desconectado tambem passaram; zero erros
+JS, assets e sintaxe validos. Nenhum motor, zero, captura ou Live View real iniciado;
+apenas frontend/testes/documentacao, sem mudar backend ou reiniciar servicos.

@@ -24,11 +24,6 @@
    for(const id of ['catalog','layers','time','sensors'])$('#sky-menu-'+id).onclick=()=>{closeSearch();$('#sky-'+id).click();};
   });
  }
- const composition=document.createElement('div');composition.className='composition-actions';
- composition.innerHTML='<button id="frame-compose" type="button">Ajustar composição</button><button id="frame-point" type="button">Apontar para este enquadramento</button>';
- $('.rotation-actions').before(composition);
- $('#frame-compose').onclick=()=>{closeSearch();beginPlanning('field');};
- $('#frame-point').onclick=()=>$('#sky-plan-goto').click();
  $('#mosaic-place').textContent='Ajustar grade';
  globalThis.skyMenuUI={open,openSearch,closeSearch};
 })();

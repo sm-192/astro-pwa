@@ -4,16 +4,16 @@ const planningState={mode:null,field:null,points:new Map(),gesture:null,snapshot
 const normalizePlanAngle=a=>((a%360)+360)%360;
 function planningBusy(){return rotation.pending||targetSession.pending||bridge.sequence.active;}
 function northAt(view,c){const a=c.ra*Math.PI/12,d=c.dec*Math.PI/180,v=AstroPlanetarium.vector(c.ra,c.dec),n=[-Math.cos(a)*Math.sin(d),-Math.sin(a)*Math.sin(d),Math.cos(d)],p=view.project(c.ra,c.dec),q=view.projectVector(v.map((x,i)=>x+n[i]*1e-5));return p&&q?Math.atan2(q.x-p.x,p.y-q.y)*180/Math.PI:0;}
-function planningCenter(){return planningState.field||{ra:planetariumState.view.ra,dec:planetariumState.view.dec};}
+function planningCenter(){
+ const r=$('#stage');return planetariumState.view.unproject(r.clientWidth/2,r.clientHeight/2)||{ra:planetariumState.view.ra,dec:planetariumState.view.dec};
+}
 function positionPlannedField(){
- const el=$('#fov-frame');let c=null;
- if(planetariumState.active&&planningState.field)c=planetariumState.view.project(planningState.field.ra,planningState.field.dec);
- el.style.left=c?c.x+'px':'50%';el.style.top=c?c.y+'px':'50%';
- if(planningState.field&&planetariumState.active)el.style.visibility=c?'':'hidden';else el.style.visibility='';
+ const el=$('#fov-frame');el.style.left='50%';el.style.top='50%';el.style.visibility='';
 }
 function regeneratePlan(plan,center,angle){return AstroMosaic.createPlan({...plan,...center,label:'Região planejada',targetId:null,angle:normalizePlanAngle(angle)});}
 function planningStatus(message){$('#planning-status').textContent=message;}
 function beginPlanning(mode){
+ if(mode==='field'){planningState.field=null;openFraming(true);return;}
  if(!planetariumState.active||planningBusy()){toast('Abra o planetário e conclua operações pendentes.');return;}
  if(mode==='mosaic'&&(!mosaicState.plan||mosaicStale())){toast('Gere uma grade com o perfil atual primeiro.');return;}
  if(planningState.mode)finishPlanning(false);

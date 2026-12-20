@@ -994,3 +994,15 @@ substituicao rotator-zero-transaction-20261010-042756 (RTC semGPS; sessao20/12).
   explicitos. Itens em captura nao podem ser selecionados ou baixados.
 - Navegacao exclusivamente de leitura. Esta mudanca remove elementos visuais,
   nao pastas, capturas ou dados de sessao do armazenamento.
+
+## 20/12/2026 - Campo do sensor centralizado
+
+- Substitui o arraste livre anterior: enquadramento fixo no centro da area
+  visual. Ajustes opticos de campo de visao/distancia focal e rotacao apenas.
+- Mover o ceu reposiciona o fundo, preservando centro e angulo do retangulo.
+  Gestos de dois dedos ajustam rotacao sem movimentar motores automaticamente.
+- Campo e reticulo aparecem somente no planetario ou Live View; somem ao sair,
+  inclusive ao abrir exposicao salva. O painel recolhe fora desses contextos.
+- Remover controles de composicao/posicionamento livre do campo. Calibracao
+  zero, Girar e Parar continuam ligados ao controle do rotacionador existente.
+- Mosaico continua com posicionamento e rotacao independentes da grade inteira.
