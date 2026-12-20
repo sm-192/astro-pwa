@@ -1303,3 +1303,67 @@ dois dedos giram sem POST, transicoes ceu/live/foto ocultam/restauram corretamen
 Controles diretos anteriores e bloqueio desconectado tambem passaram; zero erros
 JS, assets e sintaxe validos. Nenhum motor, zero, captura ou Live View real iniciado;
 apenas frontend/testes/documentacao, sem mudar backend ou reiniciar servicos.
+
+
+## 20/12/2026 - Foco em desenvolvimento (ainda nao implantado)
+
+Backup Pi focus-ekos-20261220-103350, 9 arquivos verificados. Novos modulos
+focus_control.py/focus_watchdog.py e focus-ui.js locais: foco por passos limitado,
+medicao HFR/autofoco nativo Ekos multitrain, calibracao persistente em run/,
+curva e cancelamento. Ponte readonly_api.py preparada para /pwa/bridge/focus.
+Fixtures verify-focus.py e assets passaram; API/watchdog Linux e browser ainda
+precisam conclusao/verificacao. NAO implantado/reiniciado, nenhum motor/captura.
+Alimentacao real idle/11.803V na ultima consulta. Branch desenvolvimento.
+Contrato Focus nativo e trens opticos consultados somente leitura. Focador
+anunciado LX200 OnStep; posicao0/max100000 nao sao limites fisicos calibrados.
+Usuario informa dificuldade de obter estrelas e pergunta por fotografia diurna:
+proxima extensao deve avaliar contraste/textura/bordas em imagens diurnas,
+separada do HFR estelar; uma foto isolada nao prova foco otimo. Busca por varias
+posicoes, alvo fixo distante/texturizado, exposicao constante e deteccao de quadro
+sem textura/saturado. Validacao final astronomica e folga/curso fisico pendentes.
+Antes de publicar esta etapa, revisar gate/stop, watchdog e contrato nativo,
+exposicao/folga ainda herdadas do perfil Ekos, finalizar fixtures e testes browser.
+
+
+## 20/12/2026 - Painel de foco e avaliacao diurna entregues
+
+Continua a etapa anterior: foco externo OnStep, independente da marca de camera.
+Backend focus_control.py/FOCUS D-Bus multitrain, limites calibrados privados,
+passos manuais, medir HFR/autofoco estelar e curva. Nenhuma posicao/curso fisico
+presumido e nenhum zero/homing automatico. Abrir painel apenas GET.
+
+Novo focus_daylight.py mede gradientes suavizados de pixels sem stretch, ROI
+central25/50/80%, FITS/RAW/JPEG/PNG. Pode analisar foto salva sem camera/motor.
+Busca diurna:9 pontos grossos, ate5 finos, nova foto de confirmacao; exposicao
+fixa e FITS atraves do adaptador existente, alvo foco-diurno. Curso nao se amplia.
+Imagem sem textura/escura/saturada, iluminacao/resolucao alterada, curva plana,
+pico externo ou confirmacao divergente sao inconclusivos. Falta de pico ou quadro
+invalido retorna ao inicio. Indice relativo, nao porcentagem/garantia de infinito.
+
+Watchdog separado por operacao com handshake, EOF/timeout/SIGTERM apenas abortam
+foco; stop HFR mira owner KStars unico. Gate conserva exclusividade ate limpeza,
+STOP prioritario, cancelamento no power prepare. Marker privado focus-active.flag
+conserva bloqueio apos interrupcao; permite reconexao, mas nao novo movimento,
+ate revisar parada. Configuracao run/focus-settings.json nao vai Git.
+
+BackupPi focus-daylight-20261220-144657,8arquivos verificados antes desta rodada;
+backupanterior focus-ekos-20261220-103350,9arquivos. Sem pacotes/firmware/rede/Caddy
+ou servicos originais alterados. Apenas ponte propria recarregada apos confirmar
+ociosidade nativa, camera/live/motores/parcialpolar. HTTP index/app/focus-ui/CSS
+conferidos por hash. Energia daemonidle/11.832V na validacao, monitor preservado.
+
+Fixtures foco/diurno/busca/watchdog/API/readonly/mountlink/rotador/mountAPI/camera/
+powerAPI/assets passaram noPi com equipamentos mockados e imagens sinteticas.
+Edge mobile900x410DPR2.75 e desktop1366x768: configurar, passos, HFR, analise diurna,
+busca FITS e bloqueio desconectado passaram; todos pedidos de equipamentos
+interceptados. Regressao enquadramento/toques/controlesdiretos tambem passou.
+Nenhum disparo, movimento, foco fisico ou conexao de equipamento iniciado.
+
+Estado real atual: Ekos ocioso/desconectado, moduloFocus nao publicado nesta
+sessao; contrato nativo foi lido na rodada anterior. Ponte focus idle/activefalse,
+semcalibracao; faltacanalINDI e mostrada na UI, nao como valor ficticio. Depois de
+instalar motor: calibrar curso/direcao/folga, validar capturas FITS e movimentos
+presencialmente. Exposicao/algoritmo/folga estelares ainda sao do perfil nativo,
+nao todos expostos naPWA. Sem afirmar operacionalidade fisica antes dos testes.
+Uso/limites/dependencias em docs/FOCO.md. Desenvolvimento e GitHub unicamente
+branch desenvolvimento; dados pessoais/diagnosticos reais ficam privados.

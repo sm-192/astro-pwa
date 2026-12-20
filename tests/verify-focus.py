@@ -1,0 +1,185 @@
+"""Focus contract fixtures. No real D-Bus/INDI/camera/motor access."""
+import copy
+from pathlib import Path
+import sys
+import tempfile
+import threading
+import time
+from unittest.mock import patch
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'integration'))
+from camera_control import CameraError
+from focus_control import FocusController
+from operation_gate import OperationGate
+
+
+class Camera:
+    lock = threading.RLock()
+    pending = live = run = None
+
+
+class Native:
+    owner = ':1.99'
+    mode = 'success'
+    commands = []
+    def __init__(self, signals=False):
+        self.callback = None
+        self.count = 0
+        self.started = False
+    def trains(self):
+        return [dict(id='8', name='Focus fixture', camera='Camera', focuser='OnStep')]
+    def idle(self):
+        pass
+    def state(self, train):
+        return 5 if self.started and self.count < 4 else 1 if self.started else 0
+    def prop(self, *args):
+        return 0
+    def call(self, method, *args):
+        self.commands.append(method)
+        if method == 'camera':
+            return 'Camera'
+        if method == 'focuser':
+            return 'OnStep'
+        if method in ['start', 'capture']:
+            self.started = True
+        if method == 'abort':
+            self.started = False
+        return True
+    def listen(self, callback):
+        self.callback = callback
+    def pump(self):
+        self.count += 1
+        if self.mode == 'hang':
+            return
+        self.callback('newStatus', (5,), 'Focus fixture')
+        pos = 500 if self.mode == 'one-position' else 480+self.count*10
+        self.callback('newHFR', 2+abs(self.count-2), pos, 'start' in self.commands, 'Focus fixture')
+        self.callback('newHFR', float('nan'), pos, True, 'Focus fixture')
+        self.callback('newHFR', .1, pos, True, 'Different train')
+        if self.count >= 4:
+            self.callback('newStatus', (1,), 'Focus fixture')
+    def close(self):
+        pass
+
+
+class Lease:
+    completed = 0
+    def __init__(self, *args):
+        pass
+    def complete(self):
+        Lease.completed += 1
+    def abandon(self):
+        pass
+
+
+hw = dict(focuser='OnStep', position=500, maximum=10000, moving=False,
+          conflict=False, cameras=['Camera'])
+settings = dict(train='8', focuser='OnStep', camera='Camera', minimum=100, maximum=1000,
+                step=10, travel=100, tolerance=5)
+
+
+def wait(controller):
+    deadline = time.monotonic()+5
+    while controller.active and time.monotonic() < deadline:
+        time.sleep(.02)
+    assert not controller.active
+
+
+with tempfile.TemporaryDirectory() as temporary, patch('operation_gate.shutting_down', return_value=False), patch('focus_control.shutting_down', return_value=False):
+    gate = OperationGate()
+    c = FocusController(gate, Camera(), None, native=Native, lease=Lease,
+                        settings=Path(temporary)/'focus.json')
+    commands = []
+    c.hardware = lambda name=None: copy.deepcopy(hw)
+    def send(name, group, values, kind='Switch'):
+        commands.append((group, values))
+        if group == 'ABS_FOCUS_POSITION':
+            hw['position'] = values['FOCUS_ABSOLUTE_POSITION']
+    c.send = send
+    def request(action, **body):
+        return c.command(action, dict(requestId='fixture-request-'+str(time.monotonic_ns()), **body))
+    assert c.snapshot()['settings'] is None and not commands and not Native.commands
+    try:
+        request('start')
+        raise AssertionError('uncalibrated focus accepted')
+    except CameraError as error:
+        assert error.code == 'focus-calibration-required'
+    request('configure', settings=settings)
+    assert not commands and not Native.commands
+    assert FocusController(gate, Camera(), None, settings=c.path).config == settings
+    for change in [dict(minimum=-1), dict(step=True), dict(travel=5000), dict(tolerance=float('nan'))]:
+        try:
+            request('configure', settings=dict(settings, **change))
+            raise AssertionError(change)
+        except CameraError:
+            pass
+    request('jog', direction='out', steps=10)
+    wait(c)
+    assert c.state == 'complete' and hw['position'] == 510
+    assert not any(n in Native.commands for n in ['start', 'capture'])
+    request('jog', direction='out', steps=1000)
+    wait(c)
+    assert c.error == 'focus-limit-exceeded'
+    Native.commands.clear()
+    request('start')
+    wait(c)
+    assert c.result['quality'] == 'converged' and len(c.samples) == 4 and Lease.completed >= 2
+    assert c.state == 'complete' and gate.owner is None
+    Native.commands.clear()
+    request('measure')
+    wait(c)
+    assert c.result['quality'] == 'measured' and 'capture' in Native.commands and 'start' not in Native.commands
+    Native.commands.clear()
+    Native.mode = 'one-position'
+    request('start')
+    wait(c)
+    assert c.error == 'focus-insufficient-samples' and c.result is None
+    assert commands[-1][0] == 'FOCUS_ABORT_MOTION'
+    Native.commands.clear()
+    Native.mode = 'hang'
+    request('start')
+    time.sleep(.25)
+    assert c.active and gate.owner
+    try:
+        gate.check('camera')
+        raise AssertionError('camera allowed during focus')
+    except CameraError:
+        pass
+    request('stop')
+    wait(c)
+    assert c.state == 'cancelled' and 'abort' in Native.commands and gate.owner is None
+    Camera.live = object()
+    Native.commands.clear()
+    request('start')
+    wait(c)
+    assert c.error == 'camera-operation-active' and 'start' not in Native.commands
+    Camera.live = None
+    hw['position'] = 110
+    request('start')
+    wait(c)
+    assert c.error == 'focus-travel-exceeds-limits'
+    with patch('focus_control.shutting_down', return_value=True):
+        hw['position'] = 500
+        request('jog', direction='in', steps=10)
+        wait(c)
+        assert c.state == 'cancelled'
+    c.marker.write_text('active\n')
+    recovered = FocusController(gate, Camera(), None, native=Native, lease=Lease, settings=c.path)
+    recovered.hardware, recovered.send = c.hardware, c.send
+    assert recovered.error == 'focus-stop-unconfirmed'
+    gate.inhibit = lambda: recovered.error == 'focus-stop-unconfirmed'
+    try:
+        gate.check('camera')
+        raise AssertionError('capture allowed after interrupted focus')
+    except CameraError:
+        pass
+    with gate.hold('mount-link-connect'):
+        gate.check('mount-link')
+    try:
+        with gate.hold('mount-link-jog'):
+            raise AssertionError('movement allowed before STOP recovery')
+    except CameraError:
+        pass
+    recovered.command('stop', dict(requestId='recover-focus-stop-fixture'))
+    assert recovered.error is None and not recovered.marker.exists()
+    gate.check('camera')
+print('PASS: foco sem hardware; calibracao, limites, HFR, curva, falha, cancelamento e exclusao')

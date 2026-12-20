@@ -1006,3 +1006,25 @@ substituicao rotator-zero-transaction-20261010-042756 (RTC semGPS; sessao20/12).
 - Remover controles de composicao/posicionamento livre do campo. Calibracao
   zero, Girar e Parar continuam ligados ao controle do rotacionador existente.
 - Mosaico continua com posicionamento e rotacao independentes da grade inteira.
+
+
+## Foco - etapa iniciada 20/12/2026
+
+Focador externo OnStep controla motor interno da lente, independente da marca
+da camera. Controles diretos por passos, curso calibrado, parada e autofoco.
+Avaliacao no Pi: HFR de estrelas via Ekos e modo diurno separado por contraste
+de detalhes. Comparar amostras em varias posicoes; quadro sem informacao deve
+ser inconclusivo. Calibrar limites e folga apos instalacao fisica, sem valores
+mecanicos presumidos. Nunca declarar precisao fisica por fixtures simuladas.
+
+Modo diurno: analisar fotografia salva ou capturar uma serie FITS com exposicao
+fixa, ate 9 posicoes grossas, 5 finas e uma confirmacao. Regiao central ajustavel;
+medir contraste de detalhes nos pixels sem stretch. Nao afirmar foco com imagem
+sem textura/saturada/escura, curva plana, pico fora do curso ou confirmacao falha.
+Comparacoes sao relativas a mesma cena, escala e exposicao. Preservar todas as
+capturas de diagnostico. Nao ampliar o curso automaticamente.
+
+Foco estelar nativo continua separado, com HFR e conclusao do Ekos. Calibracao
+privada persiste no Pi, sem marcadores/valores pessoais no Git. Interrupcao da
+ponte conserva bloqueio ate revisao da parada, permitindo reconectar para isso.
+Abrir Foco nunca captura, move, redefine zero ou conecta equipamentos.

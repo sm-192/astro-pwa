@@ -224,7 +224,7 @@ $('#hist-reset').addEventListener('click', () => {
 });
 function utility(title, markup, callback) {
   closeFraming(); hideMount();
-  $('#utility-panel').classList.remove('profile-editor','capture-panel','atlas-panel','mosaic-panel','files-panel');
+  $('#utility-panel').classList.remove('profile-editor','capture-panel','atlas-panel','mosaic-panel','files-panel','focus-panel');
   $('#utility-title').textContent = title; $('#utility-body').innerHTML = markup;
   $('#utility-panel').hidden = false;
   callback?.();
@@ -232,7 +232,7 @@ function utility(title, markup, callback) {
 $('#utility-close').addEventListener('click', () => { $('#utility-panel').hidden = true; setExpanded('#options-button', false); });
 $('#connection-button').addEventListener('click', () => globalThis.ekosSessionUI?.open());
 $('#camera-button').addEventListener('click', () => openCamera());
-$('#focus-button').addEventListener('click',()=>utility('Foco','<p>Focador indisponível.</p>'));
+$('#focus-button').addEventListener('click',()=>globalThis.focusUI?.open());
 $('#atlas-button').addEventListener('click',()=>globalThis.skyMenuUI?skyMenuUI.open():showPlanetarium());
 $('#solve-button').addEventListener('click', () => globalThis.plateAlignmentUI?.open());
 function options() {

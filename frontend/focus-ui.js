@@ -1,0 +1,164 @@
+/* Focus uses explicit local commands; opening the panel only reads status. */
+'use strict';
+(function(){
+ const camera=cameraControl;
+ let data=null,pending=false,reading=null,note='',generation=0,mode='stars';
+ const daylight=()=>mode==='daylight';
+ const reasons={'invalid-image':'Imagem inválida para medição.','unknown-range':'A imagem não informa uma faixa de intensidade confiável. Use RAW ou FITS inteiro.',
+  'no-texture':'Poucos detalhes na região. Aponte para um alvo com textura.',exposure:'Ajuste a exposição: imagem escura ou saturada.',
+  'insufficient-samples':'Amostras insuficientes.','duplicate-position':'Posições repetidas na série.',
+  'exposure-changed':'A iluminação variou entre as fotos. Repita com exposição e cena estáveis.',
+  'peak-outside-range':'O melhor ponto ficou fora do intervalo. Ajuste a posição inicial ou o curso.',
+  'flat-curve':'A curva não separou um melhor ponto de foco.','image-scale-changed':'A resolução mudou durante a série. Repita sem alterar a câmera.',
+  'confirmation-failed':'A nova foto não confirmou a nitidez. Confira estabilidade e folga.'};
+ const errors={
+  'mount-channel-disconnected':'Conecte a OnStep e o Ekos para controlar o foco.',
+  'mount-channel-stale':'Sem leitura recente da OnStep. Confira a conexão.',
+  'camera-not-armed':'Prepare a câmera no painel Câmera antes de focar.',
+  'invalid-settings':'Revise o formato e os parâmetros no painel Câmera.',
+  'subsecond-preset-required':'Escolha um tempo de exposição suportado pela câmera.',
+  'capture-ownership-lost':'A fila da câmera mudou. Confira a captura antes de repetir.',
+  'focus-analysis-busy':'Aguarde a análise da imagem anterior.',
+  'image-decode-failed':'Não foi possível ler a imagem. Use um arquivo completo das capturas.',
+  'image-format-unsupported':'Use FITS, RAW, JPEG ou PNG para avaliar a nitidez.',
+  'file-unavailable':'Arquivo indisponível. Confira o caminho nas capturas.',
+  'invalid-path':'Informe um caminho relativo à pasta de capturas.',
+  'focus-calibration-required':'Configure o curso útil do motor antes de mover.',
+  'focus-device-unavailable':'Conecte a OnStep para acessar o focador.',
+  'focus-train-unavailable':'Selecione um perfil óptico do Ekos com o focador conectado.',
+  'focus-camera-unavailable':'O perfil óptico de foco precisa da câmera conectada.',
+  'focus-unavailable':'Foco indisponível. Confira a conexão do Ekos.',
+  'ekos-not-ready':'Conecte o Ekos para acessar o foco.',
+  'focus-limit-exceeded':'O movimento ultrapassaria o curso configurado.',
+  'focus-travel-exceeds-limits':'A posição atual não tem margem para esse curso de autofoco.',
+  'invalid-focus-settings':'Revise o curso, o passo e a tolerância.',
+  'autofocus-failed':'O Ekos não encontrou um foco válido. Confira estrelas, exposição e curso.',
+  'focus-insufficient-samples':'Amostras insuficientes para confirmar o foco.',
+  'focus-timeout':'Tempo de foco esgotado. Foi solicitada parada.',
+  'focus-stop-unconfirmed':'Parada não confirmada. Confira o equipamento.',
+  'focus-response-uncertain':'Sem confirmação do Ekos. Confira o estado antes de repetir.',
+  'focus-settings-unconfirmed':'O Ekos não confirmou os parâmetros de foco.',
+  'focus-contract-unavailable':'Esta versão do Ekos não oferece o contrato de foco necessário.',
+  'camera-operation-active':'Encerre a captura ou o Live View antes de focar.',
+  'equipment-operation-active':'Aguarde a operação em andamento.',
+  'focus-operation-active':'Aguarde o foco atual ou use Parar.',
+  'scheduler-not-idle':'O agendador do Ekos está em uso.',
+  'cancelled':'Foco interrompido.',
+  'system-shutting-down':'O sistema está desligando.'
+ };
+ const url=action=>{
+  const u=new URL('bridge/focus'+(action?'/'+action:''),location.href);
+  if(u.origin!==location.origin||!u.pathname.startsWith('/pwa/bridge/focus'))throw Error('Endereço de foco inválido.');
+  return u;
+ };
+ const id=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
+ const $f=selector=>document.querySelector('#focus-controls '+selector);
+ function graph(){
+  const svg=$f('#focus-curve');if(!svg)return;
+  svg.replaceChildren();const samples=(data?.samples||[]).map(s=>({...s,value:daylight()?s.score:s.hfr})).filter(s=>Number.isFinite(s.position)&&Number.isFinite(s.value));
+  if(!samples.length)return;
+  const xs=samples.map(s=>s.position),ys=samples.map(s=>s.value),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+  const points=samples.map(s=>[12+276*(s.position-minX)/Math.max(1,maxX-minX),78-66*(s.value-minY)/Math.max(.1,maxY-minY)]);
+  const node=(tag,attrs)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v]of Object.entries(attrs))n.setAttribute(k,v);svg.append(n);};
+  node('polyline',{points:points.map(p=>p.join(',')).join(' '),fill:'none',stroke:'#009933','stroke-width':1.5});
+  for(const [cx,cy]of points)node('circle',{cx,cy,r:2.5,fill:'#bce8ca'});
+ }
+ function render(){
+  if(!$f('#focus-status'))return;
+  const hw=data?.hardware,configured=Boolean(data?.settings),busy=pending||data?.active,ready=Boolean(hw)&&configured;
+  $f('#focus-position').textContent=Number.isFinite(hw?.position)?Math.round(hw.position).toLocaleString('pt-BR'):'—';
+  const last=data?.samples?.at(-1)||data?.result,value=daylight()?last?.score:last?.hfr;
+  $f('#focus-hfr').parentElement.firstChild.textContent=daylight()?'Nitidez ':'HFR ';
+  $f('#focus-hfr').textContent=Number.isFinite(value)?value.toLocaleString('pt-BR',{maximumFractionDigits:2})+(daylight()?'':' px'):'—';
+  $f('#focus-day-controls').hidden=!daylight();
+  $f('#focus-mode').disabled=busy;
+  $f('#focus-analyze').disabled=pending||data?.active||!$f('#focus-path').value;
+  $f('#focus-samples').textContent=String(data?.samples?.length||0);
+  for(const button of document.querySelectorAll('#focus-controls [data-focus-jog]'))button.disabled=!ready||busy||hw.moving;
+  const train=data?.trains?.find(t=>t.id===data?.settings?.train);
+  const cameraReady=ready&&train?.camera===data?.settings?.camera&&hw.cameras?.includes(train.camera);
+  $f('#focus-measure').disabled=!cameraReady||busy||hw?.moving;
+  $f('#focus-start').disabled=!cameraReady||busy||hw?.moving;
+  $f('#focus-stop').disabled=!hw;
+  $f('#focus-save').disabled=!hw||busy;
+  $f('#focus-configuration').querySelectorAll('input,select').forEach(el=>el.disabled=busy);
+  const states={preparing:'Preparando foco…',moving:'Ajustando posição…',measuring:'Medindo estrelas…',autofocus:'Ajustando foco…',cancelled:'Foco interrompido.'};
+  const quality=(data?.mode||'stars')===mode?data?.result?.quality:null;
+  $f('#focus-status').textContent=note||(data?.error?errors[data.error]||'Não foi possível concluir o foco.':
+   data?.active?states[data.state]||'Focando…':quality==='converged'?'Autofoco concluído.':quality==='measured'?'HFR medido; execute o autofoco para buscar o melhor ponto.':
+   !configured?'Configure o curso útil após instalar o motor.':!cameraReady?'Conecte a câmera e associe-a ao perfil óptico de foco no Ekos.':'Pronto.');
+  if(!note&&!data?.error&&!data?.active&&daylight()&&data?.mode==='daylight'){
+   if(quality==='inconclusive')$f('#focus-status').textContent=reasons[data.result.reason]||'Medição inconclusiva.';
+   else if(quality==='measured')$f('#focus-status').textContent='Nitidez medida. Valores maiores indicam mais detalhe na mesma cena e região.';
+   else if(quality==='converged')$f('#focus-status').textContent='Melhor foco da série confirmado com nova foto.';
+  }
+  graph();
+ }
+ async function refresh(){
+  if(reading)return reading;
+  reading=(async()=>{
+   try{const response=await fetch(url(),{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(12000)});if(!response.ok)throw Error();data=await response.json();}
+   catch{data=null;note='Sem leitura do foco. Nenhum movimento será iniciado.';}
+   render();
+  })();
+  try{await reading;}finally{reading=null;}
+ }
+ async function command(action,extra={}){
+  if(pending&&action!=='stop')return;
+  if(!data?.csrf){note='Aguarde a leitura do foco.';render();return;}
+  pending=true;note=action==='stop'?'Solicitando parada…':'Enviando…';render();
+  try{
+   const response=await fetch(url(action),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Astroberry-CSRF':data.csrf},body:JSON.stringify({...extra,requestId:id()}),signal:AbortSignal.timeout(12000)});
+   const value=await response.json();if(!response.ok)throw Error(errors[value.error]||'Comando de foco não confirmado.');
+   note=action==='configure'?'Configuração salva.':action==='stop'?'Parada solicitada.':'';
+   if(reading)await reading;await refresh();
+  }catch(error){note=error.message;}
+  finally{pending=false;render();}
+ }
+ function fill(){
+  if(!$f('#focus-train'))return;
+  const settings=data?.settings||{},trains=data?.trains||[],select=$f('#focus-train');
+  select.replaceChildren();
+  if(!trains.length){const option=document.createElement('option');option.textContent='Nenhum perfil com focador';option.value='';select.append(option);}
+  for(const train of trains){const option=document.createElement('option');option.value=train.id;option.textContent=train.name;select.append(option);}
+  if(trains.some(t=>t.id===settings.train))select.value=settings.train;
+  const cameras=$f('#focus-camera');cameras.replaceChildren();
+  const names=new Set([...(data?.hardware?.cameras||[]),settings.camera,...trains.map(t=>t.camera)].filter(n=>n&&n!=='--'));
+  const empty=document.createElement('option');empty.value='--';empty.textContent='Selecionar câmera';cameras.append(empty);
+  for(const name of names){const option=document.createElement('option');option.value=name;option.textContent=name;cameras.append(option);}
+  cameras.value=settings.camera||trains.find(t=>t.id===select.value)?.camera||'--';
+  select.onchange=()=>{cameras.value=trains.find(t=>t.id===select.value)?.camera||'--';};
+  for(const key of ['minimum','maximum','step','travel','tolerance'])$f('[name='+key+']').value=settings[key]??'';
+  $f('#focus-step').value=settings.step||10;
+  $f('#focus-configuration').open=!data?.settings;
+ }
+ async function open(){
+  const token=++generation;note='';
+  utility('Foco','<section id="focus-controls"><div class="focus-readouts"><span>Posição <strong id="focus-position">—</strong></span><span>HFR <strong id="focus-hfr">—</strong></span><span>Amostras <strong id="focus-samples">0</strong></span></div><div class="focus-manual"><button type="button" data-focus-jog="in">− Dentro</button><label>Passos<input id="focus-step" type="number" min="1" max="10000" value="10" step="1"></label><button type="button" data-focus-jog="out">Fora +</button></div><svg id="focus-curve" viewBox="0 0 300 90" role="img" aria-label="Curva HFR por posição do motor"></svg><div class="focus-actions"><button id="focus-measure" type="button">Medir foco</button><button id="focus-start" type="button" class="green">Autofoco</button><button id="focus-stop" type="button">Parar</button></div><p id="focus-status" role="status" aria-live="polite">Consultando foco…</p><details id="focus-configuration"><summary>Configuração do foco</summary><form id="focus-settings"><label>Perfil óptico<select id="focus-train"></select></label><label>Câmera do perfil<select id="focus-camera"></select></label><div class="focus-settings-grid"><label>Limite mínimo<input name="minimum" type="number" min="0" max="10000000" step="1" required></label><label>Limite máximo<input name="maximum" type="number" min="1" max="10000000" step="1" required></label><label>Passo de busca<input name="step" type="number" min="1" max="10000" step="1" required></label><label>Curso de busca ±<input name="travel" type="number" min="2" max="100000" step="1" required></label><label>Tolerância HFR (%)<input name="tolerance" type="number" min="0.1" max="20" step="0.1" required></label></div><p>Use os limites de curso calibrados da lente. No modo estelar, exposição e folga seguem o perfil de foco do Ekos.</p><button id="focus-save" type="submit">Salvar configuração</button></form></details></section>');
+  $('#utility-panel').classList.add('focus-panel');
+  const modes=document.createElement('div');
+  modes.innerHTML='<label class="focus-mode-label">Avaliação<select id="focus-mode"><option value="stars">Estrelas · HFR</option><option value="daylight">Diurno · nitidez</option></select></label><div id="focus-day-controls" hidden><div class="focus-settings-grid"><label>Exposição · s<input id="focus-day-exposure" type="number" min="0.00001" max="10" step="any" value="0.01"></label><label>Região central<select id="focus-roi"><option value="0.25">25%</option><option value="0.5" selected>50%</option><option value="0.8">80%</option></select></label></div><details><summary>Analisar foto salva</summary><label>Caminho nas capturas<input id="focus-path" placeholder="alvo_data/light/foto.fits" maxlength="1024"></label><button id="focus-analyze" type="button">Analisar foto</button></details></div>';
+  $('#focus-controls').prepend(modes);$f('#focus-mode').value=mode;
+  $f('#focus-mode').onchange=event=>{mode=event.target.value;note='';render();};
+  $f('#focus-path').value=globalThis.imagePreviewUI?.current||(typeof camera!=='undefined'?camera.data?.run?.latestImage:'')||'';
+  $f('#focus-path').oninput=render;
+  $f('#focus-analyze').onclick=()=>command('day-analyze',{path:$f('#focus-path').value,roi:Number($f('#focus-roi').value)});
+  for(const button of document.querySelectorAll('[data-focus-jog]'))button.onclick=()=>command('jog',{direction:button.dataset.focusJog,steps:Number($f('#focus-step').value)});
+  const evaluate=action=>{
+   if(!daylight())return command(action);
+   if(!$f('#focus-day-exposure').reportValidity())return;
+   if(typeof camera==='undefined'||!camera.data?.ready){note='Conecte e configure a câmera.';render();return;}
+   return command(action==='start'?'day-start':'day-measure',{roi:Number($f('#focus-roi').value),settings:{...camera.settings,camera:camera.data.camera,exposure:Number($f('#focus-day-exposure').value),quantity:1,frameType:'LIGHT',encoding:'FITS',target:'foco-diurno'}});
+  };
+  $f('#focus-measure').onclick=()=>evaluate('measure');$f('#focus-start').onclick=()=>evaluate('start');$f('#focus-stop').onclick=()=>command('stop');
+  $f('#focus-settings').onsubmit=event=>{
+   event.preventDefault();const train=data?.trains?.find(t=>t.id===$f('#focus-train').value);if(!train){note='Selecione um perfil óptico com focador.';render();return;}
+   const settings={train:train.id,focuser:train.focuser,camera:$f('#focus-camera').value||'--'};
+   for(const key of ['minimum','maximum','step','travel','tolerance'])settings[key]=Number($f('[name='+key+']').value);
+   command('configure',{settings});
+  };
+  render();await refresh();if(token===generation){fill();render();}
+ }
+ setInterval(()=>{if(!document.hidden&&($f('#focus-status')&&!$('#utility-panel').hidden||data?.active)){note='';refresh();}},1000);
+ globalThis.focusUI={open,refresh};
+})();
