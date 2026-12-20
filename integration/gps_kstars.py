@@ -36,17 +36,24 @@ class NativeObserver:
         self.owner = str(self.bus.get_name_owner('org.kde.kstars'))
         self.root = self.bus.get_object(self.owner, '/KStars', introspect=False)
 
-    def idle(self):
+    def idle(self, *, manual_camera_train=False):
         p = self.bus.get_object(self.owner, '/KStars/Ekos', introspect=False)
         def prop(proxy, interface, name):
             return int(proxy.Get(interface, name,
                 dbus_interface='org.freedesktop.DBus.Properties', timeout=2))
         states = [prop(p, 'org.kde.kstars.Ekos', k) for k in ['ekosStatus', 'indiStatus']]
         # Pending, partial connection or an error is not an idle session.
-        if states not in ([0, 0], [2, 2]):
+        if manual_camera_train:
+            # Only the short manual focus path verifies the stationary OnStep
+            # independently when it is absent from the active camera train.
+            if states not in ([2, 1], [2, 2]):
+                return False
+        elif states not in ([0, 0], [2, 2]):
             return False
         tree = ET.fromstring(p.Introspect(dbus_interface='org.freedesktop.DBus.Introspectable', timeout=2))
         children = {n.get('name') for n in tree.findall('node')}
+        if manual_camera_train and not {'Mount','Scheduler','Capture','Focus'} <= children:
+            return False
         allowed = {'Scheduler': {0}, 'Capture': {0, 6, 19},
                    'Focus': {0, 1, 2, 3}, 'Align': {0, 1, 2, 3},
                    'Guide': {0, 1, 2, 3, 10, 11}}
@@ -78,7 +85,9 @@ class NativeObserver:
             return True
         if 'Mount' in children:
             proxy = self.bus.get_object(self.owner, '/KStars/Ekos/Mount', introspect=False)
-            if prop(proxy, 'org.kde.kstars.Ekos.Mount', 'slewStatus') not in [0, 1]:
+            if manual_camera_train and prop(proxy,'org.kde.kstars.Ekos.Mount','status') not in [0,4]:
+                return False
+            if prop(proxy, 'org.kde.kstars.Ekos.Mount', 'slewStatus') not in ([0,1,3] if manual_camera_train else [0,1]):
                 return False
             try:
                 if prop(proxy, 'org.kde.kstars.Ekos.Mount', 'meridianFlipStatus') != 0:

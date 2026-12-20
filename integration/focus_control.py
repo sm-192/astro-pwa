@@ -92,6 +92,27 @@ class NativeFocus:
         if not NativeObserver().idle():
             raise CameraError('equipment-operation-active')
 
+    def manual_idle(self, name):
+        from ekos_session import SessionBus, profiles
+        from gps_kstars import NativeObserver
+        bus=SessionBus();bus.bind()
+        if bus.owner!=self.owner:raise CameraError('focus-ownership-lost')
+        record=bus.active_camera_record(profiles())
+        if record['attachOnly'] or self.trains():raise CameraError('focus-train-unavailable')
+        camera=record['expectedCamera']
+        if bus.indi('getSwitch',camera,'CONNECTION','CONNECT')!='On':
+            raise CameraError('focus-camera-unavailable')
+        # Guard native getters until the active Capture widget exists.
+        train=bus.active_capture_trains()
+        if len(train)!=1 or train[0][1]!=camera or bus._run([self.owner,'/KStars/Ekos/Capture',
+                'org.kde.kstars.Ekos.Capture.findCameraPosition',train[0][0],'false'])!='0':
+            raise CameraError('capture-train-unavailable')
+        observer=NativeObserver()
+        if observer.owner!=self.owner or not observer.idle(manual_camera_train=True):
+            raise CameraError('equipment-operation-active')
+        if bus.verify_attached_mount(camera=True)!=name:
+            raise CameraError('focus-device-unavailable')
+
     def assign_camera(self, train, camera):
         path = '/KStars/Ekos/OpticalTrain/'+train['id']
         proxy = self.bus.get_object(self.owner, path, introspect=False)
@@ -252,8 +273,10 @@ class FocusController:
                 return dict(accepted=True, job=key)
             if action == 'stop':
                 self.cancel.set()
-                if self.active and self.config:
-                    self.send(self.config['focuser'], 'FOCUS_ABORT_MOTION', dict(ABORT='On'))
+                if self.active:
+                    # The owning worker verifies the stop and clears its marker.
+                    name=self.config['focuser'] if self.config else self.hardware()['focuser']
+                    self.send(name, 'FOCUS_ABORT_MOTION', dict(ABORT='On'))
                 else:
                     # Stop is also available for a manually initiated native focus movement.
                     hw = self.hardware()
@@ -272,7 +295,10 @@ class FocusController:
                         time.sleep(.1)
                     native = self.native()
                     try:
-                        native.idle()
+                        if not self.config and not native.trains():
+                            native.manual_idle(hw['focuser'])
+                        else:
+                            native.idle()
                     finally:
                         native.close()
                     self.marker.unlink(missing_ok=True)
@@ -329,13 +355,14 @@ class FocusController:
                 return dict(accepted=True)
             config=copy.deepcopy(self.config)
             if action=='nudge':
+                if config:raise CameraError('invalid-focus-settings',400)
                 integer(body['steps'],1,10)
                 hw=self.hardware()
                 native=self.native()
-                try:trains=[t for t in native.trains() if t['focuser']==hw['focuser']]
+                try:trains=native.trains()
                 finally:native.close()
-                if len(trains)!=1:raise CameraError('focus-train-unavailable')
-                t=trains[0]
+                if len(trains)>1 or trains and trains[0]['focuser']!=hw['focuser']:raise CameraError('focus-train-unavailable')
+                t=trains[0] if trains else dict(id=None,focuser=hw['focuser'],camera=None)
                 # Controller limits only; not a saved or inferred lens calibration.
                 config=dict(train=t['id'],focuser=t['focuser'],camera=t['camera'],minimum=0,
                             maximum=hw['maximum'],step=1,travel=2,tolerance=5)
@@ -391,12 +418,16 @@ class FocusController:
             if config['maximum'] > hw['maximum'] or not config['minimum'] <= hw['position'] <= config['maximum']:
                 raise CameraError('focus-limit-exceeded')
             native = self.native(signals=True)
-            native.idle()
-            trains = native.trains()
-            train = next((t for t in trains if t['id'] == config['train'] and t['focuser'] == name), None)
-            if not train or native.state(train['name']) not in TERMINAL:
-                raise CameraError('focus-train-unavailable')
-            self.native_owner, self.train_name = native.owner, train['name']
+            if action=='nudge' and config['train'] is None:
+                native.manual_idle(name)
+                self.native_owner,self.train_name=native.owner,None
+            else:
+                native.idle()
+                trains = native.trains()
+                train = next((t for t in trains if t['id'] == config['train'] and t['focuser'] == name), None)
+                if not train or native.state(train['name']) not in TERMINAL:
+                    raise CameraError('focus-train-unavailable')
+                self.native_owner, self.train_name = native.owner, train['name']
             if int(native.prop('/KStars/Ekos/Scheduler', 'org.kde.kstars.Ekos.Scheduler', 'status')) != 0:
                 raise CameraError('scheduler-not-idle')
             if self.cancel.is_set() or shutting_down():
@@ -412,12 +443,17 @@ class FocusController:
                 self.state = 'complete'
                 return
             if action in ['jog','nudge']:
+                hw=self.hardware(name)
+                if hw['moving'] or hw['conflict'] or not config['minimum']<=hw['position']<=config['maximum']:
+                    raise CameraError('equipment-operation-active')
                 target = hw['position'] + body['steps'] * (1 if body['direction'] == 'out' else -1)
                 if not config['minimum'] <= target <= min(config['maximum'], hw['maximum']):
                     raise CameraError('focus-limit-exceeded')
                 self.state = 'moving'
                 lease = self.lease(name, 2 if action=='nudge' else 32)
                 self.mark_active()
+                if self.cancel.is_set() or shutting_down():
+                    raise CameraError('cancelled')
                 issued = True  # An uncertain write must still be followed by STOP.
                 self.send(name, 'ABS_FOCUS_POSITION', dict(FOCUS_ABSOLUTE_POSITION=target), 'Number')
                 deadline = time.monotonic()+(2 if action=='nudge' else 30)
@@ -425,7 +461,7 @@ class FocusController:
                     if self.cancel.wait(.15) or shutting_down():
                         raise CameraError('cancelled')
                     at = self.hardware(name)
-                    if not at['moving'] and abs(at['position']-target) <= 1:
+                    if not at['moving'] and at['position']==target:
                         self.state = 'complete'
                         break
                     if time.monotonic() > deadline:

@@ -65,12 +65,15 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
   await until("document.querySelector('#focus-train')?.options.length===1");
   assert.equal(posts.length,0,'opening focus sent a command');
   assert(await value("document.querySelector('#focus-start').disabled"));
-  assert(await value("document.querySelector('#focus-configuration').open"));
+  assert(await value("!document.querySelector('#focus-advanced').open&&!document.querySelector('#focus-configuration').open"));
+  assert(await value("document.querySelector('#focus-step').value==='1'&&document.querySelector('#focus-stop').offsetWidth>0"));
+  await value("document.querySelector('#focus-step').value='10';document.querySelector('#focus-step').dispatchEvent(new Event('input'))");
   assert(await value("document.querySelector('#focus-step').max==='10'&&!document.querySelector('[data-focus-jog=out]').disabled"));
   await value("document.querySelector('[data-focus-jog=out]').click()");
   await until("!document.querySelector('[data-focus-jog=out]').disabled");
   assert.equal(posts.at(-1).path,'/pwa/bridge/focus/nudge');assert.equal(posts.at(-1).input.steps,10);
   posts.length=0;
+  await value("document.querySelector('#focus-advanced > summary').click();document.querySelector('#focus-configuration > summary').click()");
 
   await value("document.querySelector('[name=minimum]').value=100;document.querySelector('[name=maximum]').value=1000;document.querySelector('[name=step]').value=10;document.querySelector('[name=travel]').value=100;document.querySelector('[name=tolerance]').value=5;document.querySelector('#focus-camera').value='Camera';document.querySelector('#focus-settings').requestSubmit()");
   await until("!document.querySelector('#focus-start').disabled");
@@ -96,6 +99,12 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
   await value('focusUI.refresh()');assert(await value("document.querySelector('#focus-start').disabled&&document.querySelector('[data-focus-jog=in]').disabled"));
   await send('Emulation.setDeviceMetricsOverride',{width:1366,height:768,deviceScaleFactor:1,mobile:false});
   assert(await value("document.querySelector('#focus-controls').getBoundingClientRect().width>200"));
+  await value("openProfiles();document.querySelector('#profile-copy').click()");
+  assert(await value("document.querySelector('#profile-name').value.endsWith('cópia')&&document.querySelector('#profile-camera').value!==''"));
+  const previous=await value("JSON.stringify(profiles.active())");
+  await value("document.querySelector('#profile-name').value='Lente 250';document.querySelector('#profile-focal').value=250;document.querySelector('#profile-form').requestSubmit()");
+  assert(await value("profiles.active().focalLength===250&&profiles.list().length===2"));
+  assert.equal(await value("JSON.stringify(profiles.list()[0])"),previous);
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS: foco mobile/desktop; abrir sem POST, calibrar, passos, HFR, curva e bloqueio desconectado; ponte totalmente simulada');
  }finally{closing=true;if(ws?.readyState===1){try{await Promise.race([send('Browser.close'),wait(2000)]);}catch{}ws.close();}browser.kill();

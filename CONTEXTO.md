@@ -1544,3 +1544,15 @@ Testes isolados cobrem as duas ordens e recusas por movimento, driver e owner.
 Para foco nativo ainda e necessario o trem com focador PWA OnStep GPS. Sem
 validacao fisica do foco, sem autorizar movimento. Backup compartilhado verificado
 no Pi backups/shared-camera-20261010-043659, RTC sem fix.
+
+20/12/2026 - Painel Foco manual: posicao, menos/mais e Parar; inicial 1 passo.
+Autofoco/analise e busca avancada recolhidos. Duplicar perfil de enquadramento
+em Ajustes > Equipamentos preserva original, copia editavel no navegador.
+Nao cria perfis de drivers Ekos nem salva limites de foco por distancia focal.
+Sem calibracao: apenas 1..10 passos, watchdog 2s. Sem focador no trem ativo
+Camera USB, manual verifica trem, widget, OnStep unica parada no mesmo owner,
+modulos/INDI ociosos, sem captura ou video. Nao muda perfil. GPS continua com
+guarda original. Leitura manual_idle real aprovada com Canon e OnStep, posicao
+0 no controlador (nao e zero mecanico). Nenhum movimento, disparo ou calibracao.
+Fixtures de foco, GPS, perfis, assets e navegador passaram. Primeiro movimento
+fisico ainda requer autorizacao individual. Backup simple-focus-20261010-044304.

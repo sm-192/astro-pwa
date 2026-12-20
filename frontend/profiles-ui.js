@@ -33,11 +33,13 @@ function openProfiles() { openProfileEditor(null); }
 function openObservedProfile(draft) { openProfileEditor(draft); }
 function openProfileEditor(draft = null) {
   const markup = '' +
+    '<p class="hint">Perfis de enquadramento salvos neste navegador. Para conectar equipamentos, use Conexão.</p>'+
     '<label>Perfis salvos<select id="profile-select" aria-label="Selecionar perfil salvo"></select></label>' +
     '<div class="profile-buttons"><button id="profile-use" type="button">Usar selecionado</button><button id="profile-new" type="button">Novo perfil</button></div>' +
-    '<div class="profile-buttons"><button id="profile-export" type="button">Exportar JSON</button><button id="profile-import" type="button">Importar JSON</button></div>' +
+    '<button id="profile-copy" type="button">Duplicar perfil selecionado</button>'+
+    '<details><summary>Importar ou exportar</summary><div class="profile-buttons"><button id="profile-export" type="button">Exportar JSON</button><button id="profile-import" type="button">Importar JSON</button></div>' +
     '<input id="profile-file" type="file" accept=".json,application/json" hidden aria-label="Arquivo de perfis para importar">' +
-    '<p class="hint">Exporte os perfis salvos para guardar uma cópia. Importar adiciona cópias, sem substituir perfis ou ativá-los.</p>' +
+    '<p class="hint">A importação adiciona cópias sem trocar o perfil ativo.</p></details>' +
     '<form id="profile-form"><label>Nome do perfil<input id="profile-name" required maxlength="80" autocomplete="off"></label>' +
     '<fieldset><legend>Câmera</legend><label>Tipo<select id="profile-type"><option value="dslr">DSLR / mirrorless</option><option value="dedicated">Câmera dedicada</option></select></label>' +
     '<label>Modelo<input id="profile-camera" required maxlength="80" autocomplete="off"></label>' +
@@ -48,7 +50,7 @@ function openProfileEditor(draft = null) {
     '<label>Montagem<input id="profile-mount" maxlength="80" placeholder="Não configurada"></label>' +
     '<label>Conexão da montagem<select id="profile-mount-transport"><option value="unspecified">Não definida</option><option value="bluetooth">Bluetooth</option><option value="usb">USB / serial</option><option value="network">Rede</option></select></label>' +
     '<label id="profile-bluetooth-label">Tipo de Bluetooth<select id="profile-bluetooth-mode"><option value="unconfirmed">A confirmar no equipamento</option><option value="classic-serial">Clássico / serial</option><option value="ble">BLE</option></select></label>' +
-    '<p class="hint">A montagem deste projeto usa Bluetooth. Este campo só registra o transporte: não faz busca, pareamento ou conexão. A ligação futura será pelo Pi e pelo driver INDI/Ekos.</p>' +
+    '<p class="hint">O pareamento é feito no painel Bluetooth.</p>' +
     '<label>Foco<input id="profile-focus" maxlength="80" placeholder="Manual / não configurado"></label>' +
     '<label>Rotador<input id="profile-rotator" maxlength="80" placeholder="Não configurado"></label></fieldset>' +
     '<button class="green" type="submit">Salvar e usar perfil</button><button id="profile-cancel" type="button">Descartar edição</button></form>' +
@@ -124,6 +126,14 @@ function openProfileEditor(draft = null) {
     select.addEventListener('change', () => {
       if (!mayDiscard()) { select.value = editingId || profiles.activeId; return; }
       fill(selected()); status('Editando perfil salvo. Use ou salve para ativar.');
+    });
+    $('#profile-copy').addEventListener('click', () => {
+      const original=selected();
+      if(!original){status('Selecione um perfil salvo para duplicar.');return;}
+      if(!mayDiscard())return;
+      fill({...original,id:'',name:original.name.slice(0,72)+' · cópia'});
+      select.value='';dirty=true;status('Dê um nome à cópia e ajuste a distância focal.');
+      $('#profile-name').focus();$('#profile-name').select();
     });
     $('#profile-new').addEventListener('click', () => {
       if (!mayDiscard()) return;

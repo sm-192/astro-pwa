@@ -108,6 +108,21 @@ with tempfile.TemporaryDirectory() as temporary, patch('operation_gate.shutting_
     wait(c)
     assert c.config is None and hw['position']==502 and Lease.durations[-1]==2
     assert not c.path.exists(), 'uncalibrated nudge persisted invented calibration'
+    with patch.object(Native,'trains',return_value=[]),patch.object(Native,'manual_idle',create=True) as check:
+        request('nudge',direction='in',steps=1)
+        wait(c)
+        check.assert_called_once_with('OnStep')
+        assert hw['position']==501 and c.state=='complete' and Lease.durations[-1]==2
+        check.side_effect=CameraError('equipment-operation-active')
+        count=len(commands)
+        request('nudge',direction='out',steps=1)
+        wait(c)
+        assert len(commands)==count and c.error=='equipment-operation-active'
+        check.side_effect=None
+        hw['position']=0
+        request('nudge',direction='in',steps=1)
+        wait(c)
+        assert len(commands)==count and c.error=='focus-limit-exceeded'
     try:
         request('nudge', direction='out', steps=11)
         raise AssertionError('oversized uncalibrated step accepted')
@@ -117,6 +132,11 @@ with tempfile.TemporaryDirectory() as temporary, patch('operation_gate.shutting_
     request('configure', settings=settings)
     assert not commands and not Native.commands
     assert FocusController(gate, Camera(), None, settings=c.path).config == settings
+    try:
+        request('nudge',direction='out',steps=1)
+        raise AssertionError('manual nudge bypassed configured limits')
+    except CameraError as error:
+        assert error.code=='invalid-focus-settings'
     for change in [dict(minimum=-1), dict(step=True), dict(travel=5000), dict(tolerance=float('nan'))]:
         try:
             request('configure', settings=dict(settings, **change))

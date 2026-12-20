@@ -53,6 +53,12 @@ class Proxy:
 guard=object.__new__(NativeObserver);guard.owner=':fixture';guard.bus=SimpleNamespace(get_object=lambda owner,path,**kw:Proxy(path))
 device_state={};switches={}
 assert guard.idle()  # Connected and truly idle is allowed.
+states.update({'indiStatus':1,'Mount.status':0,'Mount.slewStatus':3})
+assert not guard.idle() and guard.idle(manual_camera_train=True)
+for key,value in [('Mount.status',2),('Mount.slewStatus',2),('Capture.status',2),('Focus.status',5),('indiStatus',3)]:
+ old=states[key];states[key]=value;assert not guard.idle(manual_camera_train=True);states[key]=old
+device_state['EQUATORIAL_EOD_COORD']='Busy';assert not guard.idle(manual_camera_train=True);device_state.clear()
+states.update({'indiStatus':2,'Mount.slewStatus':0})
 for key,value in [('ekosStatus',1),('indiStatus',3),('Scheduler.status',2),('Capture.status',2),('Capture.status',4),('Focus.status',5),('Align.status',7),('Guide.status',12),('Mount.slewStatus',2),('Mount.meridianFlipStatus',1)]:
  old=states[key];states[key]=value;assert not guard.idle(),key;states[key]=old
 device_state['CCD_EXPOSURE']='Busy';assert not guard.idle();device_state.clear()
