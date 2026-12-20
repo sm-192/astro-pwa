@@ -125,10 +125,13 @@ class ProfileStore:
             catalog=read_catalog(c,self.ccds)
             check(body.get('revision')==catalog['revision'],'profiles-changed')
             op=body.get('operation')
-            check(op in ('create','edit','delete') and type(body.get('id')) is int)
+            check(op in ('create','edit','delete','select') and type(body.get('id')) is int)
             pid=body['id']
             old=next((p for p in catalog['items'] if p['id']==pid),None)
             check((op=='create' and pid==0) or (op!='create' and old and old['editable']),'profile-protected')
+            if op=='select':
+                check(body.get('name')==old['name'] and old['shared'] and not old['auto'])
+                return dict(ok=True,id=pid,name=old['name'],deleted=False)
             if op=='delete':
                 check(body.get('name')==old['name'])
                 check(sum(1 for p in catalog['items'] if p['editable'])>1,'last-profile')
@@ -254,7 +257,7 @@ class ProfileEditor:
         key=body.get('requestId')
         check(isinstance(key,str) and re.fullmatch('[a-zA-Z0-9-]{16,80}',key))
         check(set(body)=={'requestId','confirmRestart','revision','id','operation',
-                          'name' if body.get('operation')=='delete' else 'profile'})
+                          'name' if body.get('operation') in ('delete','select') else 'profile'})
         with self.lock:
             if key in self.seen:
                 prior,result=self.seen[key]

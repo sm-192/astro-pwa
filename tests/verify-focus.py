@@ -8,8 +8,23 @@ import time
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'integration'))
 from camera_control import CameraError
-from focus_control import FocusController
+from focus_control import FocusController,NativeFocus
 from operation_gate import OperationGate
+
+with patch('gps_kstars.NativeObserver') as observer,patch('ekos_session.SessionBus') as session,patch('ekos_session.profiles',return_value=[]):
+    n=object.__new__(NativeFocus)
+    b=session.return_value
+    o=observer.return_value
+    n.owner=b.owner=o.owner=':1.test'
+    o.idle.side_effect=lambda **opts:bool(opts)
+    b.prop.side_effect=lambda path,iface,name:'1' if name=='indiStatus' else '0'
+    b.active_camera_record.return_value={'trainId':'8','attachOnly':True}
+    n.trains=lambda:[{'id':'8','name':'Main','camera':'Camera','focuser':'LX200 OnStep'}]
+    b.indi.return_value='On';b._run.return_value='0'
+    n.idle()
+    b.indi.return_value='Off'
+    try:n.idle();raise AssertionError('missing camera')
+    except CameraError as e:assert e.code=='focus-camera-unavailable'
 
 
 class Camera:

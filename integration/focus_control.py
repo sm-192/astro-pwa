@@ -89,7 +89,23 @@ class NativeFocus:
 
     def idle(self):
         from gps_kstars import NativeObserver
-        if not NativeObserver().idle():
+        observer=NativeObserver()
+        if observer.owner!=self.owner:raise CameraError('focus-ownership-lost')
+        if observer.idle():return
+        # GPS and SkySafari can remain pending on the shared server. Require
+        # the actual native primary train, stationary driver and idle modules.
+        from ekos_session import SessionBus,profiles
+        bus=SessionBus();bus.bind()
+        if bus.owner!=self.owner or bus.prop('/KStars/Ekos','org.kde.kstars.Ekos','indiStatus')!='1':
+            raise CameraError('equipment-operation-active')
+        record=bus.active_camera_record(profiles())
+        primary=next((t for t in self.trains() if t['id']==record['trainId']),None)
+        if not record['attachOnly'] or not primary or primary['focuser']!='LX200 OnStep':
+            raise CameraError('focus-train-unavailable')
+        if bus.indi('getSwitch',primary['camera'],'CONNECTION','CONNECT')!='On' or bus._run([self.owner,
+                '/KStars/Ekos/Capture','org.kde.kstars.Ekos.Capture.findCameraPosition',primary['name'],'false'])!='0':
+            raise CameraError('focus-camera-unavailable')
+        if bus.prop('/KStars/Ekos/Mount','org.kde.kstars.Ekos.Mount','slewStatus') not in ['0','1'] or not observer.idle(manual_camera_train=True):
             raise CameraError('equipment-operation-active')
 
     def manual_idle(self, name):
@@ -359,7 +375,15 @@ class FocusController:
                 integer(body['steps'],1,10)
                 hw=self.hardware()
                 native=self.native()
-                try:trains=native.trains()
+                try:
+                    trains=native.trains()
+                    if len(trains)>1:
+                        from ekos_session import SessionBus,profiles
+                        bus=SessionBus();bus.bind()
+                        if bus.owner!=native.owner:raise CameraError('focus-ownership-lost')
+                        primary=bus.active_camera_record(profiles())['trainId']
+                        trains=[t for t in trains if t['id']==primary]
+                        if not trains:raise CameraError('focus-train-unavailable')
                 finally:native.close()
                 if len(trains)>1 or trains and trains[0]['focuser']!=hw['focuser']:raise CameraError('focus-train-unavailable')
                 t=trains[0] if trains else dict(id=None,focuser=hw['focuser'],camera=None)

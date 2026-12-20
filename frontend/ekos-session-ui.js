@@ -54,9 +54,12 @@
    $('#session-status').textContent='Ekos ativo · Câmera conectada · INDI – '+indi;
   }
   const profile=(data?.profiles||[]).find(p=>p.name===select.value),existing=profile?.serverMode==='existing';
-  $('#session-start').textContent=profile?.attachOnly?'Anexar OnStep/GPS ja conectado':'Iniciar e conectar perfil';
+  if(data?.ekosStatus===2&&data.selectedProfile)$('#session-status').textContent+=' · '+data.selectedProfile;
+  const change=data?.ekosStatus===2&&existing&&profile.name!==data.selectedProfile;
+  $('#session-start').textContent=change?'Preparar troca de perfil':data?.ekosStatus===2?(profile?.name===data.selectedProfile?'Perfil em uso':'Confira o servidor INDI'):profile?.attachOnly?'Iniciar perfil com OnStep':'Iniciar e conectar perfil';
+  $('#session-start').onclick=()=>change?nativeProfilesUI.prepare(profile.name):command('start',{profile:select.value});
   $('#session-conflict').hidden=!data?.serverConflict||existing;
-  $('#session-start').disabled=pending||!select.value||(data?.ekosStatus!==0&&!(profile?.attachOnly&&data?.ekosStatus===2))||(data?.serverConflict&&!existing)||data?.state==='connecting';
+  $('#session-start').disabled=pending||!select.value||(!change&&data?.ekosStatus!==0)||(data?.serverConflict&&!existing)||data?.state==='connecting';
   const individual=data?.ekosStatus===2&&(!data.owned||data.sharedServer);
   $('#session-connect').textContent=individual?'Conectar câmera do perfil ativo':'Conectar dispositivos do perfil';
   $('#session-connect').disabled=pending||data?.state==='connecting'||(individual?Boolean(camera?.data?.armed||camera?.data?.live?.owned||camera?.busy):!data?.owned||data?.attachOnly);

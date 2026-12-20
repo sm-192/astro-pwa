@@ -156,5 +156,19 @@
   el('fields').disabled=false;
   load(profiles.find(p=>p.name===preferred)||profiles.find(p=>p.editable)||null);
  }
- globalThis.nativeProfilesUI={open};
+ async function prepare(name){
+  if(saving)return;
+  if(!confirm('Reabrir o KStars para trocar de perfil? O INDI continuará ligado. Depois, inicie o perfil escolhido.'))return;
+  saving=true;
+  try{
+   const catalog=await request(),target=catalog.items.find(p=>p.name===name&&p.editable&&p.shared&&!p.auto);
+   if(!target)throw Error('Confira o perfil selecionado.');
+   const result=await request({operation:'select',id:target.id,name,revision:catalog.revision,confirmRestart:true,
+    requestId:Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('')},catalog.csrf);
+   if(result.loaded)ekosSessionUI.open(name);
+   toast(result.loaded?'Perfil selecionado. Toque em Iniciar.':'Aguarde o KStars e confira a conexão.');
+  }catch(e){toast(e.message);}
+  finally{saving=false;}
+ }
+ globalThis.nativeProfilesUI={open,prepare};
 })();

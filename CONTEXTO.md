@@ -1556,3 +1556,25 @@ guarda original. Leitura manual_idle real aprovada com Canon e OnStep, posicao
 0 no controlador (nao e zero mecanico). Nenhum movimento, disparo ou calibracao.
 Fixtures de foco, GPS, perfis, assets e navegador passaram. Primeiro movimento
 fisico ainda requer autorizacao individual. Backup simple-focus-20261010-044304.
+
+20/12/2026 - Conexao > Gerenciar perfis do Ekos. CRUD nativo para servidor
+local do Pi e OnStep. Duplicar conjunto gera um perfil novo com um conjunto,
+editar escolhe o conjunto principal e preserva os demais. Foco E0 e rotador Z
+sao papeis do LX200 OnStep no trem, sem segundo driver. Perfis incompatíveis
+ficam protegidos. Perfis locais de enquadramento seguem separados no navegador.
+KStars instalado nao expoe CRUD de perfis via D-Bus. Confirmacao explicita para
+fechar/reabrir somente kstars-ekos.service ocioso. Validacao em memoria,
+backup privado do SQLite e integrity_check antes de commit. Sem INDI global.
+Teste temporario autorizado no Pi: criar, renomear/editar e remover, getProfiles
+confirmou as tres operacoes. Mesmo processo INDI, perfis originais comparados
+com backup. Teste do OnstepX (6 conjuntos) apenas em copia. Original ja tem
+focador nos seis, camera associada somente em 55 mm. Servidor gerenciado com
+autoconnect no original. Ao salvar pelo editor passa para localhost:7624 sem
+autoconnect; duplicar e recomendado para manter a configuracao anterior.
+Reanexado PWA OnStep GPS com Canon e OnStep ja On, sem captura ou movimento.
+Identificacao do perfil ativo pelo conjunto nativo, preparacao de troca com
+confirmacao e inicio manual. Foco com INDI parcial exige Camera, Capture e
+OnStep do conjunto primario, montagem e modulos ociosos. Primeiro movimento
+fisico ainda pendente de autorizacao individual. Testes CRUD, API, navegador,
+foco, assets, sessao passaram. Backups privados native-profiles-20261010-045217,
+profile-focus-20261010-050111 e backups ekos-* antes das gravacoes.

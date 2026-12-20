@@ -43,6 +43,9 @@ with tempfile.TemporaryDirectory() as tmp:
     denied('invalid-camera',lambda:store.change(request('create',profile=dict(v,name='Untrusted',ccd='unknown'))))
     other=store.change(request('create',profile=dict(v,name='Other')))['id']
     first=next(p for p in store.catalog()['items'] if p['id']==pid)
+    before=store.catalog()
+    assert store.change(request('select',pid,name='Fixture'))['id']==pid
+    assert store.catalog()==before
     tid=first['primary']
     with closing(sqlite3.connect(store.path)) as db,db:
         db.execute('INSERT INTO opticaltrainsettings VALUES(?,?)',(tid,'private settings'))

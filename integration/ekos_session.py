@@ -53,6 +53,17 @@ def profiles(db=None):
 
 
 class SessionBus(Bus):
+    def current_profile(self):
+        root='/KStars/Ekos/OpticalTrain'
+        nodes=ET.fromstring(self._run([self.owner,root,'org.freedesktop.DBus.Introspectable.Introspect'])).findall('node')
+        ids=[node.get('name','') for node in nodes]
+        if not 1<=len(ids)<=32 or any(not re.fullmatch('[0-9]+',n) for n in ids):
+            return None
+        db=Path.home()/'.local/share/kstars/userdb.sqlite'
+        with closing(sqlite3.connect(db.as_uri()+'?mode=ro',uri=True)) as c:
+            names={c.execute('SELECT p.name FROM opticaltrains t JOIN profile p ON t.profile=p.id WHERE t.id=?',(i,)).fetchone() for i in ids}
+        return next(iter(names))[0] if len(names)==1 and None not in names else None
+
     def verify_attached_mount(self,camera=False):
         from camera_control import require_real_device
         matches=[]
@@ -179,8 +190,12 @@ class EkosSession:
             except Exception as ex:records=[];e=i=None;error=getattr(ex,'code','session-unavailable')
             if self.state=='partial' and self.owned==self.bus.owner and e==2 and i==2:
                 self.state='connected';self.error=error=None
+            current=None
+            if e==2 and hasattr(self.bus,'current_profile'):
+                try:current=self.bus.current_profile()
+                except Exception:pass
             return dict(schemaVersion=1,source='ekos-session',realOnly=True,profiles=records,ekosStatus=e,indiStatus=i,
-                        state=self.state,error=error,selectedProfile=self.selected,owned=bool(self.owned and self.bus.owner==self.owned),
+                        state=self.state,error=error,selectedProfile=current or self.selected,owned=bool(self.owned and self.bus.owner==self.owned),
                         sharedServer=bool(self.record and self.record.get('serverMode')=='existing'),
                         attachOnly=bool(self.record and self.record.get('attachOnly')),
                         serverConflict=bool(e==0 and self.port_busy()))
