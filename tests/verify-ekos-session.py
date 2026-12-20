@@ -130,3 +130,32 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not items['OnStep auto']['eligible'] and not items['OnStep accessory']['eligible']
     assert db.read_bytes()==before
 print('PASS shared OnStep attach: no device-connect commands, absent camera, tracking guard, profile roles/autoconnect, no database writes')
+
+import threading
+class Combined(AttachedBus):
+    def prop(self,path,interface,name):
+        if name=='status':return '0'
+        return super().prop(path,interface,name)
+    def active_camera_record(self,records):return dict(attached,expectedCamera='Camera')
+    def connect_camera(self,record):self.calls.append(('only-camera',()))
+    def initialize_camera(self,record):self.calls.append(('train',()))
+    def indi(self,method,*args):
+        return 'On' if method=='getSwitch' else 'Camera.CCD_EXPOSURE.CCD_EXPOSURE_VALUE'
+bus=Combined();bus.e=2;bus.i=1
+camera=SimpleNamespace(arm=None,live=None,pending=None,run=None,lock=threading.Lock(),bus=bus,ready=lambda name:None)
+session=EkosSession(OperationGate(),camera,mount,bus,lambda:[attached],lambda:True)
+request=dict(requestId='connect-camera-on-existing-shared',cameraOnly=True)
+session.command('connect',request)
+for _ in range(120):
+    if session.state!='connecting':break
+    time.sleep(.01)
+assert session.state=='partial' and not session.owned,session.error
+session.command('connect',request)
+assert [x[0] for x in bus.calls]==['only-camera','train']
+camera.arm={'owner':bus.owner}
+session.command('start',dict(body,requestId='attach-with-armed-camera'))
+assert camera.arm and session.state=='attached' and bus.calls[-1][0]=='verify-attached'
+camera.live=True
+denied('disable-equipment-first',lambda:session.command('start',dict(body,requestId='attach-during-stream')))
+denied('equipment-operation-active',lambda:session.command('connect',dict(request,requestId='connect-during-stream')))
+print('PASS: either connection order, no automatic profile change or global commands')

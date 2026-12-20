@@ -606,7 +606,7 @@ class CameraController:
             connected = self.bus.indi('getSwitch', name, 'CONNECTION', 'CONNECT') == 'On'
             executable=require_real_device(self.bus,name,props) if connected else ''
             camera = name + '.CCD_EXPOSURE.CCD_EXPOSURE_VALUE' in props
-            approved_mount=(name+'.EQUATORIAL_EOD_COORD.RA' in props and self.mount_allowed(name,self.bus.owner))
+            approved_mount=(connected and name+'.EQUATORIAL_EOD_COORD.RA' in props and self.mount_allowed(name,self.bus.owner))
             passive_aux=executable in ['indi_gpsd','indi_skysafari']
             if connected and not camera and not approved_mount and not passive_aux:
                 raise CameraError('camera-only-required')

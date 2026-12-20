@@ -2,11 +2,11 @@
 'use strict';
 (function(){
  const errors={
-  'ekos-not-ready':'Ekos ainda não está pronto. Conecte a câmera em um perfil somente de câmera no Ekos.',
+  'ekos-not-ready':'Confira a sessão do Ekos em Conexão.',
   'kstars-unavailable':'KStars indisponível no Pi.', 'ekos-unavailable':'Módulo de câmera indisponível no Ekos.',
   'capture-contract-unsupported':'A API desta versão do Ekos precisa de adaptação antes de capturar.',
   'select-ekos-camera':'Selecione e conecte a câmera principal no Capture do Ekos.',
-  'camera-only-required':'Use somente câmera ou habilite a montagem real na PWA. Outros equipamentos conectados ainda não são aceitos nesta etapa.',
+  'camera-only-required':'Confira o estado da montagem e dos acessórios. A câmera pode permanecer conectada à OnStep.',
   'scheduler-not-idle':'O agendador precisa estar ocioso antes de usar esta câmera.',
   'existing-ekos-queue':'Existe uma fila externa no Ekos. Ela foi preservada. Salve-a e deixe a fila vazia antes de habilitar a PWA.',
   'camera-not-armed':'Habilite a câmera antes de disparar.', 'capture-active':'Existe uma captura em andamento.',

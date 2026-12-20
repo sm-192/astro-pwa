@@ -137,3 +137,42 @@ for _ in range(100):
     time.sleep(.01)
 assert s.state=='partial' and s.error is None and c.ready.call_count==2
 print('PASS: camera individually ready with aggregate INDI pending; disconnected camera denied; shared devices never connected')
+
+from mount_control import MountController
+from ekos_session import SessionBus
+class Stationary(SessionBus):
+    owner=':1.99'
+    busy=None
+    binary='indi_lx200_OnStep'
+    def __init__(self):pass
+    def bind(self):pass
+    def indi(self,method,*args):
+        if method=='getDevices':return 'Mount'
+        if method=='getProperties':return '\n'.join('Mount.'+x for x in [
+            'DRIVER_INFO.DRIVER_EXEC','EQUATORIAL_EOD_COORD.RA','TELESCOPE_PARK.PARK',
+            'TELESCOPE_MOTION_NS.MOTION_NORTH','TELESCOPE_MOTION_WE.MOTION_EAST','ABS_FOCUS_POSITION.POSITION'])
+        if method=='getText':return self.binary
+        if method=='getSwitch':return 'On' if args[1]=='CONNECTION' or args[2]==self.busy else 'Off'
+        raise AssertionError(method)
+    def _run(self,args):
+        assert args[2].endswith('.getPropertyState')
+        return 'Busy' if args[-1]==self.busy else 'Idle'
+
+with tempfile.TemporaryDirectory() as folder:
+    b=PendingCameraBus();b.extra=True
+    c=CameraController(root=folder,bus=b,definitions=lambda _:fixture['caps'])
+    m=MountController(camera=c);c.mount_allowed=m.camera_allowed
+    stationary=Stationary()
+    with patch('ekos_session.SessionBus',return_value=stationary):
+        assert c.ready()[1]==b.camera
+        for busy in ['EQUATORIAL_EOD_COORD','TELESCOPE_PARK','MOTION_EAST','TRACK_ON','ABS_FOCUS_POSITION']:
+            stationary.busy=busy
+            denied('camera-only-required',c.ready)
+        stationary.busy=None;stationary.owner=':1.10'
+        denied('camera-only-required',c.ready)
+        stationary.owner=b.owner;stationary.binary='other'
+        denied('camera-only-required',c.ready)
+        stationary.binary='indi_lx200_OnStep';m.issued_owner=(b.owner,'Mount')
+        denied('camera-only-required',c.ready)
+    assert not b.writes
+print('PASS: camera plus idle OnStep without Mount coordinates, wrong owner/driver/motion rejected')

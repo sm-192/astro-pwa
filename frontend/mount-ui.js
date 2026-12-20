@@ -12,7 +12,7 @@
   if(!gps){observer=globalThis.polarAlignmentUI?.snapshot?.observer||null;observerGPS=false;}
   if($('#real-mount-gps-status'))$('#real-mount-gps-status').textContent=gps?'Localização GPS':observer?'Localização do alinhamento polar':'Configure a localização no alinhamento polar ou aguarde o GPS.';
  }
- const errors={'ekos-not-ready':'Ekos ainda não conectado.',
+ const errors={'ekos-not-ready':'Aguardando a montagem no Ekos.',
   'select-one-ekos-mount':'Conecte e selecione uma única montagem no Ekos.',
   'mount-not-armed':'Conecte a montagem.',
   'mount-parked':'Montagem estacionada. Confira o equipamento antes de desestacionar.',
@@ -35,8 +35,13 @@
  }
  async function refresh(){
   if(loading)return;loading=true;
-  try{const s=await request('');if(s.schemaVersion!==1||s.source!=='ekos-mount'||s.simulated!==false)throw Error('Resposta da montagem inválida.');data=s;render();}
-  catch(error){data={...data,ready:false,armed:false,mount:null,error:'mount-read-unavailable'};render();if($('#real-mount-status'))$('#real-mount-status').textContent=error.message;}
+  try{const s=await request('');if(s.schemaVersion!==1||s.source!=='ekos-mount'||s.simulated!==false)throw Error('Resposta da montagem inválida.');
+   if(!s.ready&&['ekos-not-ready','mount-read-unavailable'].includes(s.error)&&$('#real-mount-status')&&!$('#utility-panel').hidden){
+    const link=await fetch('/pwa/bridge/mount-link',{cache:'no-store',signal:AbortSignal.timeout(3000)}).then(r=>r.ok?r.json():null).catch(()=>null);
+    s.linked=link?.source==='onstep-link'&&link.native?.connected===true&&link.native.driverReady===true;
+   }
+   data=s;render();}
+  catch(error){data={...data,linked:false,ready:false,armed:false,mount:null,error:'mount-read-unavailable'};render();if($('#real-mount-status'))$('#real-mount-status').textContent=error.message;}
   finally{loading=false;}
  }
  async function command(action,body={}){
@@ -49,14 +54,15 @@
  function render(){
   syncGPS();
   const real=enabled,m=data?.mount;
-  document.querySelectorAll('.simulation').forEach(el=>el.textContent=data?.ready||cameraControl.data?.ready?'CONECTADO':'SEM EQUIPAMENTO');
-  $('#mount-panel .panel-head small').textContent=data?.ready?'EKOS':'INDISPONIVEL';
+  document.querySelectorAll('.simulation').forEach(el=>el.textContent=data?.ready||data?.linked||cameraControl.data?.ready?'CONECTADO':'SEM EQUIPAMENTO');
+  $('#mount-panel .panel-head small').textContent=data?.ready?'EKOS':data?.linked?'INDI':'INDISPONIVEL';
   $('#mount-panel').setAttribute('aria-label','Montagem real pelo Ekos');
   document.querySelectorAll('[data-direction],#mount-speed').forEach(el=>el.disabled=true);
   for(const id of ['#sky-goto','#mosaic-goto','#atlas-goto','#sky-plan-goto']){if($(id))$(id).textContent='GoTo';}
   if(real){$('#mount-ra').value=m?AstroAtlas.formatRA(m.raHoursEOD):'—';$('#mount-dec').value=m?AstroAtlas.formatDec(m.decDegreesEOD):'—';}
   if(!$('#real-mount-status'))return;
   $('#real-mount-status').textContent=!data?'Consultando montagem no Pi…':data.error?errors[data.error]||data.error:data.state==='slewing'?'Montagem em movimento…':m?m.device+' · '+(m.parked?'estacionada':m.slewStatus===2?'em movimento':'disponível'):'Montagem indisponível.';
+  if(data?.linked)$('#real-mount-status').textContent='OnStep conectada ao INDI · GoTo aguardando o Ekos.';
   $('#real-mount-coordinates').textContent=m?'AR EOD '+AstroAtlas.formatRA(m.raHoursEOD)+' · DEC EOD '+AstroAtlas.formatDec(m.decDegreesEOD)+' · ALT '+m.altitude.toFixed(2)+'° · AZ '+m.azimuth.toFixed(2)+'°':'';
   $('#real-mount-park').disabled=pending||!data?.ready||data.state==='slewing'||data.state==='parking';$('#real-mount-unpark').disabled=pending||!data?.ready||!m?.parked;
   $('#real-mount-limits').disabled=pending||!data?.ready;$('#real-mount-goto').disabled=pending||!real||!data?.ready||!state.target||data.state==='slewing';

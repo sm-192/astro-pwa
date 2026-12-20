@@ -70,6 +70,14 @@ class MountController:
 
     def camera_allowed(self,name,owner):
         try:
+            # A camera-only Ekos train has no usable Mount coordinates. During
+            # partial INDI startup validate the actual stationary OnStep instead.
+            # This grants no permission to slew or modify that train.
+            if self.camera and self.camera.bus.owner==owner and self.camera.bus.prop('/KStars/Ekos','org.kde.kstars.Ekos','indiStatus')=='1':
+                from ekos_session import SessionBus
+                check=SessionBus();check.bind()
+                if check.owner!=owner or self.issued_owner or self.state in ['parking','slewing']:return False
+                return check.verify_attached_mount(camera=True)==name and not self.issued_owner
             data=self.read()
             return data['device']==name and data['owner']==owner and data['slewStatus'] in [0,1] and not self.issued_owner
         except CameraError:return False

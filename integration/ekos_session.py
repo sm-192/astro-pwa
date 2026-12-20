@@ -53,7 +53,7 @@ def profiles(db=None):
 
 
 class SessionBus(Bus):
-    def verify_attached_mount(self):
+    def verify_attached_mount(self,camera=False):
         from camera_control import require_real_device
         matches=[]
         devices=self.indi('getDevices').splitlines()
@@ -63,7 +63,12 @@ class SessionBus(Bus):
             if name+'.EQUATORIAL_EOD_COORD.RA' not in props:continue
             if self.indi('getSwitch',name,'CONNECTION','CONNECT')!='On':continue
             if require_real_device(self,name,props)!='indi_lx200_OnStep':raise CameraError('unsupported-shared-mount')
-            for group in ['EQUATORIAL_EOD_COORD','TELESCOPE_PARK','TELESCOPE_HOME']:
+            groups=['EQUATORIAL_EOD_COORD','TELESCOPE_PARK','TELESCOPE_HOME']
+            if camera:
+                groups+=['TELESCOPE_MOTION_NS','TELESCOPE_MOTION_WE','ABS_FOCUS_POSITION','ABS_ROTATOR_ANGLE']
+                if not all(any(p.startswith(name+'.'+g+'.') for p in props) for g in ['TELESCOPE_PARK','TELESCOPE_MOTION_NS','TELESCOPE_MOTION_WE']):
+                    raise CameraError('mount-operation-active')
+            for group in groups:
                 if any(p.startswith(name+'.'+group+'.') for p in props):
                     value=self._run([self.owner,'/KStars/INDI','org.kde.kstars.INDI.getPropertyState',name,group])
                     if value not in ['Idle','Ok']:raise CameraError('mount-operation-active')
@@ -73,6 +78,32 @@ class SessionBus(Bus):
                 if self.indi('getSwitch',name,group,element)!='Off':raise CameraError('mount-operation-active')
             matches.append(name)
         if len(matches)!=1:raise CameraError('connect-one-shared-mount-first')
+        return matches[0]
+
+    def active_camera_record(self,records):
+        # Resolve the live train ID, never the currently highlighted dropdown.
+        root='/KStars/Ekos/OpticalTrain'
+        children=ET.fromstring(self._run([self.owner,root,'org.freedesktop.DBus.Introspectable.Introspect'])).findall('node')
+        if len(children)!=1 or not re.fullmatch('[0-9]+',children[0].get('name','')):
+            raise CameraError('capture-train-unavailable')
+        ident=children[0].get('name')
+        db=Path.home()/'.local/share/kstars/userdb.sqlite'
+        with closing(sqlite3.connect(db.as_uri()+'?mode=ro',uri=True)) as c:
+            row=c.execute('SELECT p.name,t.name,t.camera,t.mount,t.focuser,t.rotator,t.filterwheel,t.dustcap,t.lightbox,s.settings FROM opticaltrains t JOIN profile p ON p.id=t.profile JOIN profilesettings s ON s.profile=p.id WHERE t.id=?',(ident,)).fetchone()
+        if not row or str(json.loads(row[-1]).get('0'))!=ident or not row[2] or row[2]=='--':
+            raise CameraError('capture-train-unavailable')
+        record=next((p for p in records if p['name']==row[0] and p['eligible'] and p['serverMode']=='existing'),None)
+        if not record:raise CameraError('invalid-profile')
+        live=[self.prop(root+'/'+ident,'org.kde.kstars.Ekos.OpticalTrain',k)
+              for k in ['name','camera','mount','focuser','rotator','filterWheel','dustCap','lightBox']]
+        if tuple(live)!=row[1:9]:raise CameraError('capture-train-unavailable')
+        allowed=[None,'','--']
+        if record['attachOnly']:allowed.append(self.verify_attached_mount(camera=True))
+        if any(v not in allowed for v in row[3:6]) or any(v not in [None,'','--'] for v in row[6:9]):
+            raise CameraError('camera-only-train-required')
+        labels=tuple(d['label'] for d in record['drivers'] if d['role'] in ['CCD','CCDs'])
+        if len(labels)!=1:raise CameraError('select-one-camera')
+        return dict(record,executables=driver_executables(labels),expectedCamera=row[2],trainId=ident)
 
     def connect_camera(self,record):
         from camera_control import require_real_device
@@ -80,9 +111,10 @@ class SessionBus(Bus):
         for name in self.indi('getDevices').splitlines():
             props=self.indi('getProperties',name).splitlines()
             binary=require_real_device(self,name,props)
-            if binary in record['executables']:matches.append(name)
+            if binary in record['executables'] and binary not in ['indi_lx200_OnStep','indi_gpsd','indi_skysafari']:matches.append(name)
         if len(matches)!=1:raise CameraError('select-one-camera')
         name=matches[0]
+        if record.get('expectedCamera',name)!=name:raise CameraError('select-one-camera')
         self.selected_camera=name
         if self.indi('getSwitch',name,'CONNECTION','CONNECT')!='On':
             for method,args in [('setSwitch',(name,'CONNECTION','CONNECT','On')),('sendProperty',(name,'CONNECTION'))]:
@@ -90,7 +122,7 @@ class SessionBus(Bus):
     def initialize_camera(self,record):
         name=getattr(self,'selected_camera',None)
         # Initialize only after INDI is ready: Capture is registered asynchronously.
-        # Initialize only the already configured camera-only optical train.
+        # A shared train needs a fresh identity and accessory check.
         # This creates the Capture widget, never a capture or focus operation.
         db=Path.home()/'.local/share/kstars/userdb.sqlite'
         with closing(sqlite3.connect(db.as_uri()+'?mode=ro',uri=True)) as c:
@@ -98,7 +130,12 @@ class SessionBus(Bus):
             if not row:raise CameraError('capture-train-unavailable')
             train_id=json.loads(row[1]).get('0')
             train=c.execute('SELECT name,camera,mount,focuser,rotator,filterwheel,dustcap,lightbox FROM opticaltrains WHERE id=? AND profile=?',(train_id,row[0])).fetchone()
-        if not train or train[1]!=name or any(v not in [None,'','--'] for v in train[2:]):raise CameraError('camera-only-train-required')
+        if not train or train[1]!=name:raise CameraError('capture-train-unavailable')
+        if record.get('trainId'):
+            active=self.active_camera_record(profiles())
+            if active['trainId']!=record['trainId'] or active['expectedCamera']!=name or str(train_id)!=record['trainId']:
+                raise CameraError('capture-train-unavailable')
+        elif any(v not in [None,'','--'] for v in train[2:]):raise CameraError('camera-only-train-required')
         position=self._run([self.owner,'/KStars/Ekos/Capture','org.kde.kstars.Ekos.Capture.findCameraPosition',train[0],'true'])
         if position!='0':raise CameraError('capture-train-unavailable')
     def manager(self,method,*args):
@@ -159,7 +196,23 @@ class EkosSession:
                 if self.state=='connecting':raise CameraError('session-busy')
                 with self.gate.hold('session-command'):
                     self.bus.bind();self.bus.contract();e,i=self.status()
-                    if self.camera.arm or self.mount.arm or self.mount.issued_owner:raise CameraError('disable-equipment-first')
+                    if self.mount.issued_owner:raise CameraError('disable-equipment-first')
+                    if action=='connect' and 'cameraOnly' in body:
+                        if body['cameraOnly'] is not True or set(body)!={'requestId','cameraOnly'}:raise CameraError('invalid-request',400)
+                        if e!=2 or i not in [1,2,3]:raise CameraError('ekos-not-ready')
+                        if self.camera.arm or self.camera.live or self.camera.pending or self.camera.run and not self.camera.run.get('finished'):
+                            raise CameraError('equipment-operation-active')
+                        if self.bus.prop('/KStars/Ekos/Scheduler','org.kde.kstars.Ekos.Scheduler','status')!='0':
+                            raise CameraError('scheduler-not-idle')
+                        record=self.bus.active_camera_record(self.profile_reader())
+                        self.bus.connect_camera(record)
+                        self.error=None;self.state='connecting';self.cancel.clear()
+                        threading.Thread(target=self.wait_camera,args=(self.bus.owner,record),daemon=True).start()
+                        response=dict(ok=True,accepted=True)
+                        self.requests[key]=fingerprint,response;return response
+                    if (self.camera.arm or self.mount.arm) and not (action=='start' and e==2 and not self.mount.arm and
+                            not self.camera.live and not self.camera.pending and (not self.camera.run or self.camera.run.get('finished'))):
+                        raise CameraError('disable-equipment-first')
                     if action=='start':
                         record=next((p for p in self.profile_reader() if p['name']==body.get('profile')),None)
                         if not record or not record['eligible']:raise CameraError(record['reason'] if record else 'invalid-profile')
@@ -167,6 +220,7 @@ class EkosSession:
                             # Explicit read-only adoption after bridge restart; do not
                             # select a different profile or claim to have started Ekos.
                             self.bus.verify_attached_mount()
+                            if self.camera.arm and self.camera.arm['owner']!=self.bus.owner:raise CameraError('session-ownership-lost')
                             self.owned=self.bus.owner;self.record=record;self.selected=None
                             self.state='attached';self.error=None
                             response=dict(ok=True,accepted=True,attachedExisting=True)
@@ -214,6 +268,33 @@ class EkosSession:
                 if self.state=='connecting':self.state='error';self.error=code
                 raise
             self.requests[key]=fingerprint,response;return response
+    def wait_camera(self,owner,record):
+        # Connect only the selected CCD. Never adopt an external session,
+        # change its profile, or issue a global INDI connection command.
+        try:
+            with self.lock:pass
+            with self.gate.hold('session-connect'):
+                deadline=time.monotonic()+60
+                name=record['expectedCamera']
+                while time.monotonic()<deadline:
+                    if self.cancel.wait(.2):raise CameraError('session-wait-cancelled')
+                    with self.lock:
+                        e,i=self.status()
+                        if e!=2 or self.bus.owner!=owner:raise CameraError('session-ownership-lost')
+                        if self.bus.indi('getSwitch',name,'CONNECTION','CONNECT')!='On' or name+'.CCD_EXPOSURE.CCD_EXPOSURE_VALUE' not in self.bus.indi('getProperties',name).splitlines():continue
+                        try:
+                            with self.camera.lock:
+                                self.bus.initialize_camera(record)
+                                self.camera.ready(name)
+                                if self.camera.bus.owner!=owner:raise CameraError('session-ownership-lost')
+                        except CameraError as error:
+                            if error.code in ['capture-train-unavailable','select-ekos-camera','ekos-unavailable']:continue
+                            raise
+                        self.state='connected' if i==2 else 'partial';self.error=None;return
+                raise CameraError('equipment-connection-timeout')
+        except Exception as ex:
+            with self.lock:self.error=getattr(ex,'code','session-response-uncertain');self.state='error'
+
     def wait_ready(self,owner,connect):
         try:
             with self.lock:pass # Wait until start() has released the command's gate.

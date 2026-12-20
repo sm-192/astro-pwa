@@ -1531,3 +1531,16 @@ com contador de quadros desenhados. Automatico em erro ou MJPEG sem dimensoes.
 Fixtures de navegador, telemetria e assets passaram. Validacao no navegador
 do usuario pendente. Sem movimentos, capturas ou reinicios. Backup verificado
 no Pi backups/ekos-display-20261010-042937 (RTC).
+
+20/12/2026 - Canon + OnStep conectadas no INDI, Ekos ativo, INDI global pendente.
+O perfil PWA Camera USB nao possui montagem no trem ativo. Falha de coordenadas
+no Ekos bloqueava a leitura da camera. Para INDI pendente, validar OnStep
+diretamente pelo mesmo KStars, exigindo montagem unica parada e tracking Off.
+Sem permissao adicional para GoTo. Anexacao somente leitura com camera habilitada
+e ociosa. Conexao > Conectar camera do perfil ativo resolve trem atual, valida
+driver CCD e acessorios, conecta somente essa camera e verifica Capture.
+Sem trocar perfil, conectar dispositivos globalmente ou alterar o banco.
+Testes isolados cobrem as duas ordens e recusas por movimento, driver e owner.
+Para foco nativo ainda e necessario o trem com focador PWA OnStep GPS. Sem
+validacao fisica do foco, sem autorizar movimento. Backup compartilhado verificado
+no Pi backups/shared-camera-20261010-043659, RTC sem fix.

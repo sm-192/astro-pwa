@@ -57,10 +57,13 @@
   $('#session-start').textContent=profile?.attachOnly?'Anexar OnStep/GPS ja conectado':'Iniciar e conectar perfil';
   $('#session-conflict').hidden=!data?.serverConflict||existing;
   $('#session-start').disabled=pending||!select.value||(data?.ekosStatus!==0&&!(profile?.attachOnly&&data?.ekosStatus===2))||(data?.serverConflict&&!existing)||data?.state==='connecting';
-  $('#session-connect').disabled=pending||!data?.owned||data?.attachOnly||data?.state==='connecting';
+  const individual=data?.ekosStatus===2&&(!data.owned||data.sharedServer);
+  $('#session-connect').textContent=individual?'Conectar câmera do perfil ativo':'Conectar dispositivos do perfil';
+  $('#session-connect').disabled=pending||data?.state==='connecting'||(individual?Boolean(camera?.data?.armed||camera?.data?.live?.owned||camera?.busy):!data?.owned||data?.attachOnly);
+  $('#session-connect').onclick=()=>command('connect',individual?{cameraOnly:true}:{});
   $('#session-stop').disabled=pending||!data?.owned||data?.sharedServer||data?.state==='connecting';
   $('#session-cancel').disabled=pending||data?.state!=='connecting';
-  $('#session-drivers').textContent=(profile?.drivers.map(d=>d.role+': '+d.label).join(' | ')||'Nenhum perfil real elegivel.')+(profile?.attachOnly?' | Anexa os dispositivos existentes, sem reconectar ou iniciar tracking. Camera declarada pode permanecer ausente.':existing?' | Usa servidor existente; conecta somente a camera.':'');
+  $('#session-drivers').textContent=(profile?.drivers.map(d=>d.label).join(' · ')||'Nenhum perfil disponível.')+(profile?.attachOnly?' · Conecte a OnStep por Bluetooth. A câmera pode ser conectada separadamente.':'');
   const blocked=(data?.profiles||[]).filter(p=>!p.eligible);$('#session-blocked').textContent=blocked.map(p=>p.name+': '+(messages[p.reason]||p.reason)).join(' / ');
  }
  function open(){
@@ -70,7 +73,7 @@
    '<button id="session-start" class="green">Iniciar e conectar perfil</button><button id="session-connect">Conectar dispositivos do perfil</button><button id="session-cancel">Cancelar espera</button><button id="session-stop">Desconectar e encerrar sessão própria</button>'+
    '<button id="session-camera">Câmera</button><button id="session-mount">Montagem</button><button id="session-diagnostic">Diagnóstico somente leitura</button><a id="session-manager" target="_blank" rel="noopener noreferrer">Abrir INDI Web Manager existente</a><p class="hint">Perfis ópticos locais não são perfis de conexão do Ekos. Criação/edição de perfil nativo ainda usa o KStars; os existentes podem ser iniciados aqui. Bluetooth precisa estar configurado no driver.</p>',()=>{
     $('#utility-panel').classList.add('capture-panel');
-    $('#session-start').onclick=()=>command('start',{profile:$('#session-profile').value});$('#session-connect').onclick=()=>command('connect');$('#session-stop').onclick=()=>command('stop');$('#session-cancel').onclick=()=>command('cancel');
+    $('#session-start').onclick=()=>command('start',{profile:$('#session-profile').value});$('#session-stop').onclick=()=>command('stop');$('#session-cancel').onclick=()=>command('cancel');
     $('#session-profile').onchange=()=>render();
     $('#session-camera').onclick=()=>cameraControl.open();$('#session-mount').onclick=()=>mountControlUI.open();$('#session-diagnostic').onclick=()=>openEkosStatus();
     const manager=new URL(location.origin);manager.port='8624';manager.pathname='/';$('#session-manager').href=manager.href;
