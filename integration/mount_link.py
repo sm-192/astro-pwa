@@ -5,7 +5,7 @@ from camera_control import CameraError
 from power.indi import inventory
 from power.client import shutting_down
 from indi_mount_channel import MountChannel
-from mount_diagnostics import diagnostics,meridian_error
+from mount_diagnostics import diagnostics,meridian_error,mount_geometry_error
 
 SOCKET='/run/astro-mount-link/control.sock'
 
@@ -201,8 +201,8 @@ class NativeMount:
         if not state.get('driverReady',True):raise CameraError('mount-initializing')
         if not self.channel or not r['supported'] or not state['connected'] or state['port']!='/dev/rfcomm0':raise CameraError('rotator-unavailable')
         if state['moving'] or state['tracking'] or r['state'] not in ['Idle','Ok','Alert']:raise CameraError('mount-not-idle-or-parked')
-        # Meridian is an RA/DEC limit, independent from AXIS3.
-        if not meridian_error(state['controllerError']) and state['controllerError'] not in [None,'None','No Error','No error','']:raise CameraError('onstep-controller-error')
+        # These geometric limits belong to RA/DEC, independent from AXIS3.
+        if not mount_geometry_error(state['controllerError']) and state['controllerError'] not in [None,'None','No Error','No error','']:raise CameraError('onstep-controller-error')
         if type(angle) not in [int,float] or not math.isfinite(angle) or not max(-90,r['minimum'])<=angle<=min(90,r['maximum']):raise CameraError('invalid-rotator-angle',400)
         if abs(r['angle']-angle)<=.1:return
         reservation=self.lease(30,kind='rotator')

@@ -4,6 +4,9 @@ import math
 def meridian_error(error):
     return error == 'Meridian Limit (W) Exceeded'
 
+def mount_geometry_error(error):
+    return meridian_error(error) or error in ['Below Horizon Limit','Above Overhead Limit']
+
 
 def diagnostics(connected, ready, error, rotator, meridian):
     fault = error not in [None, 'None', 'No Error', 'No error', '']
@@ -12,7 +15,7 @@ def diagnostics(connected, ready, error, rotator, meridian):
         reason = 'disconnected'
     elif not ready:
         reason = 'initializing'
-    elif fault and not meridian_error(error):
+    elif fault and not mount_geometry_error(error):
         reason = kind
     elif not rotator['supported']:
         reason = 'not-advertised-or-incomplete'

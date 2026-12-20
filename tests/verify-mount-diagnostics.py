@@ -15,6 +15,12 @@ assert diagnostics(True,True,None,dict(supported=True,state='Alert'),{})['rotato
 assert diagnostics(True,True,'Motor/Driver Fault',r,{})['controllerFault']=='controller-error'
 assert diagnostics(True,True,'None',r,dict(East='nan',West='bad'))['meridianLimitsMinutes']=={}
 assert diagnostics(True,True,'None',r,{})['rotatorReason'] is None
+for error in ['Below Horizon Limit','Above Overhead Limit']:
+    d=diagnostics(True,True,error,r,{})
+    assert d['rotatorReason'] is None and d['controllerFault']=='controller-error'
+    assert not d['recoveryRequired']
+for error in ['Motor/Driver Fault','Limit Sense','Unspecified Error']:
+    assert diagnostics(True,True,error,r,{})['rotatorReason']=='controller-error'
 from unittest.mock import Mock
 from mount_link import NativeMount
 from camera_control import CameraError
@@ -31,6 +37,12 @@ for operation in [lambda:n.move('east',0),lambda:n.move('west',0),lambda:n.track
     except CameraError as e:assert e.code in ['onstep-controller-error','meridian-recovery-required']
     else:raise AssertionError('controller fault bypassed')
 n.send.assert_not_called()
+for fault in ['Below Horizon Limit','Above Overhead Limit']:
+    n.read.return_value['controllerError']=fault
+    try:n.move('east',3,1)
+    except CameraError as e:assert e.code=='onstep-controller-error'
+    else:raise AssertionError('mount geometry guard bypassed on RA')
+n.read.return_value['controllerError']='Meridian Limit (W) Exceeded'
 n.initiate=Mock();n.read.return_value['selectedRate']=3
 for direction in ['east','west']:n.move(direction,3,1,recovery=True)
 assert n.initiate.call_count==2

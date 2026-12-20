@@ -52,6 +52,16 @@ c.vectors['fixture','OnStep Status']['values']['Error']='Meridian Limit (W) Exce
 c.vectors['fixture','ABS_ROTATOR_ANGLE']['state']='Alert'
 n.rotate(15,threading.Event())
 assert '>15<' in c.sent[-1], 'independent rotator blocked by RA meridian or previous rejection'
+for error,angle in [('Below Horizon Limit',16),('Above Overhead Limit',17)]:
+ c.vectors['fixture','OnStep Status']['values']['Error']=error
+ n.rotate(angle,threading.Event())
+ assert '>'+str(angle)+'<' in c.sent[-1]
+c.vectors['fixture','OnStep Status']['values']['Error']='Motor/Driver Fault'
+before=len(c.sent)
+try:n.rotate(18,threading.Event())
+except CameraError as e:assert e.code=='onstep-controller-error'
+else:raise AssertionError('hardware fault allowed')
+assert len(c.sent)==before
 c.vectors['fixture','ABS_ROTATOR_ANGLE']['state']='Ok'
 c.vectors['fixture','OnStep Status']['values']['Error']='None'
 helper=Mock(return_value={'ok':True,'independentWatchdog':True,'token':'fixture'})
