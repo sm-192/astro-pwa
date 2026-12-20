@@ -1454,3 +1454,36 @@ Bateria11.79-11.81Vidle,protecaointacta. Nenhum foco/RA/DEC/rotador movido; prim
 nudge10Fora continua aguardando confirmacao especifica. Guard atual de foco ainda
 bloqueia Live View; para ajuste manual comvideo simultaneo sera preciso adequar
 esseguard com ownership/operacao preservados, nao prometer o fluxo ja funcional.
+
+
+## 20/12/2026 - Verificacao de captura RAW versus previa FITS verde
+
+Usuario contestou tomverde (naohaesseverde noambiente) eautorizou repetirfoto.
+Mantidosfocoparado,55mm,ISO100,1/125s. Uma nova exposicao real NativeRAW/CR2,
+salva somentePi/RAM semcartao, alvo tek-bond-55mm-validacao-cor. Driver confirmou
+RAW completo; extraido JPEGincorporado pela camera ecomparado coma previaRAW
+LibRaw/rawpy.use_camera_wb. Ambos mostram tonsrosados/acastanhados, semdominante
+verde anterior; continuam muito desfocados, letrasTekBond nao distinguiveis.
+
+Diagnostico daMESMAfoto: pixels raw_image_visible reempacotados em FITS/BayerRGGB
+somenteemmemoria, passados pelo ImagePreview.decode atual, reproduzemverde.
+FITSoriginal2D uint16/4752x3168 tem somente BAYERPAT RGGB/ROWORDER TOP-DOWN como
+metadadoscor, semWB/matrizcor. RendererFITS calculaRGB2x2 eaplica stretchglobal,
+semprocessamentodecor equivalentea RAW/JPEGcamera. Logoverde nao comprova cena
+verde nemarquivo deoutracamera: eefeitodaprevia. Naopromover esseRGBcomo cores
+reais. Correcao do rendererFITS aindaPENDENTE; nestarodada naoalterado codigo
+nemcorrecaocosmetica/grayscale aplicada. RAWoriginal eFITSanterior preservados.
+
+CR2novo4770x3178,white13433,black~1024,cameraWB disponivel. Diferenca de recorte
+versusFITS nao foiassumida comocorrupcao. JPEGincorporado eprevia reconstituida
+somenteem run/focus-color-validation/ noPi (privado/ignorado), originais nas
+capturas. Previews pequenas temporariasWindows inspecionadas e removidas; nao
+copiarRAW/catalogos/backup paraWindows nemcommitarimagens/metadata pessoal.
+
+Nao houve comandos a foco/RA/DEC/rotador ou novosservicos/restarts nesta rodada.
+Livejaestavainativo noinicio,errohistorico live-expired; nenhuma sessaoativa foi
+interrompida. Nova capturaNative concluida permanece owned pelo processo atual;
+antes de eventualrecarga da ponte, limparsomente suafila concluida com camera/
+clear (preservararquivos), como na rodadaanterior. Monitorenergiaidle/~11.8V.
+Proximopasso fisico continua pendente deconfirmacao individual para10passosFora
+na velocidadeOnStep,watchdog2s. Analisecor nao autoriza movimento implicitamente.
