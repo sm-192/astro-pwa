@@ -1578,3 +1578,14 @@ OnStep do conjunto primario, montagem e modulos ociosos. Primeiro movimento
 fisico ainda pendente de autorizacao individual. Testes CRUD, API, navegador,
 foco, assets, sessao passaram. Backups privados native-profiles-20261010-045217,
 profile-focus-20261010-050111 e backups ekos-* antes das gravacoes.
+
+20/12/2026 - Foco manual durante Live View. Apenas jog/nudge admitem receptor
+proprio ativo, mesmo owner/camera/trem e JPEG recente. Guardas INDI mantem
+CCD_EXPOSURE, outro video e outros movimentos bloqueados. Video Busy/On da
+camera selecionada aceito apenas na verificacao de foco manual. Autofoco,
+medicao e configuracao continuam separados. Painel estreito para nao cobrir
+o centro do Live View. Testes de motor apenas simulados, inclusive lock nao
+reentrante, passos nos dois sentidos, ownership, captura e video antigo.
+Teste no Pi com video real: CCD_EXPOSURE Idle e CCD_VIDEO_STREAM Busy/On,
+verificacao nativa passou com foco parado. Sem captura de foto ou movimento.
+Backup verificado no Pi focus-live-20261010-051043.

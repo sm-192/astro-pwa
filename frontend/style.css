@@ -158,6 +158,10 @@ html,body{overflow:hidden;overscroll-behavior:none}
 
 /* Focus: measurements and bounded controls share one compact scrolling panel. */
 .focus-panel{width:min(370px,calc(100% - var(--left) - var(--right) - 20px))}
+.live-mode .utility-panel.focus-panel{width:min(238px,34dvw);top:auto;bottom:12px;max-height:calc(100% - var(--top) - 84px)}
+.live-mode #focus-controls .focus-manual button{min-width:44px;padding:0}
+.live-mode #focus-controls .focus-manual input{padding:0 3px}
+.live-mode .focus-panel:has(#focus-advanced[open]){width:min(330px,42dvw)}
 .focus-readouts{display:flex;justify-content:space-between;gap:10px;font-size:11px;color:#aaa}
 .focus-readouts strong{display:block;color:#eee;font-size:16px;font-variant-numeric:tabular-nums}
 #focus-controls .focus-manual,#focus-controls .focus-actions{display:flex;align-items:end;gap:6px}

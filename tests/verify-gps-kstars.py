@@ -52,6 +52,18 @@ class Proxy:
  def getSwitch(self,name,group,switch,**kwargs):return switches.get((group,switch),'On' if switch=='CONNECT' else 'Off')
 guard=object.__new__(NativeObserver);guard.owner=':fixture';guard.bus=SimpleNamespace(get_object=lambda owner,path,**kw:Proxy(path))
 device_state={};switches={}
+with patch.object(Proxy,'getProperties',lambda self,name,**kwargs:[name+'.'+g+'.VALUE' for g in ['CONNECTION','CCD_EXPOSURE','CCD_VIDEO_STREAM']]):
+ switches[('CCD_VIDEO_STREAM','STREAM_ON')]='On'
+ device_state['CCD_VIDEO_STREAM']='Busy'
+ with patch.object(Proxy,'getDevices',return_value=['Camera']):
+  assert not guard.idle()
+  assert guard.idle(focus_preview='Camera')
+  assert not guard.idle(focus_preview='Foreign')
+  device_state['CCD_EXPOSURE']='Busy'
+  assert not guard.idle(focus_preview='Camera')
+  device_state.pop('CCD_EXPOSURE')
+ assert not guard.idle(focus_preview='Camera')
+ switches.clear();device_state.clear()
 assert guard.idle()  # Connected and truly idle is allowed.
 states.update({'indiStatus':1,'Mount.status':0,'Mount.slewStatus':3})
 assert not guard.idle() and guard.idle(manual_camera_train=True)

@@ -36,7 +36,7 @@ class NativeObserver:
         self.owner = str(self.bus.get_name_owner('org.kde.kstars'))
         self.root = self.bus.get_object(self.owner, '/KStars', introspect=False)
 
-    def idle(self, *, manual_camera_train=False):
+    def idle(self, *, manual_camera_train=False, focus_preview=None):
         p = self.bus.get_object(self.owner, '/KStars/Ekos', introspect=False)
         def prop(proxy, interface, name):
             return int(proxy.Get(interface, name,
@@ -48,7 +48,7 @@ class NativeObserver:
             # independently when it is absent from the active camera train.
             if states not in ([2, 1], [2, 2]):
                 return False
-        elif states not in ([0, 0], [2, 2]):
+        elif states not in ([0, 0], [2, 2]) or focus_preview is not None and states!=[2,2]:
             return False
         tree = ET.fromstring(p.Introspect(dbus_interface='org.freedesktop.DBus.Introspectable', timeout=2))
         children = {n.get('name') for n in tree.findall('node')}
@@ -99,9 +99,9 @@ class NativeObserver:
                 # parked native states are accepted; tracking/slewing are denied.
                 if prop(proxy, 'org.kde.kstars.Ekos.Mount', 'status') not in [0, 4]:
                     return False
-        return self.devices_idle(children)
+        return self.devices_idle(children,focus_preview)
 
-    def devices_idle(self, modules):
+    def devices_idle(self, modules, focus_preview=None):
         """Read actual device activity too, including captures outside Ekos."""
         indi = self.bus.get_object(self.owner, '/KStars/INDI', introspect=False)
         def read(method, *args):
@@ -109,6 +109,7 @@ class NativeObserver:
         devices = read('getDevices')
         if len(devices) > 32:
             return False
+        preview_seen=False
         for name in devices:
             properties = read('getProperties', name)
             if len(properties) > 4096:
@@ -125,12 +126,18 @@ class NativeObserver:
                 return False  # Cannot establish an uninitialized capture module's state.
             if 'EQUATORIAL_EOD_COORD' in groups and 'Mount' not in modules:
                 return False
+            preview=focus_preview is not None and str(name)==focus_preview
+            if preview:
+                if not {'CCD_EXPOSURE','CCD_VIDEO_STREAM'} <= groups or 'Capture' not in modules:
+                    return False
+                preview_seen=True
             activity = {'CCD_EXPOSURE', 'GUIDER_EXPOSURE', 'CCD_VIDEO_STREAM',
                         'EQUATORIAL_EOD_COORD', 'TELESCOPE_PARK', 'TELESCOPE_MOTION_NS',
                         'TELESCOPE_MOTION_WE', 'ABS_FOCUS_POSITION', 'REL_FOCUS_POSITION',
                         'FOCUS_TIMER', 'ABS_ROTATOR_ANGLE', 'REL_ROTATOR_ANGLE'}
             for group in groups & activity:
-                if str(read('getPropertyState', name, group)) not in ['Idle', 'Ok']:
+                allowed=('Ok','Busy') if preview and group=='CCD_VIDEO_STREAM' else ('Idle','Ok')
+                if str(read('getPropertyState', name, group)) not in allowed:
                     return False
             for group, switch in [('CCD_VIDEO_STREAM', 'STREAM_ON'),
                                   ('TELESCOPE_TRACK_STATE', 'TRACK_ON'),
@@ -138,9 +145,10 @@ class NativeObserver:
                                   ('TELESCOPE_MOTION_NS', 'MOTION_SOUTH'),
                                   ('TELESCOPE_MOTION_WE', 'MOTION_WEST'),
                                   ('TELESCOPE_MOTION_WE', 'MOTION_EAST')]:
-                if group in groups and str(read('getSwitch', name, group, switch)) != 'Off':
+                expected='On' if preview and group=='CCD_VIDEO_STREAM' else 'Off'
+                if group in groups and str(read('getSwitch', name, group, switch)) != expected:
                     return False
-        return True
+        return focus_preview is None or preview_seen
 
     def location(self):
         return json.loads(str(self.root.location(dbus_interface='org.kde.kstars', timeout=2)))

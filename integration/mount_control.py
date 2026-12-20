@@ -77,7 +77,10 @@ class MountController:
                 from ekos_session import SessionBus
                 check=SessionBus();check.bind()
                 if check.owner!=owner or self.issued_owner or self.state in ['parking','slewing']:return False
-                return check.verify_attached_mount(camera=True)==name and not self.issued_owner
+                preview=getattr(self.camera,'focus_preview',None)
+                manual=bool(preview and preview==(self.camera.live,self.camera.live_owner)
+                            and preview[1][0]==owner and preview[0].active)
+                return check.verify_attached_mount(camera=True,preview_focus=manual)==name and not self.issued_owner
             data=self.read()
             return data['device']==name and data['owner']==owner and data['slewStatus'] in [0,1] and not self.issued_owner
         except CameraError:return False

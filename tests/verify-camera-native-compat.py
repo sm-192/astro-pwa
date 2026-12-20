@@ -168,6 +168,13 @@ with tempfile.TemporaryDirectory() as folder:
         for busy in ['EQUATORIAL_EOD_COORD','TELESCOPE_PARK','MOTION_EAST','TRACK_ON','ABS_FOCUS_POSITION']:
             stationary.busy=busy
             denied('camera-only-required',c.ready)
+        c.live=SimpleNamespace(active=True)
+        c.live_owner=(b.owner,b.camera)
+        c.focus_preview=(c.live,c.live_owner)
+        assert c.ready()[1]==b.camera
+        stationary.busy='MOTION_EAST'
+        denied('camera-only-required',c.ready)
+        c.live=c.live_owner=c.focus_preview=None
         stationary.busy=None;stationary.owner=':1.10'
         denied('camera-only-required',c.ready)
         stationary.owner=b.owner;stationary.binary='other'

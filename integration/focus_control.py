@@ -87,11 +87,11 @@ class NativeFocus:
             raise CameraError('focus-state-unknown')
         return int(value[0])
 
-    def idle(self):
+    def idle(self, preview=None):
         from gps_kstars import NativeObserver
         observer=NativeObserver()
         if observer.owner!=self.owner:raise CameraError('focus-ownership-lost')
-        if observer.idle():return
+        if observer.idle(focus_preview=preview):return
         # GPS and SkySafari can remain pending on the shared server. Require
         # the actual native primary train, stationary driver and idle modules.
         from ekos_session import SessionBus,profiles
@@ -100,15 +100,15 @@ class NativeFocus:
             raise CameraError('equipment-operation-active')
         record=bus.active_camera_record(profiles())
         primary=next((t for t in self.trains() if t['id']==record['trainId']),None)
-        if not record['attachOnly'] or not primary or primary['focuser']!='LX200 OnStep':
+        if not record['attachOnly'] or not primary or primary['focuser']!='LX200 OnStep' or preview and primary['camera']!=preview:
             raise CameraError('focus-train-unavailable')
         if bus.indi('getSwitch',primary['camera'],'CONNECTION','CONNECT')!='On' or bus._run([self.owner,
                 '/KStars/Ekos/Capture','org.kde.kstars.Ekos.Capture.findCameraPosition',primary['name'],'false'])!='0':
             raise CameraError('focus-camera-unavailable')
-        if bus.prop('/KStars/Ekos/Mount','org.kde.kstars.Ekos.Mount','slewStatus') not in ['0','1'] or not observer.idle(manual_camera_train=True):
+        if bus.prop('/KStars/Ekos/Mount','org.kde.kstars.Ekos.Mount','slewStatus') not in ['0','1'] or not observer.idle(manual_camera_train=True,focus_preview=preview):
             raise CameraError('equipment-operation-active')
 
-    def manual_idle(self, name):
+    def manual_idle(self, name, preview=None):
         from ekos_session import SessionBus, profiles
         from gps_kstars import NativeObserver
         bus=SessionBus();bus.bind()
@@ -116,7 +116,7 @@ class NativeFocus:
         record=bus.active_camera_record(profiles())
         if record['attachOnly'] or self.trains():raise CameraError('focus-train-unavailable')
         camera=record['expectedCamera']
-        if bus.indi('getSwitch',camera,'CONNECTION','CONNECT')!='On':
+        if preview and preview!=camera or bus.indi('getSwitch',camera,'CONNECTION','CONNECT')!='On':
             raise CameraError('focus-camera-unavailable')
         # Guard native getters until the active Capture widget exists.
         train=bus.active_capture_trains()
@@ -124,7 +124,7 @@ class NativeFocus:
                 'org.kde.kstars.Ekos.Capture.findCameraPosition',train[0][0],'false'])!='0':
             raise CameraError('capture-train-unavailable')
         observer=NativeObserver()
-        if observer.owner!=self.owner or not observer.idle(manual_camera_train=True):
+        if observer.owner!=self.owner or not observer.idle(manual_camera_train=True,focus_preview=preview):
             raise CameraError('equipment-operation-active')
         if bus.verify_attached_mount(camera=True)!=name:
             raise CameraError('focus-device-unavailable')
@@ -311,10 +311,13 @@ class FocusController:
                         time.sleep(.1)
                     native = self.native()
                     try:
+                        stream=self.idle(True)
+                        preview=stream[1][1] if stream else None
+                        if stream and stream[1][0]!=native.owner:raise CameraError('focus-preview-unavailable')
                         if not self.config and not native.trains():
-                            native.manual_idle(hw['focuser'])
-                        else:
-                            native.idle()
+                            native.manual_idle(hw['focuser'],preview)
+                        elif preview:native.idle(preview)
+                        else:native.idle()
                     finally:
                         native.close()
                     self.marker.unlink(missing_ok=True)
@@ -415,10 +418,22 @@ class FocusController:
                              daemon=True, name='pwa-focus').start()
             return dict(accepted=True, job=key)
 
-    def idle(self):
+    def idle(self, manual=False):
         with self.camera.lock:
-            if self.camera.pending or self.camera.live or self.camera.run and not self.camera.run.get('finished'):
-                raise CameraError('camera-operation-active')
+            return self._idle_locked(manual)
+
+    def _idle_locked(self, manual):
+        if self.camera.pending or self.camera.run and not self.camera.run.get('finished'):
+            raise CameraError('camera-operation-active')
+        receiver=self.camera.live
+        if receiver is None:return None
+        if not manual:raise CameraError('camera-operation-active')
+        owner=self.camera.live_owner
+        if not owner or not receiver.active or receiver.error or owner[1]!=receiver.device or self.camera.arm!=dict(owner=owner[0],camera=owner[1]):
+            raise CameraError('focus-preview-unavailable')
+        age=receiver.frame_age()
+        if age is None or not 0<=age<5000:raise CameraError('focus-preview-unavailable')
+        return receiver,owner
 
     def run(self, action, body, config):
         try:
@@ -435,22 +450,30 @@ class FocusController:
         issued = False
         name = config['focuser']
         try:
-            self.idle()
+            manual=action in ('jog','nudge')
+            stream=self.idle(manual)
+            preview=stream[1][1] if stream else None
             hw = self.hardware(name)
             if hw['moving'] or hw['conflict']:
                 raise CameraError('equipment-operation-active')
             if config['maximum'] > hw['maximum'] or not config['minimum'] <= hw['position'] <= config['maximum']:
                 raise CameraError('focus-limit-exceeded')
             native = self.native(signals=True)
+            if stream and (native.owner!=stream[1][0] or preview not in hw['cameras']):
+                raise CameraError('focus-preview-unavailable')
             if action=='nudge' and config['train'] is None:
-                native.manual_idle(name)
+                if preview:native.manual_idle(name,preview)
+                else:native.manual_idle(name)
                 self.native_owner,self.train_name=native.owner,None
             else:
-                native.idle()
+                if preview:native.idle(preview)
+                else:native.idle()
                 trains = native.trains()
                 train = next((t for t in trains if t['id'] == config['train'] and t['focuser'] == name), None)
                 if not train or native.state(train['name']) not in TERMINAL:
                     raise CameraError('focus-train-unavailable')
+                if preview and (train['camera']!=preview or config['camera']!=preview):
+                    raise CameraError('focus-preview-unavailable')
                 self.native_owner, self.train_name = native.owner, train['name']
             if int(native.prop('/KStars/Ekos/Scheduler', 'org.kde.kstars.Ekos.Scheduler', 'status')) != 0:
                 raise CameraError('scheduler-not-idle')
@@ -473,18 +496,27 @@ class FocusController:
                 target = hw['position'] + body['steps'] * (1 if body['direction'] == 'out' else -1)
                 if not config['minimum'] <= target <= min(config['maximum'], hw['maximum']):
                     raise CameraError('focus-limit-exceeded')
-                self.state = 'moving'
-                lease = self.lease(name, 2 if action=='nudge' else 32)
-                self.mark_active()
-                if self.cancel.is_set() or shutting_down():
-                    raise CameraError('cancelled')
-                issued = True  # An uncertain write must still be followed by STOP.
-                self.send(name, 'ABS_FOCUS_POSITION', dict(FOCUS_ABSOLUTE_POSITION=target), 'Number')
+                # Acquire the camera lock before starting the short watchdog.
+                # Never spend its deadline waiting for a telemetry poll.
+                with self.camera.lock:
+                    if self._idle_locked(True)!=stream:
+                        raise CameraError('focus-preview-unavailable')
+                    self.mark_active()
+                    lease = self.lease(name, 2 if action=='nudge' else 32)
+                    if self.cancel.is_set() or shutting_down():
+                        raise CameraError('cancelled')
+                    if stream:self.camera.focus_preview=stream
+                    self.state = 'moving'
+                    issued = True  # An uncertain write must still be followed by STOP.
+                    self.send(name, 'ABS_FOCUS_POSITION', dict(FOCUS_ABSOLUTE_POSITION=target), 'Number')
                 deadline = time.monotonic()+(2 if action=='nudge' else 30)
                 while True:
                     if self.cancel.wait(.15) or shutting_down():
                         raise CameraError('cancelled')
                     at = self.hardware(name)
+                    if at['conflict'] or stream and (self.camera.live is not stream[0] or not stream[0].active or
+                            self.camera.live_owner!=stream[1] or stream[0].error or stream[0].frame_age()>=5000):
+                        raise CameraError('equipment-operation-active')
                     if not at['moving'] and at['position']==target:
                         self.state = 'complete'
                         break
@@ -591,6 +623,8 @@ class FocusController:
                         time.sleep(.1)
                 except Exception:
                     self.error, self.state = 'focus-stop-unconfirmed', 'error'
+            if action in ('jog','nudge'):
+                self.camera.focus_preview=None
             if native:
                 try:
                     native.close()

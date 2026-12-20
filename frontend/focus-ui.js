@@ -39,7 +39,8 @@
   'focus-response-uncertain':'Sem confirmação do Ekos. Confira o estado antes de repetir.',
   'focus-settings-unconfirmed':'O Ekos não confirmou os parâmetros de foco.',
   'focus-contract-unavailable':'Esta versão do Ekos não oferece o contrato de foco necessário.',
-  'camera-operation-active':'Encerre a captura ou o Live View antes de focar.',
+  'camera-operation-active':'Aguarde a captura terminar. Para medir ou usar o autofoco, pare o Live View.',
+  'focus-preview-unavailable':'Confira se o vídeo está atualizando e se a câmera corresponde ao perfil de foco.',
   'equipment-operation-active':'Aguarde a operação em andamento.',
   'focus-operation-active':'Aguarde o foco atual ou use Parar.',
   'scheduler-not-idle':'O agendador do Ekos está em uso.',
@@ -77,24 +78,28 @@
   const step=$f('#focus-step'),limits=data?.settings;
   step.max=configured?'10000':'10';step.disabled=busy;
   const lower=limits?.minimum??0,upper=Math.min(hw?.maximum??0,limits?.maximum??Infinity);
-  const blocked=camera.data?.live?.active||camera.data?.capabilities?.exposureBusy||hw?.conflict;
+  const live=camera.data?.live,run=camera.data?.run;
+  const video=Boolean(live?.active||live?.owned);
+  const foreign=video&&(!live.owned||!live.active||camera.failure||!camera.data.ready||!hw?.cameras?.includes(camera.data.camera));
+  const blocked=foreign||camera.data?.capabilities?.exposureBusy||hw?.conflict||Boolean(camera.data?.pendingCommand)||
+   Boolean(run&&!['Idle','Complete','Aborted','Error'].includes(run.state));
   for(const button of document.querySelectorAll('#focus-controls [data-focus-jog]')){
    const target=hw?.position+(button.dataset.focusJog==='in'?-1:1)*step.valueAsNumber;
    button.disabled=!ready||busy||hw.moving||blocked||!step.validity.valid||!Number.isFinite(target)||target<lower||target>upper;
   }
   const train=data?.trains?.find(t=>t.id===data?.settings?.train);
   const cameraReady=ready&&configured&&train?.camera===data?.settings?.camera&&hw.cameras?.includes(train.camera);
-  $f('#focus-setup-note').textContent=!data?.trains?.length?'O autofoco precisa de um perfil do Ekos com focador.':!configured?'Defina o intervalo de busca antes do autofoco.':!cameraReady?'Confira a câmera do perfil de foco.':'';
-  $f('#focus-measure').disabled=!cameraReady||busy||hw?.moving;
-  $f('#focus-start').disabled=!cameraReady||busy||hw?.moving;
+  $f('#focus-setup-note').textContent=video?'Durante o Live View, ajuste o foco com − e +.':!data?.trains?.length?'O autofoco precisa de um perfil do Ekos com focador.':!configured?'Defina o intervalo de busca antes do autofoco.':!cameraReady?'Confira a câmera do perfil de foco.':'';
+  $f('#focus-measure').disabled=!cameraReady||busy||hw?.moving||video||blocked;
+  $f('#focus-start').disabled=!cameraReady||busy||hw?.moving||video||blocked;
   $f('#focus-stop').disabled=!hw;
-  $f('#focus-save').disabled=!hw||busy;
+  $f('#focus-save').disabled=!hw||busy||video||blocked;
   $f('#focus-configuration').querySelectorAll('input,select').forEach(el=>el.disabled=busy);
   const states={preparing:'Preparando foco…',moving:'Ajustando posição…',measuring:'Medindo estrelas…',autofocus:'Ajustando foco…',cancelled:'Foco interrompido.'};
   const quality=(data?.mode||'stars')===mode?data?.result?.quality:null;
   $f('#focus-status').textContent=note||(data?.error?errors[data.error]||'Não foi possível concluir o foco.':
    data?.active?states[data.state]||'Focando…':quality==='converged'?'Autofoco concluído.':quality==='measured'?'HFR medido; execute o autofoco para buscar o melhor ponto.':
-   !data?'Consultando foco…':blocked?'Encerre o vídeo ou aguarde a operação atual.':!step.validity.valid?'Use de 1 a '+step.max+' passos.':
+   !data?'Consultando foco…':foreign?'Aguardando vídeo da câmera neste perfil.':blocked?'Aguarde o fim da operação.':!step.validity.valid?'Use de 1 a '+step.max+' passos.':
    hw?.position===lower?'No limite inferior. Use +.':hw?.position===upper?'No limite superior. Use −.':'');
   if(!note&&!data?.error&&!data?.active&&daylight()&&data?.mode==='daylight'){
    if(quality==='inconclusive')$f('#focus-status').textContent=reasons[data.result.reason]||'Medição inconclusiva.';

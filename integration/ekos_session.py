@@ -64,7 +64,7 @@ class SessionBus(Bus):
             names={c.execute('SELECT p.name FROM opticaltrains t JOIN profile p ON t.profile=p.id WHERE t.id=?',(i,)).fetchone() for i in ids}
         return next(iter(names))[0] if len(names)==1 and None not in names else None
 
-    def verify_attached_mount(self,camera=False):
+    def verify_attached_mount(self,camera=False,preview_focus=False):
         from camera_control import require_real_device
         matches=[]
         devices=self.indi('getDevices').splitlines()
@@ -82,7 +82,8 @@ class SessionBus(Bus):
             for group in groups:
                 if any(p.startswith(name+'.'+group+'.') for p in props):
                     value=self._run([self.owner,'/KStars/INDI','org.kde.kstars.INDI.getPropertyState',name,group])
-                    if value not in ['Idle','Ok']:raise CameraError('mount-operation-active')
+                    if value not in ['Idle','Ok'] and not (preview_focus and group=='ABS_FOCUS_POSITION' and value=='Busy'):
+                        raise CameraError('mount-operation-active')
             if self.indi('getSwitch',name,'TELESCOPE_TRACK_STATE','TRACK_ON')!='Off':raise CameraError('mount-tracking-active')
             for group,element in [('TELESCOPE_MOTION_NS','MOTION_NORTH'),('TELESCOPE_MOTION_NS','MOTION_SOUTH'),
                                   ('TELESCOPE_MOTION_WE','MOTION_WEST'),('TELESCOPE_MOTION_WE','MOTION_EAST')]:

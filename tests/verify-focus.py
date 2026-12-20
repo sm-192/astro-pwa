@@ -16,7 +16,7 @@ with patch('gps_kstars.NativeObserver') as observer,patch('ekos_session.SessionB
     b=session.return_value
     o=observer.return_value
     n.owner=b.owner=o.owner=':1.test'
-    o.idle.side_effect=lambda **opts:bool(opts)
+    o.idle.side_effect=lambda **opts:bool(opts.get('manual_camera_train'))
     b.prop.side_effect=lambda path,iface,name:'1' if name=='indiStatus' else '0'
     b.active_camera_record.return_value={'trainId':'8','attachOnly':True}
     n.trains=lambda:[{'id':'8','name':'Main','camera':'Camera','focuser':'LX200 OnStep'}]
@@ -28,7 +28,7 @@ with patch('gps_kstars.NativeObserver') as observer,patch('ekos_session.SessionB
 
 
 class Camera:
-    lock = threading.RLock()
+    lock = threading.Lock()
     pending = live = run = None
 
 
@@ -42,8 +42,8 @@ class Native:
         self.started = False
     def trains(self):
         return [dict(id='8', name='Focus fixture', camera='Camera', focuser='OnStep')]
-    def idle(self):
-        pass
+    def idle(self,preview=None):
+        assert preview in (None,'Camera')
     def state(self, train):
         return 5 if self.started and self.count < 4 else 1 if self.started else 0
     def prop(self, *args):
@@ -123,6 +123,27 @@ with tempfile.TemporaryDirectory() as temporary, patch('operation_gate.shutting_
     wait(c)
     assert c.config is None and hw['position']==502 and Lease.durations[-1]==2
     assert not c.path.exists(), 'uncalibrated nudge persisted invented calibration'
+    from types import SimpleNamespace
+    live=SimpleNamespace(device='Camera',active=True,error=None,frame_age=lambda:10)
+    Camera.live=live;Camera.arm=dict(owner=Native.owner,camera='Camera')
+    Camera.live_owner=(Native.owner,'Camera')
+    request('nudge',direction='in',steps=1)
+    wait(c)
+    assert c.state=='complete' and hw['position']==501 and Camera.live is live
+    request('nudge',direction='out',steps=1)
+    wait(c)
+    assert c.state=='complete' and hw['position']==502 and Camera.live is live
+    count=len(commands)
+    for key,value in [('pending',True),('run',dict(finished=False)),('arm',None),('live_owner',(':1.other','Camera'))]:
+        with patch.object(Camera,key,value):
+            request('nudge',direction='out',steps=1)
+            wait(c)
+            assert c.state=='error' and len(commands)==count
+    with patch.object(live,'frame_age',return_value=5001):
+        request('nudge',direction='out',steps=1)
+        wait(c)
+        assert c.error=='focus-preview-unavailable' and len(commands)==count
+    Camera.live=None
     with patch.object(Native,'trains',return_value=[]),patch.object(Native,'manual_idle',create=True) as check:
         request('nudge',direction='in',steps=1)
         wait(c)
@@ -161,6 +182,11 @@ with tempfile.TemporaryDirectory() as temporary, patch('operation_gate.shutting_
     request('jog', direction='out', steps=10)
     wait(c)
     assert c.state == 'complete' and hw['position'] == 510
+    Camera.live=live
+    request('jog',direction='in',steps=10)
+    wait(c)
+    assert c.state=='complete' and hw['position']==500 and c.camera.focus_preview is None
+    Camera.live=None
     assert not any(n in Native.commands for n in ['start', 'capture'])
     request('jog', direction='out', steps=1000)
     wait(c)
