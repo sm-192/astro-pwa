@@ -43,7 +43,9 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
     if b'#' not in buffer:break
     raw,buffer=buffer.split(b'#',1);command=raw.decode(errors='replace')+'#'
     if not command.startswith(':'):continue
-    if command.startswith(':rS'):
+    if command==':rZ#':
+     commands.append((time.monotonic(),command));rotator_move[0]=None;rotator_position[0]='0.0#';responses[':GE#']='00#'
+    elif command.startswith(':rS'):
      commands.append((time.monotonic(),command))
      # Real setStandardProcedure: '1' => return 0 (success), '0' => -1.
      if command==':rS013:00:00#':os.write(master,b'0')
@@ -131,8 +133,20 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
     if expected=='Alert':assert command['values']['FIRMWARE_ERROR']=='42'
     if expected=='Busy':
      wait('ABS_ROTATOR_ANGLE',lambda v:v['state']=='Busy' and .1<abs(float(v['values']['ANGLE'])-target)<10,after=before)
+     if target==10:
+      sync_before=send('SYNC_ROTATOR_ANGLE',{'ANGLE':0},'Number')
+      wait('SYNC_ROTATOR_ANGLE',lambda v:v['state']=='Alert',after=sync_before)
+      assert not any(c==':rZ#' for _,c in commands),'zero sent while moving'
      wait('ABS_ROTATOR_ANGLE',lambda v:v['state']=='Ok' and abs(float(v['values']['ANGLE'])-target)<.1,after=before)
    assert any(c==':rS-000:30:00#' for _,c in commands),'negative subdegree sign lost'
+   assert not any(c==':rZ#' for _,c in commands),'zero ran without explicit sync'
+   before=send('SYNC_ROTATOR_ANGLE',{'ANGLE':0},'Number')
+   wait('SYNC_ROTATOR_ANGLE',lambda v:v['state']=='Ok',after=before)
+   assert abs(float(vectors['ABS_ROTATOR_ANGLE']['values']['ANGLE']))<.1
+   assert sum(c==':rZ#' for _,c in commands)==1
+   before=send('SYNC_ROTATOR_ANGLE',{'ANGLE':45},'Number')
+   wait('SYNC_ROTATOR_ANGLE',lambda v:v['state']=='Alert',after=before)
+   assert sum(c==':rZ#' for _,c in commands)==1,'nonzero sync sent rZ'
    # A disconnected controller can change independently. Old INDI position must
    # never be presented as ready on reconnection, even with the same device name.
    send('CONNECTION',{'CONNECT':'Off','DISCONNECT':'On'});wait('CONNECTION',lambda v:v['values'].get('CONNECT')=='Off')
@@ -144,6 +158,7 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
    wait('CONNECTION',lambda v:v['values'].get('CONNECT')=='On',timeout=35,after=before)
    wait('ASTROBERRY_POLLING',lambda v:v['values'].get('STATE')=='ready',after=before)
    assert abs(float(vectors['ABS_ROTATOR_ANGLE']['values']['ANGLE'])-35.0166666667)<.1,'ready with stale rotator position'
+   assert sum(c==':rZ#' for _,c in commands)==1,'zero repeated on reconnection'
   send('CONNECTION',{'CONNECT':'Off','DISCONNECT':'On'});wait('CONNECTION',lambda v:v['values'].get('CONNECT')=='Off')
   directions=[cmd for _,cmd in commands if cmd in [':Mn#',':Ms#',':Me#',':Mw#']]
   assert directions==[':Mn#',':Ms#'],directions

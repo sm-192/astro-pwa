@@ -22,6 +22,9 @@ try:
  with patch.object(api.MOUNT_LINK,'command',return_value={'ok':True}) as command:
   assert call('/pwa/bridge/mount-link/jog','POST',headers,body)[0]==200
   command.assert_called_once_with('jog',json.loads(body));command.reset_mock()
+  zero=json.dumps(dict(requestId='fixture-zero-api-00001',zeroConfirm='DEFINIR ZERO',epoch=1)).encode()
+  assert call('/pwa/bridge/mount-link/rotator-zero','POST',headers,zero)[0]==200
+  command.assert_called_once_with('rotator-zero',json.loads(zero));command.reset_mock()
   for extra in [{'Origin':'https://foreign.invalid'},{'X-Astroberry-CSRF':'wrong'},{'Sec-Fetch-Site':'cross-site'},{'Content-Type':'text/plain'}]:
    assert call('/pwa/bridge/mount-link/jog','POST',dict(headers,**extra),body)[0] in [403,415]
   assert call('/pwa/bridge/mount-link/rpc','POST',headers,body)[0]==404

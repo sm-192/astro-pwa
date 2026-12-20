@@ -16,18 +16,20 @@ class FakeChannel:
    'DRIVER_INFO':{'DRIVER_EXEC':'indi_lx200_OnStep'},'CONNECTION':{'CONNECT':'On'},'DEVICE_PORT':{'PORT':'/dev/rfcomm0'},
    'TELESCOPE_PARK':{'PARK':'Off'},'EQUATORIAL_EOD_COORD':{'RA':'0','DEC':'0'},'TELESCOPE_TRACK_STATE':{'TRACK_ON':'Off'},
    'TELESCOPE_MOTION_NS':{'MOTION_NORTH':'Off','MOTION_SOUTH':'Off'},'TELESCOPE_MOTION_WE':{'MOTION_EAST':'Off','MOTION_WEST':'Off'},
-   'TELESCOPE_SLEW_RATE':{'0':'On'},'OnStep Status':{'Error':'None'},'ROTATOR_ABORT_MOTION':{'ABORT':'Off'},'ABS_ROTATOR_ANGLE':{'ANGLE':'0'}}.items():
+   'TELESCOPE_SLEW_RATE':{'0':'On'},'OnStep Status':{'Error':'None'},'SYNC_ROTATOR_ANGLE':{'ANGLE':'0'},'ROTATOR_ABORT_MOTION':{'ABORT':'Off'},'ABS_ROTATOR_ANGLE':{'ANGLE':'0'}}.items():
    self.vectors['fixture',p]=dict(values=values,state='Ok',limits={})
   self.vectors['fixture','ABS_ROTATOR_ANGLE']['limits']={'ANGLE':dict(min='-90',max='90',step='10')}
  def inventory(self,**kwargs):return self.vectors
  def send(self,xml,cancel=None):
   if cancel and cancel.is_set():raise CameraError('cancelled')
   self.sent.append(xml);v=ET.fromstring(xml)
-  if v.get('name')=='ABS_ROTATOR_ANGLE':
+  if v.get('name') in ['ABS_ROTATOR_ANGLE','SYNC_ROTATOR_ANGLE']:
    with self.condition:
     self.sequence+=1;self.revisions['fixture','ABS_ROTATOR_ANGLE']=self.sequence
     self.vectors['fixture','ABS_ROTATOR_ANGLE']['values']['ANGLE']=v[0].text
     self.vectors['fixture','ABS_ROTATOR_ANGLE']['state']='Ok'
+    self.revisions['fixture',v.get('name')]=self.sequence
+    self.vectors['fixture',v.get('name')]['state']='Ok'
     self.condition.notify_all()
 
 c=FakeChannel();n=NativeMount(channel=c,lease=Mock(return_value={'token':'fixture'}),activate=Mock())
@@ -97,3 +99,29 @@ with patch('mount_link.time.sleep'):
 assert connection.read.call_count==2
 assert all(call.kwargs==dict(fresh=True) for call in connection.read.call_args_list)
 print('PASS disconnect: wait for asynchronous connection Off, no stale-cache error; no hardware')
+
+# Zero uses SYNC, never a target movement; capture/arming/confirmation stay enforced.
+c=FakeChannel();c.vectors['fixture','ABS_ROTATOR_ANGLE']['values']['ANGLE']='35'
+n=NativeMount(channel=c);n.zero_rotator(threading.Event())
+assert len(c.sent)==1 and 'SYNC_ROTATOR_ANGLE' in c.sent[0] and 'ABS_ROTATOR_ANGLE' not in c.sent[0]
+c.vectors['fixture','TELESCOPE_TRACK_STATE']['values']['TRACK_ON']='On'
+try:n.zero_rotator(threading.Event())
+except CameraError as e:assert e.code=='mount-not-idle-or-parked'
+else:raise AssertionError('zero during tracking')
+assert len(c.sent)==1
+print('PASS zero uses SYNC only and refuses tracking; fake INDI')
+
+c.vectors['fixture','TELESCOPE_TRACK_STATE']['values']['TRACK_ON']='Off'
+helper=Mock(return_value={'ok':True,'independentWatchdog':True,'token':'fixture'})
+link=MountLink(OperationGate(),SimpleNamespace(arm=None,run=None,live=None),SimpleNamespace(arm=None,issued_owner=None),SimpleNamespace(),n,helper)
+with patch('mount_link.shutting_down',return_value=False):
+ try:link.command('rotator-zero',dict(requestId='fixture-zero-unarmed-00001',zeroConfirm='DEFINIR ZERO',epoch=link.control_epoch))
+ except CameraError as e:assert e.code=='rotator-not-armed'
+ else:raise AssertionError('zero unarmed')
+ link.command('rotator-arm',dict(requestId='fixture-zero-arm-00001',rotatorConfirm='ROTACIONADOR LIVRE',epoch=link.control_epoch))
+ try:link.command('rotator-zero',dict(requestId='fixture-zero-no-confirm-001',epoch=link.control_epoch))
+ except CameraError as e:assert e.code=='rotator-zero-confirmation-required'
+ else:raise AssertionError('zero without confirmation')
+ link.command('rotator-zero',dict(requestId='fixture-zero-confirmed-001',zeroConfirm='DEFINIR ZERO',epoch=link.control_epoch))
+ assert link.worker_done.wait(2) and link.error is None and not link.rotator_enabled
+print('PASS zero confirmation, arming and disarm after success; no hardware')

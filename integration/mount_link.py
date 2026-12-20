@@ -68,6 +68,7 @@ class NativeMount:
             trackingSupported=(self.name,'TELESCOPE_TRACK_STATE') in vectors,
             rotator=dict(supported=self.rotator_supported,angle=angle,minimum=minimum,maximum=maximum,state=rv['state']))
         result['diagnostics']=diagnostics(result['connected'],result['driverReady'],result['controllerError'],result['rotator'],group('Minutes Past Meridian')['values'])
+        result['rotator']['zeroSupported']='ANGLE' in group('SYNC_ROTATOR_ANGLE')['values']
         result['rotator']['command']=group('ASTROBERRY_ROTATOR_COMMAND')['values']
         try:
             step=float(group('ASTROBERRY_ROTATOR_STEP')['values'].get('DEGREES',0))
@@ -78,7 +79,7 @@ class NativeMount:
         if not self.name:raise CameraError('mount-not-selected')
         enables=(group=='CONNECTION' and values.get('CONNECT')=='On' or
                  group in ['TELESCOPE_MOTION_NS','TELESCOPE_MOTION_WE'] and 'On' in values.values() or
-                 group=='TELESCOPE_TRACK_STATE' and values.get('TRACK_ON')=='On' or group=='ABS_ROTATOR_ANGLE')
+                 group=='TELESCOPE_TRACK_STATE' and values.get('TRACK_ON')=='On' or group in ['ABS_ROTATOR_ANGLE','SYNC_ROTATOR_ANGLE'])
         if enables and shutting_down():raise CameraError('system-shutting-down')
         xml='<new'+kind+'Vector device='+quoteattr(self.name)+' name='+quoteattr(group)+'>'
         xml+=''.join('<one'+kind+' name='+quoteattr(k)+'>'+str(v)+'</one'+kind+'>' for k,v in values.items())
@@ -234,6 +235,25 @@ class NativeMount:
                 if time.monotonic()>=deadline:raise CameraError('rotator-timeout')
                 self.channel.condition.wait(.05)
 
+    def zero_rotator(self,cancel):
+        state=self.read(fresh=True);r=state['rotator']
+        if state['port']!='/dev/rfcomm0' or not state['connected'] or not state['driverReady'] or not r.get('zeroSupported') or not self.channel:raise CameraError('rotator-zero-unavailable')
+        if state['moving'] or state['tracking'] or r['state'] not in ['Idle','Ok']:raise CameraError('mount-not-idle-or-parked')
+        if not mount_geometry_error(state['controllerError']) and state['controllerError'] not in [None,'None','No Error','No error','']:raise CameraError('onstep-controller-error')
+        with self.channel.condition:before=self.channel.sequence
+        self.send('SYNC_ROTATOR_ANGLE',dict(ANGLE=0),'Number',cancel=cancel)
+        deadline=time.monotonic()+6
+        with self.channel.condition:
+            while time.monotonic()<deadline:
+                if cancel.is_set() or shutting_down():raise CameraError('cancelled')
+                v=self.channel.vectors.get((self.name,'SYNC_ROTATOR_ANGLE'),{})
+                if self.channel.revisions.get((self.name,'SYNC_ROTATOR_ANGLE'),0)>before:
+                    if v.get('state')=='Alert':raise CameraError('rotator-zero-failed')
+                    angle=self.channel.vectors.get((self.name,'ABS_ROTATOR_ANGLE'),{}).get('values',{}).get('ANGLE')
+                    if v.get('state')=='Ok' and angle is not None and abs(float(angle))<=.1:return
+                self.channel.condition.wait(.05)
+        raise CameraError('rotator-zero-unconfirmed')
+
 class MountLink:
     def __init__(self,gate,camera,mount,session,native=None,helper=bluetooth):
         self.gate=gate;self.camera=camera;self.mount=mount;self.session=session
@@ -267,9 +287,9 @@ class MountLink:
         if any(p=='CCD_EXPOSURE' and v['state']=='Busy' for (_,p),v in vectors.items()):raise CameraError('capture-active')
         if any(p=='ABS_ROTATOR_ANGLE' and v['state']=='Busy' for (_,p),v in vectors.items()):raise CameraError('equipment-operation-active')
     def command(self,action,body):
-        if action not in ['scan','pair','connect','disconnect','arm','release','jog','tracking','stop','rotator-arm','rotator-rotate']:raise CameraError('action-denied',404)
+        if action not in ['scan','pair','connect','disconnect','arm','release','jog','tracking','stop','rotator-arm','rotator-rotate','rotator-zero']:raise CameraError('action-denied',404)
         if not isinstance(body,dict) or not re.fullmatch(r'[a-zA-Z0-9-]{16,80}',str(body.get('requestId',''))):raise CameraError('invalid-request',400)
-        allowed={'requestId','address','pin'} if action in ['pair','connect','disconnect'] else {'requestId','benchConfirm','epoch'} if action=='arm' else {'requestId','rotatorConfirm','epoch'} if action=='rotator-arm' else {'requestId','angle','epoch'} if action=='rotator-rotate' else {'requestId','direction','rate','duration','epoch','recoveryConfirm'} if action=='jog' else {'requestId','epoch'} if action=='tracking' else {'requestId','keepEnabled'} if action=='stop' else {'requestId'}
+        allowed={'requestId','address','pin'} if action in ['pair','connect','disconnect'] else {'requestId','benchConfirm','epoch'} if action=='arm' else {'requestId','rotatorConfirm','epoch'} if action=='rotator-arm' else {'requestId','zeroConfirm','epoch'} if action=='rotator-zero' else {'requestId','angle','epoch'} if action=='rotator-rotate' else {'requestId','direction','rate','duration','epoch','recoveryConfirm'} if action=='jog' else {'requestId','epoch'} if action=='tracking' else {'requestId','keepEnabled'} if action=='stop' else {'requestId'}
         if set(body)-allowed:raise CameraError('invalid-request',400)
         if action=='jog' and 'recoveryConfirm' in body and body['recoveryConfirm']!='RECUPERAR MERIDIANO':raise CameraError('invalid-request',400)
         if action=='jog' and body.get('direction') not in ['north','south','east','west']:raise CameraError('invalid-direction',400)
@@ -313,8 +333,9 @@ class MountLink:
                     self.control_epoch+=1;self.tests_enabled=action=='arm';self.rotator_enabled=action=='rotator-arm';self.error=None;response=dict(ok=True,controlEpoch=self.control_epoch)
                 else:
                     if action in ['jog','tracking'] and not self.tests_enabled:raise CameraError('bench-not-armed')
-                    if action=='rotator-rotate' and not self.rotator_enabled:raise CameraError('rotator-not-armed')
-                    if action in ['jog','tracking','rotator-rotate'] and (type(body.get('epoch')) is not int or body['epoch']!=self.control_epoch):raise CameraError('motor-intent-expired')
+                    if action in ['rotator-rotate','rotator-zero'] and not self.rotator_enabled:raise CameraError('rotator-not-armed')
+                    if action in ['jog','tracking','rotator-rotate','rotator-zero'] and (type(body.get('epoch')) is not int or body['epoch']!=self.control_epoch):raise CameraError('motor-intent-expired')
+                    if action=='rotator-zero' and body.get('zeroConfirm')!='DEFINIR ZERO':raise CameraError('rotator-zero-confirmation-required',400)
                     self.state=action;self.error=None;self.cancel=threading.Event()
                     self.operation_id+=1;self.phase='starting';self.worker_done.clear()
                     payload=dict(body);payload.pop('requestId',None)
@@ -344,9 +365,10 @@ class MountLink:
                     try:
                         if action=='jog':self.native.move(body['direction'],body.get('rate',0),body.get('duration',.4),cancel,**({'recovery':True} if body.get('recoveryConfirm')=='RECUPERAR MERIDIANO' else {}))
                         elif action=='rotator-rotate':self.native.rotate(body.get('angle'),cancel)
+                        elif action=='rotator-zero':self.native.zero_rotator(cancel);self.rotator_enabled=False
                         else:self.native.track(cancel)
                         self.phase='running'
-                        if action!='rotator-rotate':cancel.wait(body.get('duration',.4) if action=='jog' else 10)
+                        if action not in ['rotator-rotate','rotator-zero']:cancel.wait(body.get('duration',.4) if action=='jog' else 10)
                     finally:
                         self.phase='stopping';self.native.stop()
                         s=self.native.wait_stopped()
@@ -359,6 +381,6 @@ class MountLink:
                 except Exception as e:self.attach_error=getattr(e,'code','ekos-attach-unavailable')
         except Exception as e:
             self.error=getattr(e,'code',str(e) if isinstance(e,ValueError) else 'mount-link-unavailable')
-            if action in ['jog','tracking','rotator-rotate'] and self.error!='cancelled':self.tests_enabled=False;self.rotator_enabled=False
+            if action in ['jog','tracking','rotator-rotate','rotator-zero'] and self.error!='cancelled':self.tests_enabled=False;self.rotator_enabled=False
         finally:
             body.clear();self.state='idle';self.phase='idle';self.worker_done.set()

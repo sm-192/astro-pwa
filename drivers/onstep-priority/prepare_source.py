@@ -83,6 +83,44 @@ def generate(source_dir,output_dir):
     raw=(source_dir/'lx200_OnStep.cpp').read_bytes()
     if hashlib.sha256(raw).hexdigest()!=CPP_SHA256:raise ValueError('upstream source hash mismatch')
     source=raw.decode('utf-8-sig');header=(source_dir/'lx200_OnStep.h').read_text(encoding='utf-8-sig')
+    source=source.replace('RI::SetCapability(ROTATOR_CAN_ABORT | ROTATOR_CAN_HOME | ROTATOR_HAS_BACKLASH);','RI::SetCapability(ROTATOR_CAN_ABORT | ROTATOR_CAN_HOME | ROTATOR_HAS_BACKLASH | ROTATOR_CAN_SYNC);',1)
+    header=header.replace('    private:\n','    private:\n        bool SyncRotator(double angle) override;\n',1)
+    source+='''
+#include <chrono>
+bool LX200_OnStep::SyncRotator(double angle)
+{
+    // Zero only: rZ resets the current position and unparks AXIS3, never rC/hR.
+    if (angle != 0 || !isConnected() || !OSRotator1) return false;
+    // One ordered transaction: never flush pending rZ output before readback.
+    std::unique_lock<std::mutex> guard(lx200CommsLock);
+    tcflush(PortFD, TCIFLUSH);
+    auto write = [this](const char *command) {
+        int written = 0;
+        return tty_write_string(PortFD, command, &written) == TTY_OK && written == (int)strlen(command);
+    };
+    auto query = [this, &write](const char *command, char *reply) {
+        if (!write(command)) return false;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+        for (int i = 0; i < RB_MAX_LEN - 1; i++) {
+            char byte = 0; int received = 0;
+            if (std::chrono::steady_clock::now() >= deadline || tty_read(PortFD, &byte, 1, 1, &received) != TTY_OK || received != 1) return false;
+            if (byte == '#') { reply[i] = 0; return i > 0; }
+            reply[i] = byte;
+        }
+        return false;
+    };
+    char status[RB_MAX_LEN] = {0};
+    if (!query(":rT#", status) || status[0] != 'S' || strchr(status, 'D')) return false;
+    if (!write(":rZ#")) return false;
+    char error[RB_MAX_LEN] = {0};
+    if (!query(":GE#", error) || (strcmp(error, "00") != 0 && strcmp(error, "0") != 0)) return false;
+    char position[RB_MAX_LEN] = {0}; double actual = 0;
+    if (!query(":rG#", position) || f_scansexa(position, &actual) || fabs(actual) > 0.1) return false;
+    if (!query(":rT#", status) || status[0] != 'S' || strchr(status, 'D')) return false;
+    GotoRotatorNP[0].setValue(actual); GotoRotatorNP.setState(IPS_OK); GotoRotatorNP.apply();
+    return true;
+}
+'''
     a,b,_,body=function(source,'MoveRotator')
     old='if(setStandardProcedure(PortFD, cmd))'
     if old not in body:raise ValueError('rotator acknowledgement anchor changed')

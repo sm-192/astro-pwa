@@ -1180,3 +1180,39 @@ commesmosparametros/4driversreais, semalterarservicosoriginais/perfis/firmware.
 Todosiniciaramdesconectados; depoisOnStepreconectadapelaponte evalidadaociosa.
 Receitas/limites emdocs/ROTADOR-VALIDACAO-20261220.md. Servidororiginal foi
 restaurado, naoafirmarqueoprocessonuncareiniciou; configuracoespreservadas.
+
+
+## 20/12/2026 - Zero explicito do rotacionador
+
+Usuario aprovou botao Definir posicao atual como 0 graus no Enquadramento,
+separado de Confirmar rotacao (alvo0 move). Dialogcentral comCancelar/Definirzero,
+aviso semgiro eque rZ pode liberar estacionamento doAXIS3. Exigehardwareconectado,
+driverReady/capacidadeSYNC, habilitacaoexplicita,epoch,confirmacaoDEFINIR ZERO,
+montagem/rotadorparados, trackingOff, semcaptura/live/operacao/shutdown.
+PWA->SYNC_ROTATOR_ANGLE=0; driverisoladoaceitaapenaszero, consulta rTparado/semD,
+envia rZ uma vez e verifica GE00/rGzero/rTparado. SemrC/hR/ABSangle/GOTO.
+Retornosincerto nao temretentativaautomatica; erroexplicitado. Sucessodesabilita
+movimento e zera planejamento apenasaposconfirmacaodo backend. O zero nao e
+HomingHall nem determinacaoautomatica de orientacaofisica.
+BackupPi rotator-zero-20261220-060527 antesdasalteracoes. Testesusamfakes;
+naoexecutarzero ou movimento real semnovaautorizacao especifica.
+
+
+Entrega validada: drivercompilado/PTYesolada comrZuma vezsomenteaposSYNCexplicito,
+rejeicaodeSYNC45 eausenciaderZemstartup/reconexao; testesbackend/API noPi e
+modalNodecancelarsemPOST/confirmarepoch passaram. HTTPfixtureWindows apresentou
+WinError10053 emexecucoesposteriores; mesmofixturepassouintegralmentenoPi.
+Driverimplantadoocioso, hashprocessoigualbinariovalidado. CapacidadezeroSupported
+realconfirmada, semPOSTrealrotator-zero e semnovosalvos. Leituraposreconexao0graus;
+ultimaposicao35era dasessaoanterior, naohaamostraprevia aestaativacaoparaatribuir
+quando mudou. NenhumrZrealfoienviadopeloagente. Energia11.825V/idle/semfalha.
+Backupbinario rotator-zero-driver-20261220-060854. Uso/limitesdocs/ROTADOR-ZERO.md.
+
+
+Fechamento: corrigido descarteintermitente derZ causado porflushintermediario;
+SYNCagora e transacaounica com mutex, filaordenada, leitura delimitada/limitada
+etempo monotonic, semflushentre rZ e GE/rG/rT. DuasregressoesPTYconsecutivas
+passaram(18.51/20.61msACK), incluindo rejeicaozerodurantemovimento e semrZauto.
+Binariofinalimplantado/hashconferido, conectadopronto/parado, leiturareal0graus;
+agente nao enviouPOSTzero nemrZreal. Energia11.815V/idle. Backupantesdaultima
+substituicao rotator-zero-transaction-20261010-042756 (RTC semGPS; sessao20/12).
