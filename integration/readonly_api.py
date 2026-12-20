@@ -102,7 +102,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get('Sec-Fetch-Site')=='cross-site':return self.reply(403,{'error':'origin-denied'})
             receiver=CAMERA.live
             if path.path.endswith('/status'):
-                return self.reply(200,receiver.status() if receiver else dict(active=False,sequence=0,frameTime=None,fps=0,error=None))
+                return self.reply(200,receiver.status() if receiver else dict(active=False,sequence=0,frameTime=None,frameAgeMs=None,fps=0,error=None))
             return self.live_stream(receiver)
         if path.path=='/pwa/bridge/session':
             if path.query:return self.reply(400,{'error':'invalid-query'})
@@ -177,7 +177,8 @@ class Handler(BaseHTTPRequestHandler):
                 frame=receiver.frame(sequence)
                 if not frame:
                     latest=receiver.latest
-                    if (latest and time.time()*1000-latest[1]>5000) or (not latest and time.monotonic()-started>5):break
+                    age=receiver.frame_age(latest)
+                    if (latest and (age is None or age>5000)) or (not latest and time.monotonic()-started>5):break
                     time.sleep(.01);continue
                 sequence,stamp,data=frame
                 header=('--astroberry-frame\r\nContent-Type: image/jpeg\r\nContent-Length: '+str(len(data))+

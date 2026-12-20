@@ -1420,3 +1420,37 @@ Alimentacao11.81-11.83V/daemonidle observada continuamente, protecao9.6V intacta
 Proximo: confirmar usuario para10passosFora na velocidade atualOnStep, parada
 solicitada no limite2s; observar fisicamente antes de novos passos/fotos. Depois
 avaliar direcao/folga e aproximar foco antes de propor janela curta de busca.
+
+
+## 20/12/2026 - Live View sem dependencia de relogios iguais
+
+Usuario reportou Live View parado durante preparacao do foco. Diagnostico:
+camera pronta/armada, videoOffsemerror; reaberto e JPEG real30fps confirmado.
+Depois identificada causa de quadro oculto naUI: Windows20/12/2026 ePi10/10/2026
+semGPSfix. live-ui.js comparava Date.now(browser) com frameTime(Pi), rejeitando
+video novo por diferenca de relogios. Diferenca medida, nao apenas presumida.
+Nenhum relogio/NTP/GPS/PPS/rede/servicooriginal modificado.
+
+LiveReceiver agora guarda instante monotonic porquadro, calcula frameAgeMs noPi,
+frame() entregaJPEG soenquantoidade<5s. frameTimeUTC mantido comometadado, nao
+criterio de frescor. Streamingusa mesmaidade; UI soma idadePi+tempo derequisicao
+localmonotonic e usa performance.now para timeout. Cache live-ui invalidado no
+index. Regressao prova video visivel com PiUTCpassado/futuro eclockbrowsermudando,
+quadros realmente antigos ocultos e recuperacao quando chegam novos.
+
+BackupPi verificado live-monotonic-age-20261010-050128,6arquivos (RTCantigo).
+Fixtures live-clock/live-and-files/live-fps passaram noPi semhardware; Edge
+mockado passou, todasrotasequipamentos interceptadas. Video real reaberto sem
+capturas/motores:JPEGs confirmados,31fps janela inicial/~30fps, idade2.24ms.
+Ponte propria recarregada somenteaposlive-stop explicito eociosidade de camera,
+foco/montagem/polar/align; video reaberto depois. Na primeiraamostra1s ainda
+semquadros; testecomconsumidor aguardouwarmup e confirmou4JPEGs reais.
+
+Watchdog15s semconsumidor e comportamentojaexistente: consultarstatus nao conta
+comovisualizacao; semstream/frame ovideoexpira. Usuario precisa atualizarPWA
+(CtrlF5desktop) eabrirLiveViewpara conectarvisualizador; naocompensa isso mantendo
+video semcliente artificialmente. Validacao visual noChromeusuario ainda pendente.
+Bateria11.79-11.81Vidle,protecaointacta. Nenhum foco/RA/DEC/rotador movido; primeiro
+nudge10Fora continua aguardando confirmacao especifica. Guard atual de foco ainda
+bloqueia Live View; para ajuste manual comvideo simultaneo sera preciso adequar
+esseguard com ownership/operacao preservados, nao prometer o fluxo ja funcional.

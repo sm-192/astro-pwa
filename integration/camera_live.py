@@ -65,8 +65,13 @@ class LiveReceiver:
         times=list(self.frame_times)
         return dict(active=self.active,sequence=frame[0] if frame else 0,
                     frameTime=frame[1] if frame else None,
+                    frameAgeMs=self.frame_age(frame),
                     fps=round((len(times)-1)/(times[-1]-times[0]),1) if len(times)>1 and times[-1]>times[0] else 0,
                     error=self.error)
+
+    def frame_age(self, frame=None):
+        frame=self.latest if frame is None else frame
+        return max(0,(time.monotonic()-frame[3])*1000) if frame and len(frame)==4 else None
 
     def start(self):
         self.active = True
@@ -86,7 +91,8 @@ class LiveReceiver:
     def frame(self, after=0):
         self.accessed = time.monotonic()
         frame = self.latest
-        return frame if self.active and frame and frame[0] > after and time.time()*1000-frame[1]<5000 else None
+        age=self.frame_age(frame)
+        return frame[:3] if self.active and frame and frame[0] > after and age is not None and age<5000 else None
 
     def run(self):
         values = {}
@@ -132,7 +138,7 @@ class LiveReceiver:
                                     width=values.get(('CCD_STREAM_FRAME','WIDTH')) or values.get(('CCD_FRAME','WIDTH'),0)//bx
                                     height=values.get(('CCD_STREAM_FRAME','HEIGHT')) or values.get(('CCD_FRAME','HEIGHT'),0)//by
                                     frame=jpeg_frame(raw,blob.get('format',''),width,height)
-                                    self.sequence+=1;self.latest=(self.sequence,int(time.time()*1000),frame)
+                                    self.sequence+=1;self.latest=(self.sequence,int(time.time()*1000),frame,time.monotonic())
                                     self.frame_times.append(time.monotonic())
                         el.clear()
                         root.clear()

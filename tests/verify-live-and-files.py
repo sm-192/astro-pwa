@@ -128,10 +128,10 @@ with tempfile.TemporaryDirectory() as temp:
             assert get('/pwa/bridge/camera/live/stream')[0]==409
             assert json.loads(get('/pwa/bridge/camera/live/status')[1])['active'] is False
         receiver=LiveReceiver('FAKE');receiver.active=True
-        receiver.latest=(1,int(time.time()*1000),buf.getvalue())
+        receiver.latest=(1,int(time.time()*1000),buf.getvalue(),time.monotonic())
         def publish():
             for number in range(2,14):
-                time.sleep(.025);receiver.latest=(number,int(time.time()*1000),buf.getvalue())
+                time.sleep(.025);receiver.latest=(number,int(time.time()*1000),buf.getvalue(),time.monotonic())
             time.sleep(.05);receiver.active=False
         with patch.object(api.CAMERA,'live',receiver):
             assert get('/pwa/bridge/camera/live/stream?after=1')[0]==400
