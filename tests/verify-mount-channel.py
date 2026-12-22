@@ -24,7 +24,7 @@ def server():
    except OSError:pass
 thread=threading.Thread(target=server,daemon=True);thread.start();channel=MountChannel(listener.getsockname())
 try:
- assert ('fixture','MOTION') in channel.inventory()
+ assert ('fixture','MOTION') in channel.inventory(fresh=True)
  start=time.monotonic()
  for _ in range(100):channel.inventory()
  assert time.monotonic()-start<.3

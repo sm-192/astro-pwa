@@ -120,8 +120,10 @@
  async function refresh(){
   if(reading)return reading;
   reading=(async()=>{
+   const previous=data?.hardware?.session;
    try{const response=await fetch(url(),{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(12000)});if(!response.ok)throw Error();data=await response.json();}
    catch{data=null;note='Sem leitura do foco. Nenhum movimento será iniciado.';}
+   if(data?.hardware?.session&&previous!==data.hardware.session)fill();
    render();
   })();
   try{await reading;}finally{reading=null;}

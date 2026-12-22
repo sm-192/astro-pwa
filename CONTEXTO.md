@@ -1605,3 +1605,10 @@ API, watchdog, limites, desconexão, cancelamento e driver. Ao retomar,
 validar primeiro o movimento físico manual, depois a busca com fotos.
 Cada movimento do agente exige confirmação específica de sentido,
 micropassos, velocidade e duração. Sem autorização para busca automática.
+
+Na primeira consulta após iniciar a API, aguardar abertura do canal só na
+leitura. Comandos não são enfileirados ou reenviados. Confirmado perfil
+PWA OnStep GPS com focador LX200 OnStep e câmera Canon EOS 500D. USB
+presente, conexão INDI da câmera inicialmente Off. Conexão individual
+da câmera pelo perfil ativo bem-sucedida, sem troca de perfil.
+Se necessário, usar Conectar câmera do perfil ativo na sessão Ekos.

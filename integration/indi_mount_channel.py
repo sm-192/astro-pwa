@@ -82,6 +82,11 @@ class MountChannel:
     def inventory(self,device=None,wait_seconds=3,ready=None,fresh=False):
         self.start();deadline=time.monotonic()+wait_seconds
         with self.condition:
+            # First read can race reader() after bridge startup. Only a query
+            # may wait for this initial socket. Never queue or retry a command.
+            if fresh and not self.connected_at and self.sock is None:
+                self.condition.wait_for(lambda:self.sock is not None or self.closed.is_set(),
+                                        timeout=max(0,deadline-time.monotonic()))
             before=self.sequence
             fresh_keys=[k for k in self.vectors if (device is None or k[0]==device) and k[1] in ['CONNECTION','DEVICE_PORT','TELESCOPE_PARK','EQUATORIAL_EOD_COORD','TELESCOPE_TRACK_STATE','TELESCOPE_MOTION_NS','TELESCOPE_MOTION_WE','OnStep Status','ABS_ROTATOR_ANGLE','CCD_EXPOSURE']]
         if fresh:
