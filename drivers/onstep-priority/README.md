@@ -81,3 +81,11 @@ python3 integration/onstep_priority.py rollback
 
 Backups, builds, perfis pessoais e relatorios locais nao vao ao Git.
 Cada movimento real exige confirmacao especifica do usuario antes de executar.
+
+## Foco em micropassos · 22/12/2026
+
+A geração também usa focus_steps.inc e focus_poll.inc. O teste PTY inclui
+uma OnStepX 10.30e falsa, rejeição, limite, ACK, posição em micropassos,
+leitura convencional em µm e parada. O instalador exige focusSteps no
+relatório. Usar sempre o binário do mesmo build validado. Não misturar a
+ponte nova com um driver antigo. Consulte docs/FOCO.md para o protocolo.

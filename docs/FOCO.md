@@ -1,97 +1,120 @@
-# Foco pela PWA
+# Foco pela PWA · AXIS4
 
-O painel **Foco** controla o focador externo da OnStep, separado da câmera.
-Abrir o painel apenas consulta o estado. Posição informada pelo driver não
-comprova posição física: não há leitura de encoder implementada.
+## Operação manual
 
-## Preparação após instalar o motor
+1. Conecte a OnStep pelo Bluetooth do Pi. Use o perfil Ekos com LX200 OnStep
+   como focador. Na FYSETC E4, o focador 1 corresponde ao eixo 4, saída E0.
+2. Para acompanhar a imagem, prepare a câmera e abra o Live View da PWA.
+   O ajuste manual aceita vídeo recente dessa câmera e desse perfil.
+   Também funciona no perfil compartilhado com a câmera desligada e a
+   montagem parada. Captura, troca de sessão e movimentos concorrentes bloqueiam o foco.
+3. Abra **Foco**. Comece com um incremento pequeno, observando a lente longe
+   dos extremos. Escolha 1, 10, 100 ou 300 micropassos ou digite de 1 a 300.
+   Cada toque em − (IN) ou + (OUT) solicita um deslocamento. **Parar**
+   solicita interrupção e cancela a busca. Não há repetição automática.
+4. **Zerar posição** grava na memória da API a coordenada atual como
+   referência da sessão, compartilhada pelas abas. O visor mostra posição
+   interna menos referência e pode ficar negativo. Reiniciar a API, reconectar
+   a OnStep, trocar a resolução ou os limites inicia uma nova referência.
+   Não há gravação de zero na placa.
 
-1. Conectar a OnStep e a câmera pelas seções existentes da PWA.
-2. Em Configuração do foco, selecionar o perfil óptico e sua câmera.
-   A associação usa a API nativa do KStars; não edita SQLite diretamente.
-3. Informar curso mínimo/máximo efetivamente calibrado, passo e curso de busca.
-   Os limites anunciados pelo driver não são presumidos como limites da lente.
-4. Preparar a câmera no painel Câmera e encerrar captura/Live View antes de focar.
+O contador é uma coordenada lógica. Sem encoder, a posição lida não comprova
+deslocamento. Não há busca dos extremos ou homing automático. Os limites
+numéricos não protegem a lente de encostar em um batente mecânico.
+O bloqueio em um limite numérico é mantido mesmo depois de zerar o visor.
+Na 10.30e, `:FH#` usa resetTarget e AXIS4_HOME_DEFAULT normalmente é MIDDLE.
+O comando `:Fh#` pode movimentar. A PWA não envia nenhum dos dois. Uma
+eventual redefinição interna requer confirmação separada, motor parado,
+verificação do home compilado, nova leitura e descarte das referências anteriores.
 
-Não há desbloqueio por confirmação de motor livre. Ajustes de posição exigem
-configuração válida, conexão pronta e ausência de outra operação. Definir o
-curso não redefine a posição zero do motor nem faz homing.
+## Autofoco fino
 
-## Diurno
+Valide primeiro a direção e o efeito do controle manual. Com a imagem
+visualmente próxima do foco, encerre o vídeo e mantenha a câmera preparada.
+Em **Autofoco e análise**, selecione o modo, exposição e região central
+(25%, 50% ou 80%). Em **Configurar busca automática**, salve o conjunto
+óptico, câmera, limites numéricos e incrementos. Os limites iniciais vêm da
+OnStep e podem ser reduzidos. A escala das configurações antigas em µm
+não é reutilizada. Se a resolução mudar, revise e salve novamente.
 
-Usar uma cena distante, imóvel e com textura; câmera firme e iluminação estável.
-Selecionar **Diurno · nitidez**, exposição e região central (25%, 50% ou 80%).
-O tempo deve pertencer aos tempos efetivamente suportados pela câmera. ISO,
-formato de captura e demais controles vêm do painel Câmera.
+- **Medir foco** captura uma imagem na posição atual. No modo diurno,
+  **Analisar foto** também lê uma imagem já salva, sem acionar equipamento.
+- **Autofoco fino** usa o mesmo controlador de captura Ekos e o mesmo
+  conjunto de parâmetros a cada foto, em FITS LIGHT. Isso inclui exposição,
+  ISO selecionado, formato e ROI. Cada exposição é limitada a 10 s.
+  As imagens ficam nas capturas, por alvo foco-diurno ou foco-estelar.
+- O incremento inicial aceita 2 a 25 micropassos, o raio corresponde a 2,
+  3 ou 4 incrementos por lado (máximo 100). O fino aceita 1 até metade
+  do inicial. A busca registra a posição de partida e exige margem
+  para ambos os lados. São 5 a 9 fotos iniciais, 5 refinadas e uma
+  confirmação, no máximo 15. Não se chama o autofoco nativo do Ekos.
+- Depois de cada deslocamento confirmado, aguarda 0,5 s. A aproximação
+  final parte de um incremento fino abaixo do candidato, ainda na janela.
+  A nova foto deve confirmar o escore dentro da tolerância configurada.
+- No modo diurno, maior energia de gradientes suavizados indica mais detalhe.
+  No estelar, o Pi mede o raio de meia luz (HFR) em pelo menos três fontes
+  isoladas e não saturadas. Usa a mediana em pixels de análise e maximiza
+  1/HFR. Para Bayer, cada célula 2×2 gera um pixel de análise. A população,
+  a posição das estrelas, o brilho e as dimensões devem ser comparáveis.
+- Sem pico interno destacado, ou se a confirmação falhar, a busca é
+  inconclusiva. O retorno ao centro só ocorre com sessão, posição, câmera
+  e estado ocioso reconfirmados. Cancelamento, desconexão, posição incerta
+  ou desligamento interrompem sem retorno automático. A janela nunca aumenta.
 
-- **Analisar foto**: lê um arquivo já salvo nas capturas, sem conexão de
-  câmera/motor. O caminho da imagem aberta é preenchido quando disponível.
-  Suporta FITS inteiro, RAW por libraw/rawpy, JPEG e PNG; não usa o JPEG da prévia
-  esticada para medir um FITS/RAW. FITS flutuante sem nível de saturação conhecido
-  é inconclusivo. JPEG permite comparação relativa, sujeito à compressão.
-- **Medir foco**: uma exposição FITS na posição atual. Não afirma foco ótimo.
-- **Autofoco**: até 9 posições de busca, 5 de refinamento e uma foto de
-  confirmação. Salva os diagnósticos como capturas do alvo `foco-diurno`, com
-  quantidade 1 e tipo Light, sem apagar imagens existentes.
+## Protocolo e configuração
 
-Índice de nitidez: energia de gradientes suavizados; maior significa mais detalhe
-na mesma cena/região/escala. Não é porcentagem de foco nem medida absoluta entre
-lentes, câmeras ou alvos. Recorte central e redução por média limitam custo no Pi.
-Sem textura, saturação, mudança significativa de iluminação, curva plana, pico
-fora da busca ou confirmação divergente geram resultado inconclusivo. Não amplia
-automaticamente o curso. Falta de pico/quadros inválidos retorna ao ponto inicial.
-Busca e chegada final usam aproximação de sentido consistente, mas isso não
-substitui calibrar a folga mecânica. As fotos diurnas não garantem foco no infinito
-nem compensam mudanças posteriores de temperatura ou distância do alvo.
+Versão informada pela placa em 22/12/2026 e fonte consultada
+[OnStepX 10.30e](https://github.com/hjd1964/OnStepX/tree/6d8399e2cce233cb4dd018b0799856d74b9b7a33).
+Ver [comandos do focador](https://github.com/hjd1964/OnStepX/blob/6d8399e2cce233cb4dd018b0799856d74b9b7a33/src/telescope/focuser/local/Focuser.command.cpp),
+[controle do TMC2209](https://github.com/hjd1964/OnStepX/blob/6d8399e2cce233cb4dd018b0799856d74b9b7a33/src/lib/tmc/drivers/tmc2209/Tmc2209.cpp)
+e [teste Nano](https://github.com/sm-192/TMC2209_Arduino/blob/HEAD/TMC2209_Arduino.ino).
 
-## Estrelas
+O driver isolado 1.26 mantém ABS_FOCUS_POSITION e `:FG#` / `:FSn#` em µm
+para o Ekos. Para a PWA, ASTROBERRY_FOCUS consulta `:FA#` (deve ser 1),
+`:Fu#` (µm por micropasso), `:Fi#`, `:Fm#`, `:Fg#` e `:FT#`. A propriedade
+ASTROBERRY_FOCUS_MOVE recebe FROM, TARGET, SESSION e TOKEN, reconfere a
+origem e envia `:Fsn#` em micropassos. Exige ACK 1, posição exata e parada.
+`:Frn#` soma ao alvo anterior sem ACK e por isso não é usado. A resolução já
+inclui a subdivisão. Conversão para µm apenas para comparação, sem arredondar
+o destino. Driver sem suporte, firmware diferente, posição fracionária,
+escala inválida ou telemetria antiga bloqueiam movimentos da PWA.
 
-**Estrelas · HFR** usa captura, seleção de estrelas, medição HFR e autofoco do
-Ekos no Pi pelo contrato D-Bus multitrain. A curva mostra amostras recebidas do
-Ekos; não apresenta uma curva matemática ajustada pela PWA.
+Leitura nesta placa com motor parado — 100 micropassos, 200 µm, escala
+2 µm por micropasso, intervalo 0 a 25.000 e taxa 3 (base). FOCUS_MAX genérico
+indicava 100.000, portanto não é usado como limite. As consultas de parâmetros
+NV em GXA4 não retornaram dados utilizáveis. Zero nesses campos opcionais do
+driver significa indisponível. A versão pode ignorar NV quando revert.all está
+ativo. Não foi gravado nenhum parâmetro. Os valores seguintes são nominais.
 
-HFR menor representa estrela mais concentrada na mesma configuração. Uma amostra
-isolada só é medição. A indicação de conclusão exige estado Complete novo do
-Ekos, amostras válidas em pelo menos três posições e equipamentos ociosos.
-Exposição, algoritmo e compensação de folga estelares ainda seguem o perfil
-nativo de foco do Ekos; esta entrega não expõe todos esses parâmetros pela PWA.
+| Parâmetro | Config.h fornecido | Teste Nano |
+|---|---|---|
+| Subdivisão | 1/64 | 1/16 |
+| Frequência | 100 pulsos/s na base, mínima de 10 | até 6.250 pulsos/s antes do overhead |
+| Corrente | 150 mA de pico, cerca de 106 mA RMS | 120 mA RMS |
+| Retenção | padrão de 50% do pico | registrador específico do teste |
+| Modo | padrão StealthChop e SpreadCycle em deslocamento rápido | PWM automático, toff 5, blank 24 |
 
-## Parada e integração
+Com o mesmo motor, a diferença angular nominal de velocidade é de 250 vezes.
+Dez unidades antigas eram cinco micropassos a 1/64. O equivalente angular
+a dez micropassos do Nano é 40 a 1/64. A quantização do driver e o resistor
+de sense afetam a corrente efetiva. A placa não mede torque nem giro.
 
-Rotas fechadas em `/pwa/bridge/focus`, com origem, CSRF, JSON e IDs de requisição.
-Calibração local privada em `run/focus-settings.json`, ignorada pelo Git.
-Operação exclusiva contra captura, alinhamento, GoTo e movimento concorrente;
-GPS não troca o observador no meio do foco. Parar não depende de vagas da fila
-normal da API. Falha de parada bloqueia novas operações até a parada ser revista.
-Desligamento cancela foco; o daemon de energia já inclui FOCUS_ABORT_MOTION.
+**Recomendação inicial** — manter o firmware atual durante a verificação
+manual. Se depois for necessário comparar em 1/16, revisar somente
+AXIS4_DRIVER_MICROSTEPS para 16 e AXIS4_STEPS_PER_MICRON para 0,125
+(literal C++ `0.125`). Isso preservaria a velocidade angular nominal com
+200 µm/s, resultando em 25 pulsos/s, 8 µm por pulso e 0 a 6.250 micropassos.
+Exige nova leitura de escala e limites, nova referência e revisão da busca.
+Não copiar ihold bruto, aumentar corrente ou acelerar sem validação específica.
 
-Um processo separado recebe um lease por operação. EOF, término da ponte ou
-prazo máximo solicitam apenas parada do foco; no modo estelar, aborta o Focus
-somente na instância KStars de origem. Não inicia motores, não faz tracking,
-GoTo ou troca de perfil. Não substitui limites/proteções da controladora ou
-validação física. As capturas diurnas individuais têm exposição limitada a 10 s.
+## Segurança e testes
 
-## Validação desta entrega
+O controlador usa exclusão de operações, identificação de sessão, cancelamento
+e watchdog independente. Perda da ponte ou prazo excedido solicita parada
+por FOCUS_ABORT_MOTION (`:FQ#`). A proteção de desligamento do Pi continua
+ativa. Uma falha de rádio pode impedir a parada. O arquivo focus-active.flag
+mantém o bloqueio até verificar a parada em caso de falha.
 
-Testes sintéticos de nitidez, busca grossa/fina/confirmada, curso, cancelamento,
-exclusividade, watchdog, API e interface mobile/desktop. Nenhuma captura ou
-movimentação física do agente foi executada. Calibração de curso, direção, folga,
-resposta do motor, transferência FITS e precisão real permanecem para validação
-presencial após instalação. Dependências científicas e D-Bus já existentes no Pi;
-nenhum pacote ou firmware instalado nesta etapa.
-
-
-## Aproximacao inicial sem referencia fisica
-
-Antes da calibracao salva, botoes manuais usam nudge de1a10passos com watchdog2s.
-Isso nao determina zero, curso mecanico ou passos por volta. So permite uma
-aproximacao acompanhada pela imagem. Mantem limites anunciados pelo driver,
-intertravamentos e parada; nao inicia uma varredura completa automaticamente.
-A janela de autofoco deve ser validada antes da busca. Cada teste fisico do
-agente exige confirmacao individual de sentido/passos/prazo.
-
-Na inicializacao, consultas usam somente trens OpticalTrain vivos. Getters
-Capture dependentes de camera principal sao adiados ate existir seu widget.
-Perfil compartilhado com camera-- precisa de associacao explicita pela API
-nativa e inicializacao de Capture, sem motor/captura. Backups privados de perfis
-ficam no Pi. Essa associacao pessoal nao e incorporada ao clone Git.
+Testes em tests/verify-focus*.py, verify-focus-browser.cjs e controlador
+virtual em verify-onstep-driver-pty.py. A validação física do agente exige
+confirmação individual prévia de quantidade, sentido, velocidade e duração.

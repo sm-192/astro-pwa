@@ -11,6 +11,7 @@ assert hashlib.sha256((b/'bin/indi_lx200_OnStep').read_bytes()).hexdigest()==m['
 v=json.loads((b/'validated.json').read_text())
 assert v['binarySha256']==m['binarySha256'] and v['cooperative'] and v['fakePtyOnly'] and v['reversalAndStop']
 assert v.get('rotatorAckAndNegativeAngle'), 'compiled rotator validation required'
+assert v.get('focusSteps'), 'compiled AXIS4 validation required'
 assert 0<=v['rateAckMs']<250
 print('Build manifest and compiled-driver PTY validation verified.')
 PY

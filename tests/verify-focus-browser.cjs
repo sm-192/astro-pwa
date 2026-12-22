@@ -20,7 +20,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
     diagnostics:{controllerFault:null,rotatorReason:null},rotator:{supported:true,zeroSupported:true,angle:10,minimum:-90,maximum:90,state:'Ok'}}};
   const mount={schemaVersion:1,source:'ekos-mount',simulated:false,csrf:'fixture',ready:true,armed:true,state:'idle',error:null,
    mount:{device:'Fixture',parked:false,slewStatus:0,raHoursEOD:5,decDegreesEOD:0,altitude:45,azimuth:180,limits:[20,85],limitsEnabled:true,hourAngle:0}};
-  const focus={csrf:'fixture',state:'idle',active:false,error:null,samples:[],result:null,settings:null,hardware:{position:500,maximum:10000,moving:false,cameras:['Camera']},trains:[{id:'8',name:'Perfil <seguro>',camera:'Camera',focuser:'OnStep'}]};
+  const focus={csrf:'fixture',state:'idle',active:false,error:null,samples:[],result:null,settings:null,hardware:{position:500,relative:-50,session:42,micronsPerStep:2,minimum:0,maximum:10000,moving:false,cameras:['Camera']},trains:[{id:'8',name:'Perfil <seguro>',camera:'Camera',focuser:'OnStep'}]};
   ws.onmessage=async event=>{
    const m=JSON.parse(event.data);
    if(m.id&&pending.has(m.id)){const [r,j]=pending.get(m.id);pending.delete(m.id);m.error?j(Error(JSON.stringify(m.error))):r(m.result);return;}
@@ -69,26 +69,34 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
   assert(await value("document.querySelector('#focus-start').disabled"));
   assert(await value("!document.querySelector('#focus-advanced').open&&!document.querySelector('#focus-configuration').open"));
   assert(await value("document.querySelector('#focus-step').value==='1'&&document.querySelector('#focus-stop').offsetWidth>0"));
-  await value("cameraControl.data.ready=true;cameraControl.data.camera='Camera';cameraControl.data.live={active:true,owned:false};focusUI.refresh()");
+  await value("cameraControl.data.ready=true;cameraControl.data.armed=true;cameraControl.data.camera='Camera';cameraControl.data.live={active:true,owned:false};focusUI.refresh()");
   assert(await value("document.querySelector('[data-focus-jog=out]').disabled"));
   await value("cameraControl.data.live.owned=true;focusUI.refresh()");
   assert(await value("!document.querySelector('[data-focus-jog=out]').disabled&&document.querySelector('#focus-save').disabled"));
   await value("cameraControl.data.live={active:false,owned:false};focusUI.refresh()");
   await value("document.querySelector('#focus-step').value='10';document.querySelector('#focus-step').dispatchEvent(new Event('input'))");
-  assert(await value("document.querySelector('#focus-step').max==='10'&&!document.querySelector('[data-focus-jog=out]').disabled"));
+  assert(await value("document.querySelector('#focus-step').max==='300'&&!document.querySelector('[data-focus-jog=out]').disabled"));
   await value("document.querySelector('[data-focus-jog=out]').click()");
   await until("!document.querySelector('[data-focus-jog=out]').disabled");
   assert.equal(posts.at(-1).path,'/pwa/bridge/focus/nudge');assert.equal(posts.at(-1).input.steps,10);
+  assert.equal(posts.at(-1).input.session,42);
+  assert(await value("document.querySelector('#focus-position').textContent==='-50'"));
+  await value("document.querySelector('[data-focus-preset=\"300\"]').click()");
+  assert(await value("document.querySelector('#focus-step').value==='300'"));
+  await value("document.querySelector('[data-focus-preset=\"10\"]').click();document.querySelector('#focus-zero').click()");
+  await until("!document.querySelector('#focus-zero').disabled");
+  assert.equal(posts.at(-1).path,'/pwa/bridge/focus/zero');
   posts.length=0;
   await value("document.querySelector('#focus-advanced > summary').click();document.querySelector('#focus-configuration > summary').click()");
 
-  await value("document.querySelector('[name=minimum]').value=100;document.querySelector('[name=maximum]').value=1000;document.querySelector('[name=step]').value=10;document.querySelector('[name=travel]').value=100;document.querySelector('[name=tolerance]').value=5;document.querySelector('#focus-camera').value='Camera';document.querySelector('#focus-settings').requestSubmit()");
+  await value("document.querySelector('[name=minimum]').value=100;document.querySelector('[name=maximum]').value=1000;document.querySelector('[name=step]').value=10;document.querySelector('[name=travel]').value=40;document.querySelector('[name=tolerance]').value=5;document.querySelector('#focus-camera').value='Camera';document.querySelector('#focus-settings').requestSubmit()");
   await until("!document.querySelector('#focus-start').disabled");
+  assert(await value("document.querySelector('#focus-day-exposure').offsetWidth>0"));
   assert.equal(posts.length,1);assert(posts[0].path.endsWith('/focus/configure'));
   await value("document.querySelector('[data-focus-jog=out]').click()");
   await until("!document.querySelector('[data-focus-jog=out]').disabled");
   assert.equal(posts.at(-1).input.steps,10);assert.equal(posts.at(-1).input.direction,'out');
-  await value("document.querySelector('#focus-start').click()");
+  await value("cameraControl.data.ready=true;cameraControl.data.armed=true;cameraControl.data.camera='Camera';document.querySelector('#focus-start').click()");
   await until("document.querySelector('#focus-samples').textContent==='3'&&!document.querySelector('#focus-mode').disabled");
   assert.equal(posts.filter(p=>p.path.endsWith('/focus/start')).length,1);
   assert(await value("document.querySelector('#focus-curve').querySelectorAll('circle').length===3"));
@@ -97,7 +105,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
   await until("document.querySelector('#focus-hfr').textContent==='123'&&!document.querySelector('#focus-mode').disabled");
   assert.equal(posts.filter(p=>p.path.endsWith('/focus/day-analyze')).length,1);
   assert.equal(posts.at(-1).input.roi,.5);
-  await value("cameraControl.data.ready=true;cameraControl.data.camera='Camera';document.querySelector('#focus-start').click()");
+  await value("cameraControl.data.ready=true;cameraControl.data.armed=true;cameraControl.data.camera='Camera';document.querySelector('#focus-start').click()");
   await until("document.querySelector('#focus-curve').querySelectorAll('circle').length===3&&document.querySelector('#focus-samples').textContent==='3'");
   assert.equal(posts.filter(p=>p.path.endsWith('/focus/day-start')).length,1);
   assert.equal(posts.at(-1).input.settings.encoding,'FITS');

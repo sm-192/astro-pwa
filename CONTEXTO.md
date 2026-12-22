@@ -1589,3 +1589,19 @@ reentrante, passos nos dois sentidos, ownership, captura e video antigo.
 Teste no Pi com video real: CCD_EXPOSURE Idle e CCD_VIDEO_STREAM Busy/On,
 verificacao nativa passou com foco parado. Sem captura de foto ou movimento.
 Backup verificado no Pi focus-live-20261010-051043.
+
+22/12/2026 · Foco em micropassos. Backup no Pi em
+backups/focus-steps-20261222-032100. OnStepX 10.30e confirmada pela placa.
+Driver isolado compilado e aprovado no PTY em run/focus-check, recarregado
+com o INDI original ativo. Bluetooth reconectado, rastreio desligado.
+Leituras de 100 micropassos e 200 µm, campo lógico 0 a 25000, taxa 3.
+NV de corrente e subdivisão indisponível. Config.h preservado. Não gravar
+firmware ou mudar os outros eixos. Ver docs/FOCO.md.
+
+PWA usa ASTROBERRY_FOCUS e ASTROBERRY_FOCUS_MOVE em AXIS4. Zero em memória,
+1 a 300 micropassos por ação, Live View manual, dois estágios locais e
+confirmação por FITS diurno/estelar. Testes isolados da interface, algoritmos,
+API, watchdog, limites, desconexão, cancelamento e driver. Ao retomar,
+validar primeiro o movimento físico manual, depois a busca com fotos.
+Cada movimento do agente exige confirmação específica de sentido,
+micropassos, velocidade e duração. Sem autorização para busca automática.

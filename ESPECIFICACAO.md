@@ -1028,3 +1028,21 @@ Foco estelar nativo continua separado, com HFR e conclusao do Ekos. Calibracao
 privada persiste no Pi, sem marcadores/valores pessoais no Git. Interrupcao da
 ponte conserva bloqueio ate revisao da parada, permitindo reconectar para isso.
 Abrir Foco nunca captura, move, redefine zero ou conecta equipamentos.
+
+## 22/12/2026 · Foco AXIS4 em micropassos
+
+Esta seção substitui as regras anteriores de foco manual em unidades de
+ABS_FOCUS_POSITION e de autofoco nativo. Usar apenas a conexão INDI da
+OnStepX, focador 1 na saída E0. Posição relativa com zero virtual, IN/OUT
+de 1 a 300 micropassos por toque e parada prioritária. Permitir o Live View
+da própria câmera durante ajuste manual. Sem homing, procura de batentes,
+varredura de curso, reconfiguração automática da placa ou exigência de
+calibração mecânica. Preservar os limites da controladora e os opcionais
+do usuário. A posição lógica não comprova giro físico.
+
+Após aproximação manual, a busca fina com fotos FITS do Ekos usa janela
+simétrica fixa em micropassos, segunda busca mais fina e foto de confirmação.
+Métrica diurna de gradientes ou HFR estelar no Pi. Não ampliar a janela.
+Retorno por resultado inconclusivo exige posição, conexão e segurança
+confirmadas. Cancelamento, perda de sessão ou incerteza não permitem retorno.
+Detalhes e limites em docs/FOCO.md. Validar primeiro a resposta manual.

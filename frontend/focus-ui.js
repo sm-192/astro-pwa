@@ -4,7 +4,7 @@
  const camera=cameraControl;
  let data=null,pending=false,reading=null,note='',generation=0,mode='stars';
  const daylight=()=>mode==='daylight';
- const reasons={'invalid-image':'Imagem inválida para medição.','unknown-range':'A imagem não informa uma faixa de intensidade confiável. Use RAW ou FITS inteiro.',
+ const reasons={'no-stars':'Poucas estrelas isoladas. Confira a exposição e o foco grosso.','scene-changed':'As fotos não são comparáveis.','invalid-image':'Imagem inválida para medição.','unknown-range':'A imagem não informa uma faixa de intensidade confiável. Use RAW ou FITS inteiro.',
   'no-texture':'Poucos detalhes na região. Aponte para um alvo com textura.',exposure:'Ajuste a exposição: imagem escura ou saturada.',
   'insufficient-samples':'Amostras insuficientes.','duplicate-position':'Posições repetidas na série.',
   'exposure-changed':'A iluminação variou entre as fotos. Repita com exposição e cena estáveis.',
@@ -12,6 +12,11 @@
   'flat-curve':'A curva não separou um melhor ponto de foco.','image-scale-changed':'A resolução mudou durante a série. Repita sem alterar a câmera.',
   'confirmation-failed':'A nova foto não confirmou a nitidez. Confira estabilidade e folga.'};
  const errors={
+  'focus-resolution-unavailable':'Sem leitura dos micropassos do eixo 4.',
+  'focus-command-rejected':'A OnStep recusou o destino ou não chegou à posição.',
+  'focus-ownership-lost':'A sessão de foco mudou. Confira a posição.',
+  'focus-position-uncertain':'A posição mudou durante a operação.',
+  'focus-scale-changed':'A escala mudou. Revise e salve a busca novamente.',
   'mount-channel-disconnected':'Conecte a OnStep e o Ekos para controlar o foco.',
   'mount-channel-stale':'Sem leitura recente da OnStep. Confira a conexão.',
   'camera-not-armed':'Prepare a câmera no painel Câmera antes de focar.',
@@ -23,7 +28,7 @@
   'image-format-unsupported':'Use FITS, RAW, JPEG ou PNG para avaliar a nitidez.',
   'file-unavailable':'Arquivo indisponível. Confira o caminho nas capturas.',
   'invalid-path':'Informe um caminho relativo à pasta de capturas.',
-  'focus-calibration-required':'Configure o curso útil do motor antes de mover.',
+  'focus-calibration-required':'Configure a busca antes de medir.',
   'focus-device-unavailable':'Conecte a OnStep para acessar o focador.',
   'focus-train-unavailable':'Selecione um perfil óptico do Ekos com o focador conectado.',
   'focus-camera-unavailable':'O perfil óptico de foco precisa da câmera conectada.',
@@ -66,18 +71,22 @@
  }
  function render(){
   if(!$f('#focus-status'))return;
-  const hw=data?.hardware,configured=Boolean(data?.settings),busy=pending||data?.active,ready=Boolean(hw);
-  $f('#focus-position').textContent=Number.isFinite(hw?.position)?Math.round(hw.position).toLocaleString('pt-BR'):'—';
+  const hw=data?.hardware,configured=Boolean(data?.settings),busy=pending||data?.active,ready=Boolean(hw?.session&&hw.micronsPerStep>0);
+  $f('#focus-position').textContent=Number.isFinite(hw?.relative)?hw.relative.toLocaleString('pt-BR',{signDisplay:'exceptZero'}):'—';
   const last=data?.samples?.at(-1)||data?.result,value=daylight()?last?.score:last?.hfr;
   $f('#focus-hfr').parentElement.firstChild.textContent=daylight()?'Nitidez ':'HFR ';
   $f('#focus-hfr').textContent=Number.isFinite(value)?value.toLocaleString('pt-BR',{maximumFractionDigits:2})+(daylight()?'':' px'):'—';
-  $f('#focus-day-controls').hidden=!daylight();
+  $f('#focus-day-controls details').hidden=!daylight();
   $f('#focus-mode').disabled=busy;
   $f('#focus-analyze').disabled=pending||data?.active||!$f('#focus-path').value;
   $f('#focus-samples').textContent=String(data?.samples?.length||0);
   const step=$f('#focus-step'),limits=data?.settings;
-  step.max=configured?'10000':'10';step.disabled=busy;
-  const lower=limits?.minimum??0,upper=Math.min(hw?.maximum??0,limits?.maximum??Infinity);
+  step.max='300';step.disabled=busy;
+  $f('#focus-zero').disabled=!ready||busy||hw?.moving||hw?.conflict;
+  for(const preset of document.querySelectorAll('[data-focus-preset]')){
+   preset.disabled=busy;preset.setAttribute('aria-pressed',String(step.value===preset.dataset.focusPreset));
+  }
+  const lower=Math.max(hw?.minimum??0,limits?.minimum??0),upper=Math.min(hw?.maximum??0,limits?.maximum??Infinity);
   const live=camera.data?.live,run=camera.data?.run;
   const video=Boolean(live?.active||live?.owned);
   const foreign=video&&(!live.owned||!live.active||camera.failure||!camera.data.ready||!hw?.cameras?.includes(camera.data.camera));
@@ -88,11 +97,11 @@
    button.disabled=!ready||busy||hw.moving||blocked||!step.validity.valid||!Number.isFinite(target)||target<lower||target>upper;
   }
   const train=data?.trains?.find(t=>t.id===data?.settings?.train);
-  const cameraReady=ready&&configured&&train?.camera===data?.settings?.camera&&hw.cameras?.includes(train.camera);
+  const cameraReady=ready&&configured&&data.settings.micronsPerStep===hw.micronsPerStep&&train?.camera===data?.settings?.camera&&hw.cameras?.includes(train.camera);
   $f('#focus-setup-note').textContent=video?'Durante o Live View, ajuste o foco com − e +.':!data?.trains?.length?'O autofoco precisa de um perfil do Ekos com focador.':!configured?'Defina o intervalo de busca antes do autofoco.':!cameraReady?'Confira a câmera do perfil de foco.':'';
   $f('#focus-measure').disabled=!cameraReady||busy||hw?.moving||video||blocked;
   $f('#focus-start').disabled=!cameraReady||busy||hw?.moving||video||blocked;
-  $f('#focus-stop').disabled=!hw;
+  $f('#focus-stop').disabled=!hw&&!data?.active&&data?.error!=='focus-stop-unconfirmed';
   $f('#focus-save').disabled=!hw||busy||video||blocked;
   $f('#focus-configuration').querySelectorAll('input,select').forEach(el=>el.disabled=busy);
   const states={preparing:'Preparando foco…',moving:'Ajustando posição…',measuring:'Medindo estrelas…',autofocus:'Ajustando foco…',cancelled:'Foco interrompido.'};
@@ -101,10 +110,10 @@
    data?.active?states[data.state]||'Focando…':quality==='converged'?'Autofoco concluído.':quality==='measured'?'HFR medido; execute o autofoco para buscar o melhor ponto.':
    !data?'Consultando foco…':foreign?'Aguardando vídeo da câmera neste perfil.':blocked?'Aguarde o fim da operação.':!step.validity.valid?'Use de 1 a '+step.max+' passos.':
    hw?.position===lower?'No limite inferior. Use +.':hw?.position===upper?'No limite superior. Use −.':'');
-  if(!note&&!data?.error&&!data?.active&&daylight()&&data?.mode==='daylight'){
+  if(hw&&!note&&!data?.error&&!data?.active&&data?.mode===mode){
    if(quality==='inconclusive')$f('#focus-status').textContent=reasons[data.result.reason]||'Medição inconclusiva.';
-   else if(quality==='measured')$f('#focus-status').textContent='Nitidez medida. Valores maiores indicam mais detalhe na mesma cena e região.';
-   else if(quality==='converged')$f('#focus-status').textContent='Melhor foco da série confirmado com nova foto.';
+   else if(quality==='measured'&&daylight())$f('#focus-status').textContent='Nitidez medida. Valores maiores indicam mais detalhe na mesma cena e região.';
+   else if(quality==='converged')$f('#focus-status').textContent='Melhor posição da série '+(data.result.position-hw.position+hw.relative)+' · confirmada com nova foto.';
   }
   graph();
  }
@@ -122,7 +131,7 @@
   if(!data?.csrf){note='Aguarde a leitura do foco.';render();return;}
   pending=true;note=action==='stop'?'Solicitando parada…':'Enviando…';render();
   try{
-   const response=await fetch(url(action),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Astroberry-CSRF':data.csrf},body:JSON.stringify({...extra,requestId:id()}),signal:AbortSignal.timeout(12000)});
+   const response=await fetch(url(action),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Astroberry-CSRF':data.csrf},body:JSON.stringify({...extra,...(['stop','day-analyze'].includes(action)?{}:{session:data.hardware?.session}),requestId:id()}),signal:AbortSignal.timeout(12000)});
    const value=await response.json();if(!response.ok)throw Error(errors[value.error]||'Comando de foco não confirmado.');
    note=action==='configure'?'Configuração salva.':action==='stop'?'Parada solicitada.':'';
    if(reading)await reading;await refresh();
@@ -142,39 +151,41 @@
   for(const name of names){const option=document.createElement('option');option.value=name;option.textContent=name;cameras.append(option);}
   cameras.value=settings.camera||trains.find(t=>t.id===select.value)?.camera||'--';
   select.onchange=()=>{cameras.value=trains.find(t=>t.id===select.value)?.camera||'--';};
-  for(const key of ['minimum','maximum','step','travel','tolerance'])$f('[name='+key+']').value=settings[key]??'';
+  const defaults={minimum:data?.hardware?.minimum,maximum:data?.hardware?.maximum,step:10,travel:40,fine:2,tolerance:10};
+  for(const key of Object.keys(defaults))$f('[name='+key+']').value=settings[key]??defaults[key]??'';
   $f('#focus-step').value=1;
  }
  async function open(){
   const token=++generation;note='';
   utility('Foco',`
    <section id="focus-controls">
-    <div class="focus-readouts"><span>Posição <strong id="focus-position">—</strong></span></div>
+    <div class="focus-readouts"><span>Posição relativa <strong id="focus-position">—</strong></span></div>
     <div class="focus-manual">
      <button type="button" data-focus-jog="in" aria-label="Diminuir posição de foco">−</button>
-     <label>Passos<input id="focus-step" type="number" inputmode="numeric" min="1" max="10" value="1" step="1" required></label>
+     <label>Micropassos<input id="focus-step" type="number" inputmode="numeric" min="1" max="300" value="1" step="1" required></label>
      <button type="button" data-focus-jog="out" aria-label="Aumentar posição de foco">+</button>
     </div>
-    <button id="focus-stop" type="button">Parar</button>
+    <div class="focus-presets">${[1,10,100,300].map(n=>`<button type="button" data-focus-preset="${n}">${n}</button>`).join('')}</div>
+    <div class="focus-actions"><button id="focus-zero" type="button">Zerar posição</button><button id="focus-stop" type="button">Parar</button></div>
     <p id="focus-status" role="status" aria-live="polite">Consultando foco…</p>
     <details id="focus-advanced"><summary>Autofoco e análise</summary>
      <p id="focus-setup-note"></p>
      <div class="focus-readouts"><span>HFR <strong id="focus-hfr">—</strong></span><span>Amostras <strong id="focus-samples">0</strong></span></div>
      <svg id="focus-curve" viewBox="0 0 300 90" role="img" aria-label="Qualidade do foco por posição"></svg>
-     <div class="focus-actions"><button id="focus-measure" type="button">Medir foco</button><button id="focus-start" type="button" class="green">Autofoco</button></div>
+     <div class="focus-actions"><button id="focus-measure" type="button">Medir foco</button><button id="focus-start" type="button" class="green">Autofoco fino</button></div>
      <details id="focus-configuration"><summary>Configurar busca automática</summary>
       <form id="focus-settings">
        <label>Conjunto óptico do Ekos<select id="focus-train"></select></label>
        <label>Câmera do conjunto<select id="focus-camera"></select></label>
-       <p>Os limites são as posições seguras da lente, em passos. Use apenas valores já verificados.</p>
+       <p>Limites lógicos em micropassos. Reduza se necessário. Zerar o contador mantém esses limites.</p>
        <div class="focus-settings-grid">
-        <label>Posição mínima<input name="minimum" type="number" min="0" max="10000000" step="1" required></label>
-        <label>Posição máxima<input name="maximum" type="number" min="1" max="10000000" step="1" required></label>
-        <label>Passos entre fotos<input name="step" type="number" min="1" max="10000" step="1" required></label>
-        <label>Passos por lado<input name="travel" type="number" min="2" max="100000" step="1" required></label>
+        <label>Mínimo interno<input name="minimum" type="number" min="0" max="10000000" step="1" required></label>
+        <label>Máximo interno<input name="maximum" type="number" min="1" max="10000000" step="1" required></label>
+        <label>Incremento inicial<input name="step" type="number" min="2" max="25" step="1" required></label>
+        <label>Raio por lado<input name="travel" type="number" min="4" max="100" step="1" required></label>
        </div>
-       <label>Tolerância estelar (%)<input name="tolerance" type="number" min="0.1" max="20" step="0.1" required></label>
-       <p>O HFR mede o raio que contém metade da luz da estrela. Quanto menor, mais concentrada a luz. A tolerância define a margem aceita pelo Ekos.</p>
+       <label>Incremento fino<input name="fine" type="number" min="1" max="12" step="1" required></label><label>Tolerância final (%)<input name="tolerance" type="number" min="0.1" max="20" step="0.1" required></label>
+       <p>Use um raio de 2, 3 ou 4 incrementos iniciais. O incremento fino pode ter até metade do inicial.</p>
        <button id="focus-save" type="submit">Salvar configuração</button>
       </form>
      </details>
@@ -182,10 +193,15 @@
    </section>`);
   $('#utility-panel').classList.add('focus-panel');
   const modes=document.createElement('div');
-  modes.innerHTML='<label class="focus-mode-label">Avaliação<select id="focus-mode"><option value="stars">Estrelas · HFR</option><option value="daylight">Diurno · nitidez</option></select></label><div id="focus-day-controls" hidden><div class="focus-settings-grid"><label>Exposição · s<input id="focus-day-exposure" type="number" min="0.00001" max="10" step="any" value="0.01"></label><label>Região central<select id="focus-roi"><option value="0.25">25%</option><option value="0.5" selected>50%</option><option value="0.8">80%</option></select></label></div><details><summary>Analisar foto salva</summary><label>Caminho nas capturas<input id="focus-path" placeholder="alvo_data/light/foto.fits" maxlength="1024"></label><button id="focus-analyze" type="button">Analisar foto</button></details></div>';
+  modes.innerHTML='<label class="focus-mode-label">Avaliação<select id="focus-mode"><option value="stars">Estrelas · HFR</option><option value="daylight">Diurno · nitidez</option></select></label><div id="focus-day-controls"><div class="focus-settings-grid"><label>Exposição · s<input id="focus-day-exposure" type="number" min="0.00001" max="10" step="any" value="0.01"></label><label>Região central<select id="focus-roi"><option value="0.25">25%</option><option value="0.5" selected>50%</option><option value="0.8">80%</option></select></label></div><details><summary>Analisar foto salva</summary><label>Caminho nas capturas<input id="focus-path" placeholder="alvo_data/light/foto.fits" maxlength="1024"></label><button id="focus-analyze" type="button">Analisar foto</button></details></div>';
   $f('#focus-advanced').querySelector('summary').after(modes);$f('#focus-mode').value=mode;
+  $f('#focus-zero').onclick=()=>command('zero');
+  for(const preset of document.querySelectorAll('[data-focus-preset]'))preset.onclick=()=>{
+   $f('#focus-step').value=preset.dataset.focusPreset;note='';render();
+  };
   $f('#focus-step').oninput=()=>{note='';render();};
-  $f('#focus-mode').onchange=event=>{mode=event.target.value;note='';render();};
+  $f('#focus-day-exposure').value=daylight()?0.01:1;
+  $f('#focus-mode').onchange=event=>{mode=event.target.value;$f('#focus-day-exposure').value=daylight()?0.01:1;note='';render();};
   $f('#focus-path').value=globalThis.imagePreviewUI?.current||(typeof camera!=='undefined'?camera.data?.run?.latestImage:'')||'';
   $f('#focus-path').oninput=render;
   $f('#focus-analyze').onclick=()=>command('day-analyze',{path:$f('#focus-path').value,roi:Number($f('#focus-roi').value)});
@@ -194,16 +210,19 @@
    command(data?.settings?'jog':'nudge',{direction:button.dataset.focusJog,steps:Number($f('#focus-step').value)});
   };
   const evaluate=action=>{
-   if(!daylight())return command(action);
+
    if(!$f('#focus-day-exposure').reportValidity())return;
-   if(typeof camera==='undefined'||!camera.data?.ready){note='Conecte e configure a câmera.';render();return;}
-   return command(action==='start'?'day-start':'day-measure',{roi:Number($f('#focus-roi').value),settings:{...camera.settings,camera:camera.data.camera,exposure:Number($f('#focus-day-exposure').value),quantity:1,frameType:'LIGHT',encoding:'FITS',target:'foco-diurno'}});
+   if(typeof camera==='undefined'||!camera.data?.ready||!camera.data.armed){note='Prepare a câmera no painel Câmera.';render();return;}
+   return command(daylight()?'day-'+action:action,{roi:Number($f('#focus-roi').value),settings:{...camera.settings,camera:camera.data.camera,exposure:Number($f('#focus-day-exposure').value),quantity:1,frameType:'LIGHT',encoding:'FITS',target:daylight()?'foco-diurno':'foco-estelar'}});
   };
   $f('#focus-measure').onclick=()=>evaluate('measure');$f('#focus-start').onclick=()=>evaluate('start');$f('#focus-stop').onclick=()=>command('stop');
   $f('#focus-settings').onsubmit=event=>{
    event.preventDefault();const train=data?.trains?.find(t=>t.id===$f('#focus-train').value);if(!train){note='Selecione um perfil óptico com focador.';render();return;}
-   const settings={train:train.id,focuser:train.focuser,camera:$f('#focus-camera').value||'--'};
-   for(const key of ['minimum','maximum','step','travel','tolerance'])settings[key]=Number($f('[name='+key+']').value);
+   const settings={micronsPerStep:data.hardware.micronsPerStep,train:train.id,focuser:train.focuser,camera:$f('#focus-camera').value||'--'};
+   for(const key of ['minimum','maximum','step','travel','fine','tolerance'])settings[key]=Number($f('[name='+key+']').value);
+   if(settings.travel%settings.step||settings.travel<2*settings.step||settings.travel>4*settings.step||2*settings.fine>settings.step){
+    note='Confira o raio e o incremento fino.';render();return;
+   }
    command('configure',{settings});
   };
   render();await refresh();if(token===generation){fill();render();}

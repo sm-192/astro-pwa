@@ -50,6 +50,72 @@ def sharpness(pixels, white=None):
                 saturation=saturation, texturedTiles=textured)
 
 
+def stellar_hfr(pixels, white):
+    """Median half-flux radius of isolated, unsaturated stellar profiles."""
+    import numpy as np
+    from scipy.ndimage import gaussian_filter, maximum_filter
+    a = np.asarray(pixels, dtype=np.float32)
+    def reject(reason):
+        return dict(quality='inconclusive', reason=reason, score=None, hfr=None)
+    if a.ndim!=2 or min(a.shape)<64 or not np.isfinite(a).all():
+        return reject('invalid-image')
+    if white is None or not math.isfinite(white) or white<=0:
+        return reject('unknown-range')
+    if np.mean(a>=.995*white)>.001:
+        return reject('exposure')
+    background = float(np.median(a))
+    noise = max(float(np.median(np.abs(a-background)))*1.4826, white/65536)
+    smooth = gaussian_filter(a, 1)
+    peaks = (smooth > background+8*noise) & (smooth == maximum_filter(smooth,size=23))
+    ys,xs = np.nonzero(peaks)
+    if not len(xs) or len(xs)>10000:
+        return reject('no-stars')
+    stars = []
+    y,x = np.mgrid[-10:11,-10:11]
+    ring = x*x+y*y>=81
+    for i in np.argsort(smooth[ys,xs])[-100:][::-1]:
+        cy,cx = int(ys[i]),int(xs[i])
+        p = a[cy-10:cy+11,cx-10:cx+11]
+        if p.shape!=(21,21) or p.max()>=.985*white:
+            continue
+        sky = np.median(p[ring])
+        flux = np.where(~ring & (p>sky+2*noise),p-sky,0)
+        total = float(flux.sum())
+        if total<=0 or flux.max()>.6*total or np.count_nonzero(flux)<7:
+            continue
+        dx,dy = float((x*flux).sum()/total),float((y*flux).sum()/total)
+        if dx*dx+dy*dy>4:
+            continue
+        r = np.hypot(x-dx,y-dy).ravel()
+        order = r.argsort()
+        cumulative = np.cumsum(flux.ravel()[order])
+        radius = float(np.interp(total/2,cumulative,r[order]))
+        if .65<radius<5 and flux.ravel()[r>7].sum()<.12*total:
+            stars.append((cx,cy,radius,total))
+        if len(stars)>=24:
+            break
+    if len(stars)<3:
+        return reject('no-stars')
+    hfr = float(np.median([v[2] for v in stars]))
+    return dict(quality='measured', score=1/hfr, hfr=hfr, stars=len(stars),
+                centers=[[v[0],v[1]] for v in stars],
+                brightness=float(np.median([v[3] for v in stars]))/white)
+
+
+def comparable(a,b):
+    if a.get('dimensions')!=b.get('dimensions') or a.get('metric')!=b.get('metric'):
+        return False
+    low,high = sorted([a.get('brightness',0),b.get('brightness',0)])
+    if not 0 < low <= high <= 1.15*low:
+        return False
+    if 'centers' in a:
+        # Reject a different field or a large change in the detectable population.
+        first,other = a['centers'], b.get('centers',[])
+        matches = sum(any(math.hypot(x-u,y-v)<=5 for u,v in other) for x,y in first)
+        return matches>=max(3,.8*max(len(first),len(other)))
+    return True
+
+
 def select_best(samples):
     """A peak must be bracketed, prominent, and confirmed by a separate exposure."""
     usable = [s for s in samples if s.get('score') is not None and s.get('quality') == 'measured']
@@ -81,7 +147,7 @@ class DaylightAnalysis:
         self.files, self.completed = files, completed
         self.lock = threading.Lock()
 
-    def analyze(self, path, roi=.5):
+    def analyze(self, path, roi=.5, stars=False):
         if type(roi) not in [int, float] or roi not in [.25, .5, .8]:
             raise FileError('invalid-focus-roi')
         if not self.lock.acquire(blocking=False):
@@ -91,19 +157,19 @@ class DaylightAnalysis:
                 if os.fstat(source.fileno()).st_size > 512*1024*1024:
                     raise FileError('image-too-large', 413)
                 try:
-                    pixels, white, dimensions = self.decode(source, Path(path).suffix.lower(), roi)
-                    result = sharpness(pixels, white)
+                    pixels, white, dimensions = self.decode(source, Path(path).suffix.lower(), roi, stars)
+                    result = stellar_hfr(pixels, white) if stars else sharpness(pixels, white)
                 except FileError:
                     raise
                 except Exception:
                     raise FileError('image-decode-failed', 422) from None
                 return dict(result, roi=roi, dimensions=dimensions, path=path,
-                            metric='smoothed-gradient-energy', source='pi-daylight', simulated=False)
+                            metric='hfr' if stars else 'smoothed-gradient-energy', source='pi-stars' if stars else 'pi-daylight', simulated=False)
         finally:
             self.lock.release()
 
     @staticmethod
-    def decode(source, extension, roi):
+    def decode(source, extension, roi, stars=False):
         import numpy as np
         def crop(a):
             if a.ndim != 2 or min(a.shape) < 64 or a.size > 64*1024*1024:
@@ -132,7 +198,8 @@ class DaylightAnalysis:
                 if hdu.header.get('BAYERPAT') in ['RGGB', 'BGGR', 'GRBG', 'GBRG']:
                     h, w = a.shape[0]//2*2, a.shape[1]//2*2
                     a = a[:h, :w].reshape(h//2, 2, w//2, 2).mean(axis=(1, 3))
-                return reduce(a), float(white) if white is not None else None, dimensions
+                # Stellar HFR is in analysis pixels (one per 2x2 cell for CFA).
+                return (a if stars else reduce(a)), float(white) if white is not None else None, dimensions
         if extension in ['.cr2', '.cr3', '.nef', '.arw', '.dng', '.raf', '.orf', '.rw2', '.pef', '.raw']:
             import rawpy
             with rawpy.imread(source) as raw:

@@ -173,6 +173,9 @@ bool LX200_OnStep::SyncRotator(double angle)
                 prelude=(indent+'auto '+variable+' = Astro'+child+'();\n'+indent+'while ('+variable+'.next()) { co_yield 0; }\n'+indent+'if ('+variable+'.failed()) co_return false;\n')
                 cloned=cloned[:call.start()]+prelude+indent+call[2].replace(child+'()',variable+'.result()')+cloned[call.end():]
             source=source[:a]+WRAPPER+source[b:]
+        if name=='OSUpdateFocuser':
+            opening=cloned.index('{')+1
+            cloned=cloned[:opening]+'\n'+pathlib.Path(__file__).with_name('focus_poll.inc').read_text() + cloned[opening:]
         cloned,count=checkpoints(cloned);counts[name]=count;generated.append(cloned)
         header=header.replace('    private:\n',f'    private:\n        AstroPollTask<{result}> Astro{name}();\n',1)
     for name in ['ISNewSwitch','ISNewNumber']:
@@ -195,6 +198,29 @@ bool LX200_OnStep::SyncRotator(double angle)
     header=header.replace('~LX200_OnStep() {}','~LX200_OnStep() { AstroCancelPoll(); }')
     header='#include "astro_poll_task.hpp"\n'+header
     header=header.replace('    private:\n','    private:\n        void AstroCancelPoll();\n        void AstroAdvancePoll();\n        AstroPollTask<bool> astroPollTask;\n        int astroPollTimer = -1;\n        INDI::PropertyText astroPollingInfo {2};\n        INDI::PropertyText astroRotatorCommand {3};\n        INDI::PropertyNumber astroRotatorStep {1};\n',1)
+    header=header.replace('    private:\n','''    private:
+        INDI::PropertyNumber astroFocus {15}, astroFocusMove {4};
+        bool astroReadNv = false;
+        void astroFocusInit();
+        bool astroFocusRead(const char*, double&, bool nv=false);
+        bool astroFocusCommand(double[],char*[],int);
+''',1)
+    source='static long long focusMs();\n'+source
+    source=source.replace('astroPollingInfo[0].fill(', 'astroFocusInit();\n    astroPollingInfo[0].fill(',1)
+    source=source.replace('defineProperty(astroRotatorStep);','''defineProperty(astroRotatorStep);
+        astroReadNv=false;
+        for (int i=0; i<15; ++i) astroFocus[i].setValue(0);
+        astroFocus[5].setValue(focusMs());
+        astroFocus.setState(IPS_IDLE); astroFocusMove.setState(IPS_IDLE);
+        defineProperty(astroFocus); defineProperty(astroFocusMove);''',1)
+    source=source.replace('deleteProperty(astroRotatorStep.getName());','deleteProperty(astroRotatorStep.getName()); deleteProperty(astroFocus.getName()); deleteProperty(astroFocusMove.getName());',1)
+    a,b,_,body=function(source,'ISNewNumber')
+    opening=body.index('discard stale polling before any command')+len('discard stale polling before any command')
+    source=source[:a]+body[:opening]+'''
+    if (dev && !strcmp(dev,getDeviceName()) && astroFocusMove.isNameMatch(name))
+        return astroFocusCommand(values,names,n);
+'''+body[opening:]+source[b:]
+    source+='\n'+pathlib.Path(__file__).with_name('focus_steps.inc').read_text()
     source+='\n// Astroberry cooperative polling; original command methods remain synchronous.\n'+'\n\n'.join(generated)+'\n'
     (output_dir/'lx200_OnStep.cpp').write_text(source,encoding='utf-8')
     (output_dir/'lx200_OnStep.h').write_text(header,encoding='utf-8')

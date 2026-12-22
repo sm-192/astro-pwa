@@ -87,10 +87,10 @@ class Lease:
         pass
 
 
-hw = dict(focuser='OnStep', position=500, maximum=10000, moving=False,
+hw = dict(focuser='OnStep', position=500, minimum=0, maximum=10000, session=42, micronsPerStep=2, token=0, acknowledgement='Idle', moving=False,
           conflict=False, cameras=['Camera'])
 settings = dict(train='8', focuser='OnStep', camera='Camera', minimum=100, maximum=1000,
-                step=10, travel=100, tolerance=5)
+                step=10, travel=40, fine=2, tolerance=5, micronsPerStep=2)
 
 
 def wait(controller):
@@ -103,15 +103,20 @@ def wait(controller):
 with tempfile.TemporaryDirectory() as temporary, patch('operation_gate.shutting_down', return_value=False), patch('focus_control.shutting_down', return_value=False):
     gate = OperationGate()
     c = FocusController(gate, Camera(), None, native=Native, lease=Lease,
-                        settings=Path(temporary)/'focus.json')
+                        analysis=object(), settings=Path(temporary)/'focus.json')
     commands = []
-    c.hardware = lambda name=None: copy.deepcopy(hw)
+    c.hardware = lambda name=None: dict(hw,stamp=time.monotonic()*1000)
     def send(name, group, values, kind='Switch'):
         commands.append((group, values))
-        if group == 'ABS_FOCUS_POSITION':
-            hw['position'] = values['FOCUS_ABSOLUTE_POSITION']
+        if group == 'ASTROBERRY_FOCUS_MOVE':
+            assert values['FROM']==hw['position']
+            hw.update(position=values['TARGET'],token=values['TOKEN'],acknowledgement='Ok')
     c.send = send
     def request(action, **body):
+        if action!='stop':
+            body['session']=42
+        if action in ('start','measure'):
+            body.update(settings=dict(camera='Camera',exposure=1),roi=.5)
         return c.command(action, dict(requestId='fixture-request-'+str(time.monotonic_ns()), **body))
     assert c.snapshot()['settings'] is None and not commands and not Native.commands
     try:
@@ -121,7 +126,7 @@ with tempfile.TemporaryDirectory() as temporary, patch('operation_gate.shutting_
         assert error.code == 'focus-calibration-required'
     request('nudge', direction='out', steps=2)
     wait(c)
-    assert c.config is None and hw['position']==502 and Lease.durations[-1]==2
+    assert c.config is None and hw['position']==502 and Lease.durations[-1]==32
     assert not c.path.exists(), 'uncalibrated nudge persisted invented calibration'
     from types import SimpleNamespace
     live=SimpleNamespace(device='Camera',active=True,error=None,frame_age=lambda:10)
@@ -148,7 +153,7 @@ with tempfile.TemporaryDirectory() as temporary, patch('operation_gate.shutting_
         request('nudge',direction='in',steps=1)
         wait(c)
         check.assert_called_once_with('OnStep')
-        assert hw['position']==501 and c.state=='complete' and Lease.durations[-1]==2
+        assert hw['position']==501 and c.state=='complete' and Lease.durations[-1]==32
         check.side_effect=CameraError('equipment-operation-active')
         count=len(commands)
         request('nudge',direction='out',steps=1)
@@ -160,7 +165,7 @@ with tempfile.TemporaryDirectory() as temporary, patch('operation_gate.shutting_
         wait(c)
         assert len(commands)==count and c.error=='focus-limit-exceeded'
     try:
-        request('nudge', direction='out', steps=11)
+        request('nudge', direction='out', steps=301)
         raise AssertionError('oversized uncalibrated step accepted')
     except CameraError:
         pass
@@ -188,47 +193,33 @@ with tempfile.TemporaryDirectory() as temporary, patch('operation_gate.shutting_
     assert c.state=='complete' and hw['position']==500 and c.camera.focus_preview is None
     Camera.live=None
     assert not any(n in Native.commands for n in ['start', 'capture'])
-    request('jog', direction='out', steps=1000)
+    hw['position']=995
+    request('jog', direction='out', steps=10)
     wait(c)
     assert c.error == 'focus-limit-exceeded'
-    Native.commands.clear()
-    request('start')
-    wait(c)
-    assert c.result['quality'] == 'converged' and len(c.samples) == 4 and Lease.completed >= 2
-    assert c.state == 'complete' and gate.owner is None
-    Native.commands.clear()
-    request('measure')
-    wait(c)
-    assert c.result['quality'] == 'measured' and 'capture' in Native.commands and 'start' not in Native.commands
-    Native.commands.clear()
-    Native.mode = 'one-position'
-    request('start')
-    wait(c)
-    assert c.error == 'focus-insufficient-samples' and c.result is None
-    assert commands[-1][0] == 'FOCUS_ABORT_MOTION'
-    Native.commands.clear()
-    Native.mode = 'hang'
-    request('start')
-    time.sleep(.25)
-    assert c.active and gate.owner
-    try:
-        gate.check('camera')
-        raise AssertionError('camera allowed during focus')
-    except CameraError:
-        pass
-    request('stop')
-    wait(c)
-    assert c.state == 'cancelled' and 'abort' in Native.commands and gate.owner is None
+    hw['position']=500
+    with patch.object(c,'send',side_effect=lambda *a:None):
+        request('jog',direction='in',steps=1)
+        time.sleep(.25)
+        assert c.active and gate.owner
+        try:
+            gate.check('camera')
+            raise AssertionError('camera allowed during focus')
+        except CameraError:
+            pass
+        request('stop')
+        wait(c)
+        assert c.state=='cancelled' and gate.owner is None
     Camera.live = object()
-    Native.commands.clear()
     request('start')
     wait(c)
     assert c.error == 'camera-operation-active' and 'start' not in Native.commands
     Camera.live = None
     hw['position'] = 110
-    request('start')
-    wait(c)
-    assert c.error == 'focus-travel-exceeds-limits'
+    with patch.object(c,'preflight_camera'):
+        request('start')
+        wait(c)
+    assert c.error == 'focus-travel-exceeds-limits',c.error
     with patch('focus_control.shutting_down', return_value=True):
         hw['position'] = 500
         request('jog', direction='in', steps=10)

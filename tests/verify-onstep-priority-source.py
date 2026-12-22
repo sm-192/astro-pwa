@@ -7,7 +7,7 @@ parser=argparse.ArgumentParser();parser.add_argument('--source-dir',type=pathlib
 before=(args.source_dir/'lx200_OnStep.cpp').read_bytes()
 with tempfile.TemporaryDirectory(prefix='astro-onstep-source-') as temporary:
     output=pathlib.Path(temporary)/'generated';counts=module.generate(args.source_dir,output)
-    assert counts=={'OSUpdateRotator':6,'OSUpdateFocuser':11,'UpdateAlignErr':2,'ReadScopeStatus':21},counts
+    assert counts=={'OSUpdateRotator':6,'OSUpdateFocuser':13,'UpdateAlignErr':2,'ReadScopeStatus':21},counts
     cpp=(output/'lx200_OnStep.cpp').read_text();header=(output/'lx200_OnStep.h').read_text()
     assert 'AstroPollTask<bool> LX200_OnStep::AstroReadScopeStatus()' in cpp
     for name in ['ISNewSwitch','ISNewNumber']:
@@ -19,6 +19,11 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-source-') as temporary:
     assert 'if (!isConnected()) AstroCancelPoll();' in cpp
     assert '~LX200_OnStep() { AstroCancelPoll(); }' in header
     assert 'ASTROBERRY_POLLING' in cpp and 'cooperative-v1' in cpp
+    assert all(prop in cpp for prop in ('ASTROBERRY_FOCUS_MOVE','ASTROBERRY_FOCUS',':Fs%ld#',':Fg#',':Fu#',':Fi#',':Fm#'))
+    assert all(cmd in cpp for cmd in (':FS%06d#',':FG#',':FQ#'))
+    dispatch=module.function(cpp,'astroFocusCommand')[3]
+    assert 'current==from' in dispatch and 'fabs(to-from)<=300' in dispatch
+    assert not any(cmd in dispatch for cmd in (':FZ#',':FH#',':Fh#',':FS',':Fr'))
     update=module.function(cpp,'updateProperties')[3]
     assert 'setText("initializing")' in update and 'setText("ready")' not in update
     advance=cpp[cpp.index('void LX200_OnStep::AstroAdvancePoll()'):]

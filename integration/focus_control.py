@@ -1,5 +1,6 @@
-"""Explicit OnStep focus and native Ekos HFR/autofocus. GET never moves/captures."""
+"""Native AXIS4 steps and bounded Ekos FITS focus. GET never moves/captures."""
 import copy
+import secrets
 import json
 import math
 import os
@@ -10,10 +11,10 @@ import time
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import quoteattr
 
-from camera_control import CameraError, finite
+from camera_control import CameraError, finite, configuration
 from power.client import shutting_down
 from focus_watchdog import FocusLease
-from focus_daylight import select_best
+from focus_daylight import select_best, comparable
 
 IFACE = 'org.kde.kstars.Ekos.Focus'
 PATH = '/KStars/Ekos/Focus'
@@ -28,18 +29,15 @@ def integer(value, low, high):
 
 class NativeFocus:
     """Private non-activating connection; only explicitly allowlisted calls."""
-    def __init__(self, signals=False):
+    def __init__(self):
         import dbus
-        from dbus.mainloop.glib import DBusGMainLoop
-        self.bus = dbus.SessionBus(private=True, mainloop=DBusGMainLoop() if signals else None)
+        self.bus = dbus.SessionBus(private=True)
         self.owner = str(self.bus.get_name_owner('org.kde.kstars'))
         self.proxy = self.bus.get_object(self.owner, PATH, introspect=False)
-        self.receivers = []
         self.contract = ET.fromstring(self.proxy.Introspect(
             dbus_interface='org.freedesktop.DBus.Introspectable', timeout=2))
         for name, signature in [('camera', 's'), ('focuser', 's'), ('status', 's'),
-                                ('start', 's'), ('abort', 's'), ('capture', 'sd'),
-                                ('canAutoFocus', 's'), ('setAutoFocusParameters', 'siiid')]:
+                                ('abort', 's')]:
             found = any(m.get('name') == name and ''.join(a.get('type', '') for a in m.findall('arg')
                         if a.get('direction', 'in') == 'in') == signature
                         for i in self.contract.findall('interface') if i.get('name') == IFACE
@@ -49,9 +47,7 @@ class NativeFocus:
                 raise CameraError('focus-contract-unavailable')
 
     def call(self, method, *args):
-        if method not in {'camera', 'focuser', 'status', 'start', 'abort', 'capture',
-                          'canAutoFocus', 'setAutoFocusParameters', 'setAutoStarEnabled',
-                          'setAutoSubFrameEnabled'}:
+        if method not in {'camera', 'focuser', 'status', 'abort'}:
             raise CameraError('method-denied', 400)
         if str(self.bus.get_name_owner('org.kde.kstars')) != self.owner:
             raise CameraError('focus-ownership-lost')
@@ -87,7 +83,7 @@ class NativeFocus:
             raise CameraError('focus-state-unknown')
         return int(value[0])
 
-    def idle(self, preview=None):
+    def idle(self, preview=None, standalone=None):
         from gps_kstars import NativeObserver
         observer=NativeObserver()
         if observer.owner!=self.owner:raise CameraError('focus-ownership-lost')
@@ -102,6 +98,11 @@ class NativeFocus:
         primary=next((t for t in self.trains() if t['id']==record['trainId']),None)
         if not record['attachOnly'] or not primary or primary['focuser']!='LX200 OnStep' or preview and primary['camera']!=preview:
             raise CameraError('focus-train-unavailable')
+        if standalone and not preview:
+            if (primary['focuser']!=standalone or bus.verify_attached_mount(camera=True)!=standalone or
+                    not observer.idle(manual_camera_train=True)):
+                raise CameraError('equipment-operation-active')
+            return
         if bus.indi('getSwitch',primary['camera'],'CONNECTION','CONNECT')!='On' or bus._run([self.owner,
                 '/KStars/Ekos/Capture','org.kde.kstars.Ekos.Capture.findCameraPosition',primary['name'],'false'])!='0':
             raise CameraError('focus-camera-unavailable')
@@ -137,24 +138,7 @@ class NativeFocus:
         if str(self.prop(path, 'org.kde.kstars.Ekos.OpticalTrain', 'camera')) != camera:
             raise CameraError('focus-settings-unconfirmed')
 
-    def listen(self, callback):
-        # Unique sender + object path; unrelated trains and old jobs are filtered below.
-        for signal in ['newHFR', 'newStatus']:
-            self.receivers.append(self.bus.add_signal_receiver(
-                lambda *args, signal=signal: callback(signal, *args), signal_name=signal,
-                dbus_interface=IFACE, bus_name=self.owner, path=PATH))
-
-    def pump(self):
-        from gi.repository import GLib
-        context = GLib.MainContext.default()
-        for _ in range(100):
-            if not context.pending():
-                break
-            context.iteration(False)
-
     def close(self):
-        for receiver in self.receivers:
-            receiver.remove()
         self.bus.close()
 
 
@@ -165,6 +149,7 @@ class FocusController:
         self.analysis = analysis
         self.capture_run = None
         self.mode = 'stars'
+        self.observer = None
         self.native_owner = self.train_name = None
         self.path = Path(settings or Path.home()/'astro-pwa/run/focus-settings.json')
         self.marker = self.path.with_name('focus-active.flag')
@@ -174,6 +159,8 @@ class FocusController:
         self.state, self.error, self.result = 'idle', None, None
         self.samples, self.requests = [], {}
         self.job = None
+        self.reference_lock = threading.Lock()
+        self.reference_key = self.reference = None
         self.config = None
         try:
             value = json.loads(self.path.read_text())
@@ -185,7 +172,7 @@ class FocusController:
 
     @staticmethod
     def validate(body):
-        keys = {'train', 'focuser', 'camera', 'minimum', 'maximum', 'step', 'travel', 'tolerance'}
+        keys = {'train', 'focuser', 'camera', 'minimum', 'maximum', 'step', 'travel', 'fine', 'tolerance', 'micronsPerStep'}
         if not isinstance(body, dict) or set(body) != keys:
             raise CameraError('invalid-focus-settings', 400)
         value = dict(body)
@@ -194,8 +181,13 @@ class FocusController:
                 raise CameraError('invalid-focus-settings', 400)
         for k in ['minimum', 'maximum']:
             integer(value[k], 0, 10000000)
-        integer(value['step'], 1, 10000)
-        integer(value['travel'], 2, 100000)
+        integer(value['step'], 2, 25)
+        integer(value['travel'], 4, 100)
+        integer(value['fine'], 1, value['step']//2)
+        if value['travel'] % value['step'] or not 2 <= value['travel']//value['step'] <= 4:
+            raise CameraError('invalid-focus-settings', 400)
+        if type(value['micronsPerStep']) not in (int,float) or not .001 <= value['micronsPerStep'] <= 1000:
+            raise CameraError('invalid-focus-settings', 400)
         try:
             value['tolerance'] = finite(value['tolerance'], .1, 20)
         except (TypeError, ValueError):
@@ -218,14 +210,38 @@ class FocusController:
         if group('SIMULATION')['values'].get('ENABLE') == 'On':
             raise CameraError('simulator-not-allowed')
         position = group('ABS_FOCUS_POSITION')
+        steps = group('ASTROBERRY_FOCUS')
+        ack = group('ASTROBERRY_FOCUS_MOVE')
+        if ('ABORT' not in group('FOCUS_ABORT_MOTION')['values'] or
+                position['state'] not in ('Idle','Ok','Busy') or steps['state'] not in ('Ok','Busy') or
+                ack['state'] not in ('Idle','Busy','Ok','Alert')):
+            raise CameraError('focus-resolution-unavailable')
         try:
-            at = finite(position['values']['FOCUS_ABSOLUTE_POSITION'], 0, 10000000)
-            maximum = finite(group('FOCUS_MAX')['values']['FOCUS_MAX_VALUE'], 1, 10000000)
-        except (KeyError, ValueError, TypeError):
-            raise CameraError('focus-device-unavailable') from None
-        if 'ABORT' not in group('FOCUS_ABORT_MOTION')['values'] or position['state'] not in ['Idle', 'Ok', 'Busy']:
-            raise CameraError('focus-device-unavailable')
-        moving = position['state'] == 'Busy' or group('REL_FOCUS_POSITION')['state'] == 'Busy'
+            def read(key, low=0, high=10000000):
+                v = float(steps['values'][key])
+                if not v.is_integer() or not low <= v <= high:
+                    raise ValueError()
+                return int(v)
+            unit = float(steps['values']['UM_PER_STEP'])
+            if not .001 <= unit <= 1000:
+                raise ValueError()
+            minimum = read('MINIMUM')
+            maximum = read('MAXIMUM', minimum+1)
+            at = read('POSITION', minimum, maximum)
+            session = read('SESSION', 1, 10**13)
+            stamp = read('STAMP', 1, 10**13)
+            if not -100 <= time.monotonic()*1000-stamp <= 10000:
+                raise ValueError()
+            rate = read('RATE',1,5)
+            token = int(float(ack['values']['TOKEN']))
+        except (KeyError, ValueError, OverflowError, TypeError):
+            raise CameraError('focus-resolution-unavailable') from None
+        moving = any(v['state']=='Busy' for v in [position,group('REL_FOCUS_POSITION'),steps,ack])
+        key = (name,session,unit,minimum,maximum)
+        with self.reference_lock:
+            if self.reference_key != key:
+                self.reference_key, self.reference = key, at
+            relative = at-self.reference
         conflict = any(v['state'] == 'Busy' for (n, p), v in vectors.items()
                        if p in ['CCD_EXPOSURE', 'ABS_ROTATOR_ANGLE', 'EQUATORIAL_EOD_COORD'])
         conflict |= any(group(p)['values'].get(k) == 'On' for p, k in [
@@ -235,7 +251,9 @@ class FocusController:
                    and vectors.get((n, 'CONNECTION'), {}).get('values', {}).get('CONNECT') == 'On'
                    and 'simulator' not in n.lower()
                    and 'simulator' not in vectors.get((n, 'DRIVER_INFO'), {}).get('values', {}).get('DRIVER_EXEC', '').lower()]
-        return dict(focuser=name, position=at, maximum=maximum, moving=moving,
+        return dict(focuser=name, position=at, minimum=minimum, maximum=maximum, moving=moving,
+                    relative=relative, session=session, micronsPerStep=unit, rate=rate, stamp=stamp,
+                    token=token, acknowledgement=ack['state'],
                     conflict=bool(conflict), cameras=cameras)
 
     def snapshot(self):
@@ -253,7 +271,7 @@ class FocusController:
             if native:
                 native.close()
         with self.lock:
-            return dict(schemaVersion=1, source='ekos-focus', simulated=False,
+            return dict(schemaVersion=2, source='ekos-focus', simulated=False,
                         state=self.state, active=self.active,
                         error=self.error or (None if self.result and self.mode == 'daylight' and not self.active else error),
                         connectionError=error,
@@ -263,7 +281,7 @@ class FocusController:
     def send(self, name, group, values, kind='Switch'):
         xml = '<new'+kind+'Vector device='+quoteattr(name)+' name='+quoteattr(group)+'>'
         xml += ''.join('<one'+kind+' name='+quoteattr(k)+'>'+str(v)+'</one'+kind+'>' for k, v in values.items())
-        self.channel.send(xml+'</new'+kind+'Vector>')
+        self.channel.send(xml+'</new'+kind+'Vector>', cancel=self.cancel if group=='ASTROBERRY_FOCUS_MOVE' else None)
 
     def mark_active(self):
         self.marker.parent.mkdir(parents=True, exist_ok=True)
@@ -276,39 +294,34 @@ class FocusController:
     def command(self, action, body):
         if not isinstance(body, dict) or not re.fullmatch(r'[A-Za-z0-9_-]{16,80}', str(body.get('requestId', ''))):
             raise CameraError('invalid-request', 400)
-        if action not in ['configure', 'jog', 'nudge', 'measure', 'start', 'stop', 'day-analyze', 'day-measure', 'day-start']:
+        if action not in ['configure', 'zero', 'jog', 'nudge', 'measure', 'start', 'stop', 'day-analyze', 'day-measure', 'day-start']:
             raise CameraError('action-denied', 404)
-        expected = {'requestId'} | ({'settings'} if action == 'configure' else {'direction', 'steps'} if action in ['jog','nudge'] else {'path', 'roi'} if action == 'day-analyze' else {'settings', 'roi'} if action.startswith('day-') else set())
+        expected = {'requestId'} | ({'settings'} if action == 'configure' else {'direction', 'steps'} if action in ['jog','nudge'] else {'path', 'roi'} if action == 'day-analyze' else {'settings', 'roi'} if action in ('start','measure','day-start','day-measure') else set())
+        if action not in ('stop','day-analyze'):
+            expected |= {'session'}
         if set(body) != expected:
             raise CameraError('invalid-request', 400)
         with self.lock:
             key = body['requestId']
             if key in self.requests:
-                if self.requests[key] != body:
+                if self.requests[key] != (action,body):
                     raise CameraError('request-id-reused', 400)
                 return dict(accepted=True, job=key)
             if action == 'stop':
                 self.cancel.set()
                 if self.active:
                     # The owning worker verifies the stop and clears its marker.
-                    name=self.config['focuser'] if self.config else self.hardware()['focuser']
+                    name=self.active_name
                     self.send(name, 'FOCUS_ABORT_MOTION', dict(ABORT='On'))
                 else:
                     # Stop is also available for a manually initiated native focus movement.
                     hw = self.hardware()
-                    if self.native_owner and self.train_name:
-                        native = self.native()
-                        try:
-                            if native.owner == self.native_owner:
-                                native.call('abort', self.train_name)
-                        finally:
-                            native.close()
                     self.send(hw['focuser'], 'FOCUS_ABORT_MOTION', dict(ABORT='On'))
-                    deadline = time.monotonic()+3
-                    while self.hardware(hw['focuser'])['moving']:
-                        if time.monotonic() > deadline:
-                            raise CameraError('focus-stop-unconfirmed')
-                        time.sleep(.1)
+                    try:
+                        self.confirm_stop(hw['focuser'], hw['session'])
+                    except Exception:
+                        self.error = 'focus-stop-unconfirmed'
+                        raise CameraError(self.error) from None
                     native = self.native()
                     try:
                         stream=self.idle(True)
@@ -317,6 +330,7 @@ class FocusController:
                         if not self.config and not native.trains():
                             native.manual_idle(hw['focuser'],preview)
                         elif preview:native.idle(preview)
+                        elif not hw['cameras']:native.idle(standalone=hw['focuser'])
                         else:native.idle()
                     finally:
                         native.close()
@@ -340,12 +354,25 @@ class FocusController:
                 raise CameraError('focus-stop-unconfirmed')
             if self.active:
                 raise CameraError('focus-operation-active')
+            observed = self.hardware()
+            if type(body['session']) is not int or body['session'] != observed['session']:
+                raise CameraError('focus-ownership-lost')
+            if action == 'zero':
+                if observed['moving'] or observed['conflict']:
+                    raise CameraError('equipment-operation-active')
+                with self.reference_lock:
+                    self.reference = observed['position']
+                self.samples, self.result, self.error = [], None, None
+                self.requests[key] = (action,copy.deepcopy(body))
+                while len(self.requests)>64:
+                    self.requests.pop(next(iter(self.requests)))
+                return dict(accepted=True)
             if action == 'configure':
                 value = self.validate(body['settings'])
                 hw = self.hardware(value['focuser'])
                 if hw['moving'] or hw['conflict']:
                     raise CameraError('equipment-operation-active')
-                if value['maximum'] > hw['maximum']:
+                if value['micronsPerStep'] != hw['micronsPerStep'] or value['minimum'] < hw['minimum'] or value['maximum'] > hw['maximum']:
                     raise CameraError('focus-limit-exceeded')
                 with self.gate.hold('focus-settings'):
                     self.idle()
@@ -375,7 +402,7 @@ class FocusController:
             config=copy.deepcopy(self.config)
             if action=='nudge':
                 if config:raise CameraError('invalid-focus-settings',400)
-                integer(body['steps'],1,10)
+                integer(body['steps'],1,300)
                 hw=self.hardware()
                 native=self.native()
                 try:
@@ -391,27 +418,32 @@ class FocusController:
                 if len(trains)>1 or trains and trains[0]['focuser']!=hw['focuser']:raise CameraError('focus-train-unavailable')
                 t=trains[0] if trains else dict(id=None,focuser=hw['focuser'],camera=None)
                 # Controller limits only; not a saved or inferred lens calibration.
-                config=dict(train=t['id'],focuser=t['focuser'],camera=t['camera'],minimum=0,
+                config=dict(train=t['id'],focuser=t['focuser'],camera=t['camera'],minimum=hw['minimum'],micronsPerStep=hw['micronsPerStep'],
                             maximum=hw['maximum'],step=1,travel=2,tolerance=5)
             if not config:
                 raise CameraError('focus-calibration-required')
+            if config['micronsPerStep'] != observed['micronsPerStep']:
+                raise CameraError('focus-scale-changed')
+            config['session'] = observed['session']
+            config['expected'] = observed['position']
             if action in ['jog','nudge']:
                 if body['direction'] not in ['in', 'out']:
                     raise CameraError('invalid-focus-direction', 400)
-                integer(body['steps'], 1, 10000)
-            if action in ['day-measure', 'day-start']:
+                integer(body['steps'], 1, 300)
+            if action in ['day-measure', 'day-start', 'measure', 'start']:
                 if not self.analysis or not isinstance(body['settings'], dict) or type(body['roi']) not in [int, float] or body['roi'] not in [.25, .5, .8]:
                     raise CameraError('invalid-focus-settings', 400)
                 try:
                     finite(body['settings']['exposure'], .00001, 10)
                 except (KeyError, TypeError, ValueError):
                     raise CameraError('invalid-focus-settings', 400) from None
+            self.active_name = config['focuser']
             self.cancel.clear()
             self.active, self.state, self.error, self.result = True, 'preparing', None, None
             self.samples, self.job = [], key
             self.capture_run = None
             self.mode = 'daylight' if action.startswith('day-') else 'stars'
-            self.requests[key] = copy.deepcopy(body)
+            self.requests[key] = (action,copy.deepcopy(body))
             while len(self.requests) > 64:
                 self.requests.pop(next(iter(self.requests)))
             threading.Thread(target=self.run, args=(action, copy.deepcopy(body), config),
@@ -456,9 +488,10 @@ class FocusController:
             hw = self.hardware(name)
             if hw['moving'] or hw['conflict']:
                 raise CameraError('equipment-operation-active')
-            if config['maximum'] > hw['maximum'] or not config['minimum'] <= hw['position'] <= config['maximum']:
+            self.verify_position(config, hw)
+            if config['minimum']<hw['minimum'] or config['maximum'] > hw['maximum'] or not config['minimum'] <= hw['position'] <= config['maximum']:
                 raise CameraError('focus-limit-exceeded')
-            native = self.native(signals=True)
+            native = self.native()
             if stream and (native.owner!=stream[1][0] or preview not in hw['cameras']):
                 raise CameraError('focus-preview-unavailable')
             if action=='nudge' and config['train'] is None:
@@ -467,6 +500,7 @@ class FocusController:
                 self.native_owner,self.train_name=native.owner,None
             else:
                 if preview:native.idle(preview)
+                elif manual and not hw['cameras']:native.idle(standalone=name)
                 else:native.idle()
                 trains = native.trains()
                 train = next((t for t in trains if t['id'] == config['train'] and t['focuser'] == name), None)
@@ -479,9 +513,14 @@ class FocusController:
                 raise CameraError('scheduler-not-idle')
             if self.cancel.is_set() or shutting_down():
                 raise CameraError('cancelled')
-            if action in ['day-measure', 'day-start']:
+            if action in ['day-measure', 'day-start', 'measure', 'start']:
                 if config['camera'] not in hw['cameras'] or body['settings'].get('camera') != config['camera']:
                     raise CameraError('focus-camera-unavailable')
+                if train['camera'] != config['camera']:
+                    raise CameraError('focus-camera-unavailable')
+                self.preflight_camera(body, config)
+                self.search_deadline = time.monotonic()+1750
+                self.observer = native
                 lease = self.lease(name, 1805)
                 self.mark_active()
                 issued = True
@@ -502,102 +541,22 @@ class FocusController:
                     if self._idle_locked(True)!=stream:
                         raise CameraError('focus-preview-unavailable')
                     self.mark_active()
-                    lease = self.lease(name, 2 if action=='nudge' else 32)
+                    lease = self.lease(name, 32)
                     if self.cancel.is_set() or shutting_down():
                         raise CameraError('cancelled')
                     if stream:self.camera.focus_preview=stream
                     self.state = 'moving'
                     issued = True  # An uncertain write must still be followed by STOP.
-                    self.send(name, 'ABS_FOCUS_POSITION', dict(FOCUS_ABSOLUTE_POSITION=target), 'Number')
-                deadline = time.monotonic()+(2 if action=='nudge' else 30)
-                while True:
-                    if self.cancel.wait(.15) or shutting_down():
-                        raise CameraError('cancelled')
-                    at = self.hardware(name)
-                    if at['conflict'] or stream and (self.camera.live is not stream[0] or not stream[0].active or
-                            self.camera.live_owner!=stream[1] or stream[0].error or stream[0].frame_age()>=5000):
-                        raise CameraError('equipment-operation-active')
-                    if not at['moving'] and at['position']==target:
-                        self.state = 'complete'
-                        break
-                    if time.monotonic() > deadline:
-                        raise CameraError('focus-timeout')
+                    token = self.dispatch(config, hw, target)
+                self.wait_target(config, target, token, stream)
+                self.state = 'complete'
                 issued = False
                 return
-            if train['camera'] != config['camera'] or config['camera'] not in hw['cameras'] or str(native.call('camera', train['name'])) != config['camera'] or str(native.call('focuser', train['name'])) != name:
-                raise CameraError('focus-camera-unavailable')
-            events = {'terminal': None, 'busy': False}
-            def event(signal, *args):
-                if not args or str(args[-1]) != train['name']:
-                    return
-                if signal == 'newHFR':
-                    hfr, position, autofocus, _ = args
-                    if bool(autofocus) != (action == 'start'):
-                        return
-                    try:
-                        hfr = finite(float(hfr), .01, 10000)
-                        position = finite(float(position), config['minimum'], config['maximum'])
-                    except (TypeError, ValueError):
-                        return
-                    with self.lock:
-                        self.samples.append(dict(hfr=hfr, position=position))
-                        self.samples = self.samples[-100:]
-                else:
-                    value = int(args[0][0])
-                    if value not in TERMINAL:
-                        events['busy'] = True
-                    else:
-                        events['terminal'] = value
-            native.listen(event)
-            if action == 'start':
-                if hw['position']-config['travel'] < config['minimum'] or hw['position']+config['travel'] > config['maximum']:
-                    raise CameraError('focus-travel-exceeds-limits')
-                if not native.call('canAutoFocus', train['name']):
-                    raise CameraError('autofocus-unavailable')
-                if not native.call('setAutoFocusParameters', train['name'], 64, config['step'], config['travel'], config['tolerance']):
-                    raise CameraError('focus-settings-unconfirmed')
-                if not native.call('setAutoStarEnabled', True, train['name']) or not native.call('setAutoSubFrameEnabled', False, train['name']):
-                    raise CameraError('focus-settings-unconfirmed')
-            self.state = 'autofocus' if action == 'start' else 'measuring'
-            lease = self.lease(name, 605 if action == 'start' else 125, native.owner, train['name'])
-            self.mark_active()
-            issued = True
-            accepted = native.call('start', train['name']) if action == 'start' else native.call('capture', train['name'], 0.0)
-            if not accepted:
-                raise CameraError('focus-command-rejected')
-            deadline = time.monotonic()+(600 if action == 'start' else 120)
-            while True:
-                if self.cancel.wait(.15) or shutting_down():
-                    raise CameraError('cancelled')
-                native.pump()
-                at = self.hardware(name)
-                if not config['minimum'] <= at['position'] <= config['maximum']:
-                    raise CameraError('focus-limit-exceeded')
-                current = native.state(train['name'])
-                if current not in TERMINAL:
-                    events['busy'] = True
-                if events['terminal'] in [2, 3]:
-                    raise CameraError('autofocus-failed')
-                settled = current in TERMINAL and not at['moving'] and not at['conflict']
-                if action == 'measure' and self.samples and settled:
-                    self.result = dict(quality='measured', hfr=self.samples[-1]['hfr'], position=at['position'])
-                    break
-                if action == 'start' and events['terminal'] == 1 and settled:
-                    positions = {s['position'] for s in self.samples}
-                    if len(positions) < 3 or not self.samples:
-                        raise CameraError('focus-insufficient-samples')
-                    # Native completion is necessary; a small isolated HFR is never called focused.
-                    self.result = dict(quality='converged', hfr=self.samples[-1]['hfr'], position=at['position'])
-                    break
-                if time.monotonic() > deadline:
-                    raise CameraError('focus-timeout')
-            issued = False
-            self.state = 'complete'
         except Exception as error:
             self.error = error.code if isinstance(error, CameraError) else 'focus-response-uncertain'
             self.state = 'cancelled' if self.error == 'cancelled' else 'error'
         finally:
-            if action in ['day-measure', 'day-start'] and self.capture_run:
+            if action in ['day-measure', 'day-start', 'measure', 'start'] and self.capture_run:
                 try:
                     run = self.camera.run
                     if run and run.get('id') == self.capture_run and not run.get('finished'):
@@ -606,25 +565,13 @@ class FocusController:
                     self.error, self.state = 'focus-stop-unconfirmed', 'error'
             if issued:
                 try:
-                    if native and action in ['start', 'measure']:
-                        native.call('abort', train['name'])
-                except Exception:
-                    pass
-                try:
                     self.send(name, 'FOCUS_ABORT_MOTION', dict(ABORT='On'))
-                    deadline = time.monotonic()+3
-                    while True:
-                        hw = self.hardware(name)
-                        terminal = not native or action not in ['start', 'measure'] or native.state(train['name']) in TERMINAL
-                        if not hw['moving'] and not hw['conflict'] and terminal:
-                            break
-                        if time.monotonic() > deadline:
-                            raise CameraError('focus-stop-unconfirmed')
-                        time.sleep(.1)
+                    self.confirm_stop(name,config['session'])
                 except Exception:
                     self.error, self.state = 'focus-stop-unconfirmed', 'error'
             if action in ('jog','nudge'):
                 self.camera.focus_preview=None
+            self.observer = None
             if native:
                 try:
                     native.close()
@@ -643,30 +590,108 @@ class FocusController:
             with self.lock:
                 self.active = False
 
-    def move_day(self, position, config):
-        if not config['minimum'] <= position <= config['maximum']:
-            raise CameraError('focus-limit-exceeded')
+    def confirm_stop(self, name, session):
+        # Wait for a new controller poll, not just a cached idle from before STOP.
+        sent = time.monotonic()
+        while time.monotonic()-sent < 8:
+            hw = self.hardware(name)
+            if hw['session'] != session:
+                break
+            if not hw['moving'] and not hw['conflict'] and hw['stamp']>sent*1000:
+                return
+            time.sleep(.12)
+        raise CameraError('focus-stop-unconfirmed')
+
+    def verify_position(self, config, hw, moving=False):
+        if (hw['session'] != config['session'] or hw['micronsPerStep'] != config['micronsPerStep']
+                or hw['minimum'] > config['minimum'] or hw['maximum'] < config['maximum']):
+            raise CameraError('focus-ownership-lost')
+        if hw['conflict'] or not moving and (hw['moving'] or hw['position'] != config['expected']):
+            raise CameraError('focus-position-uncertain')
         if self.cancel.is_set() or shutting_down():
             raise CameraError('cancelled')
-        self.state = 'moving'
-        self.send(config['focuser'], 'ABS_FOCUS_POSITION', dict(FOCUS_ABSOLUTE_POSITION=position), 'Number')
+        if self.observer and time.monotonic() >= self.search_deadline:
+            raise CameraError('focus-timeout')
+
+    def dispatch(self, config, hw, target):
+        self.verify_position(config, hw)
+        if not config['minimum'] <= target <= config['maximum'] or not 1 <= abs(target-hw['position']) <= 300:
+            raise CameraError('focus-limit-exceeded')
+        token = secrets.randbelow(2**31-1)+1
+        self.send(config['focuser'], 'ASTROBERRY_FOCUS_MOVE',
+                  dict(FROM=hw['position'], TARGET=target, SESSION=hw['session'], TOKEN=token), 'Number')
+        return token
+
+    def wait_target(self, config, target, token, stream=None):
         deadline = time.monotonic()+30
-        while True:
-            if self.cancel.wait(.1) or shutting_down():
+        acknowledged = False
+        while time.monotonic()<deadline:
+            if self.cancel.wait(.12) or shutting_down():
                 raise CameraError('cancelled')
             hw = self.hardware(config['focuser'])
-            if not hw['moving'] and abs(hw['position']-position) <= 1:
-                if self.cancel.wait(.5):
-                    raise CameraError('cancelled')
+            self.verify_position(config, hw, moving=True)
+            if stream and self.idle(True) != stream:
+                raise CameraError('focus-preview-unavailable')
+            if hw['token'] != token:
+                if acknowledged:
+                    raise CameraError('focus-ownership-lost')
+                continue
+            acknowledged = True
+            if hw['acknowledgement']=='Alert':
+                raise CameraError('focus-command-rejected')
+            if hw['acknowledgement']=='Ok' and not hw['moving']:
+                if hw['position']!=target:
+                    raise CameraError('focus-position-uncertain')
+                config['expected']=target
                 return
-            if time.monotonic() >= deadline:
-                raise CameraError('focus-timeout')
+        raise CameraError('focus-timeout')
+
+    def preflight_camera(self, body, config):
+        # Reject unsupported exposure, stale ownership or unavailable storage
+        # before even the first offset. The camera checks again on each frame.
+        data = self.camera.snapshot()
+        if not data.get('armed') or not data.get('ready') or data.get('camera')!=config['camera']:
+            raise CameraError('camera-not-armed')
+        if data.get('error') or not data.get('capabilities') or not data['storage']['canStart']:
+            raise CameraError(data.get('error') or 'focus-camera-unavailable')
+        caps = data['capabilities']
+        if caps.get('captureTargetRam') is False or caps.get('exposureBusy'):
+            raise CameraError('focus-camera-unavailable')
+        settings = dict(body['settings'], quantity=1, frameType='LIGHT', encoding='FITS',
+                        target='foco-diurno' if self.mode=='daylight' else 'foco-estelar')
+        configuration(settings, caps)
+        body['settings'] = settings
+
+    def check_search(self, config):
+        self.idle()
+        hw = self.hardware(config['focuser'])
+        self.verify_position(config, hw)
+        native = self.observer
+        if (self.camera.arm != dict(owner=self.native_owner,camera=config['camera'])
+                or native.owner != self.native_owner or native.state(self.train_name) not in TERMINAL
+                or int(native.prop('/KStars/Ekos/Scheduler', 'org.kde.kstars.Ekos.Scheduler', 'status')) != 0
+                or config['camera'] not in hw['cameras'] or not any(
+                    t['id']==config['train'] and t['camera']==config['camera'] and t['focuser']==config['focuser']
+                    for t in native.trains())):
+            raise CameraError('focus-ownership-lost')
+        native.idle()
+        return hw
+
+    def move_day(self, position, config):
+        hw = self.check_search(config)
+        if position == hw['position']:
+            return
+        self.state = 'moving'
+        token = self.dispatch(config, hw, position)
+        self.wait_target(config, position, token)
+        if self.cancel.wait(.5) or shutting_down():
+            raise CameraError('cancelled')
 
     def capture_day(self, settings, roi, index):
         if self.cancel.is_set() or shutting_down():
             raise CameraError('cancelled')
         self.state = 'measuring'
-        settings = dict(settings, quantity=1, frameType='LIGHT', encoding='FITS', target='foco-diurno')
+        settings = dict(settings)
         accepted = self.camera.command('start', dict(requestId='focus-frame-'+self.job+'-'+str(index),
                                                     camera=settings['camera'], settings=settings))
         self.capture_run = accepted['id']
@@ -674,12 +699,14 @@ class FocusController:
         while True:
             if self.cancel.is_set() or shutting_down():
                 raise CameraError('cancelled')
+            if time.monotonic() >= self.search_deadline:
+                raise CameraError('focus-timeout')
             data = self.camera.snapshot()
             run = data.get('run')
             if data.get('error') or not run or run.get('id') != self.capture_run:
                 raise CameraError('capture-ownership-lost')
             if run.get('latestImage') and run.get('state') == 'Complete':
-                return self.analysis.analyze(run['latestImage'], roi)
+                return self.analysis.analyze(run['latestImage'], roi, stars=self.mode=='stars')
             if run.get('state') in ['Aborted', 'Error']:
                 raise CameraError('capture-not-completed')
             if time.monotonic() >= deadline:
@@ -687,53 +714,59 @@ class FocusController:
             self.cancel.wait(.25)
 
     def day_run(self, action, body, config, hw):
-        settings, roi = body['settings'], body['roi']
-        if action == 'day-measure':
-            value = self.capture_day(settings, roi, 0)
-            self.samples = [dict(value, position=hw['position'])]
-            self.result = dict(value, position=hw['position'])
-            return
-        center, step = int(hw['position']), config['step']
-        radius = min(config['travel'], 4*step)
-        positions = sorted({round(center-radius+i*radius/4) for i in range(9)})
-        if len(positions) < 5 or positions[0] < config['minimum'] or positions[-1] > config['maximum']:
-            raise CameraError('focus-travel-exceeds-limits')
-        started = time.monotonic()
-        def sample(at):
-            if time.monotonic()-started > 1800:
+        # Both metrics use the same bounded sequence of owned Ekos FITS captures.
+        settings, roi = copy.deepcopy(body['settings']), body['roi']
+        center, step, radius = hw['position'], config['step'], config['travel']
+        first, last = center-radius, center+radius
+        def check_time():
+            if time.monotonic() >= self.search_deadline:
                 raise CameraError('focus-timeout')
+
+        def sample(at):
+            check_time()
             self.move_day(at, config)
-            result = self.capture_day(settings, roi, len(self.samples))
-            value = dict(result, position=at)
+            self.check_search(config)
+            value = dict(self.capture_day(settings, roi, len(self.samples)), position=at)
+            self.check_search(config)
+            check_time()
             with self.lock:
                 self.samples.append(value)
             return value
-        coarse = []
-        for at in positions:
-            point = sample(at)
-            coarse.append(point)
-            if point.get('quality') != 'measured':
-                self.result = dict(quality='inconclusive', reason=point.get('reason', 'no-texture'))
-                self.move_day(center, config)
-                return
-        candidate = select_best(coarse)
-        if candidate['quality'] != 'candidate':
-            self.result = candidate
-            self.move_day(center, config)
-            return  # Never guess an infinity stop or extend travel automatically.
-        fine_step = max(1, step//4)
-        fine_positions = [candidate['position']+i*fine_step for i in range(-2, 3)]
-        if step >= 4 and all(positions[0] <= at <= positions[-1] for at in fine_positions):
-            fine = [sample(at) for at in fine_positions]
-            refined = select_best(fine)
-            if refined['quality'] == 'candidate':
-                candidate = refined
-        # Approach the selected point in the same direction as the sweep.
-        before = max(config['minimum'], candidate['position']-step)
-        self.move_day(before, config)
-        confirmation = sample(candidate['position'])
-        if confirmation.get('score') is None or abs(confirmation['score']/candidate['score']-1) > .15:
-            self.result = dict(quality='inconclusive', reason='confirmation-failed')
-            self.move_day(center, config)
+
+        if action in ('measure','day-measure'):
+            self.result = sample(center)
             return
-        self.result = dict(confirmation, quality='converged', metric='smoothed-gradient-energy')
+        if first < config['minimum'] or last > config['maximum']:
+            raise CameraError('focus-travel-exceeds-limits')
+        config.update(minimum=first, maximum=last)
+
+        def inconclusive(reason):
+            self.result = dict(quality='inconclusive', reason=reason)
+            check_time()
+            self.move_day(center, config)
+
+        def sweep(positions):
+            points = []
+            for at in positions:
+                point = sample(at)
+                if point.get('quality') != 'measured':
+                    return dict(quality='inconclusive', reason=point.get('reason','invalid-image'))
+                if not comparable(self.samples[0],point):
+                    return dict(quality='inconclusive', reason='scene-changed')
+                points.append(point)
+            return select_best(points)
+
+        coarse = sweep(range(first,last+1,step))
+        if coarse['quality'] != 'candidate':
+            return inconclusive(coarse['reason'])
+        fine = config['fine']
+        candidate = sweep([coarse['position']+i*fine for i in range(-2,3)])
+        if candidate['quality'] != 'candidate':
+            return inconclusive(candidate['reason'])
+        check_time()
+        self.move_day(candidate['position']-fine, config)
+        confirmation = sample(candidate['position'])
+        if (confirmation.get('quality')!='measured' or not comparable(self.samples[0], confirmation)
+                or abs(confirmation['score']/candidate['score']-1) > config['tolerance']/100):
+            return inconclusive('confirmation-failed')
+        self.result = dict(confirmation, quality='converged')

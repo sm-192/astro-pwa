@@ -26,6 +26,10 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
  ':Gt#':'+00*00#',':Gg#':'000*00#',':GX90#':'0.5#',':GX95#':'0#',':GX96#':'B#',':GXE9#':'30#',':GXEA#':'30#',
  ':Go#':'90#',':Gh#':'-30#',':GX9A#':'25#',':GX9B#':'1013#',':GX9C#':'50#',':GX9E#':'10#',':GX9F#':'40#',
  ':A?#':'900#',':GX02#':'0#',':GX03#':'0#',':GX98#':'R',':GE#':'42#',':rD#':'0.50625#',':rG#':'0.0#',':rI#':'-90#',':rM#':'90#',':rT#':'S#',':rb#':'0#'}
+ responses.update({':GVN#':'10.30e#',':FA#':'1',':Fa#':'1',':Fu#':'2.00000#',':Fi#':'0#',':Fm#':'25000#',
+                   ':Fg#':'100#',':FG#':'200#',':FI#':'0#',':FM#':'50000#',':FT#':'S3#',':Fc#':'0'})
+ for i,v in zip([1,5,6,7,8,9,10,11],[.5,64,64,75,150,150,5,4]):
+  responses[f':GXA4,{i}#']=f'{v},0,256,1,param#'
  rotator_position=['0.0#'];rotator_move=[None]
  def position():
   move=rotator_move[0]
@@ -43,7 +47,13 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
     if b'#' not in buffer:break
     raw,buffer=buffer.split(b'#',1);command=raw.decode(errors='replace')+'#'
     if not command.startswith(':'):continue
-    if command==':rZ#':
+    if command.startswith(':Fs'):
+     commands.append((time.monotonic(),command));target=int(command[3:-1])
+     if target==101:os.write(master,b'0')
+     else:
+      responses[':Fg#']=str(target)+'#';responses[':FG#']=str(target*2)+'#';os.write(master,b'1')
+    elif command==':FQ#':commands.append((time.monotonic(),command))
+    elif command==':rZ#':
      commands.append((time.monotonic(),command));rotator_move[0]=None;rotator_position[0]='0.0#';responses[':GE#']='00#'
     elif command.startswith(':rS'):
      commands.append((time.monotonic(),command))
@@ -124,6 +134,17 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
    while sum(c==':GU#' for _,c in queries)<=poll_count and time.monotonic()<poll_deadline:time.sleep(.02)
    assert sum(c==':GU#' for _,c in queries)>poll_count,'idempotent STOP disabled periodic polling'
    wait('ASTROBERRY_ROTATOR_STEP',lambda v:abs(float(v['values'].get('DEGREES',0))-.50625)<1e-6)
+   steps=wait('ASTROBERRY_FOCUS',lambda v:v['state']=='Ok')
+   assert float(steps['values']['UM_PER_STEP'])==2 and float(steps['values']['MICROSTEPS'])==64
+   for token,target,state in [(1,401,'Alert'),(2,101,'Alert'),(3,110,'Ok')]:
+    before=send('ASTROBERRY_FOCUS_MOVE',{'FROM':100,'TARGET':target,'SESSION':steps['values']['SESSION'],'TOKEN':token},'Number')
+    wait('ASTROBERRY_FOCUS_MOVE',lambda v:v['state']==state,after=before)
+   wait('ABS_FOCUS_POSITION',lambda v:float(v['values']['FOCUS_ABSOLUTE_POSITION'])==220)
+   assert [cmd for _,cmd in commands if cmd.startswith(':Fs')]==[':Fs101#',':Fs110#']
+   send('FOCUS_ABORT_MOTION',{'ABORT':'On'})
+   time.sleep(.2)
+   assert any(cmd==':FQ#' for _,cmd in commands)
+   assert not any(cmd in (':FH#',':Fh#',':FZ#') for _,cmd in queries)
    wait('ABS_ROTATOR_ANGLE')
    for target,expected in [(13,'Alert'),(10,'Busy'),(-.5,'Busy')]:
     before=send('ABS_ROTATOR_ANGLE',{'ANGLE':target},'Number')
@@ -164,6 +185,7 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
   assert directions==[':Mn#',':Ms#'],directions
   if args.validation_report and not args.baseline:
    report=dict(binarySha256=hashlib.sha256(pathlib.Path(args.binary).read_bytes()).hexdigest(),cooperative=True,fakePtyOnly=True,rateAckMs=round(latency*1000,2),reversalAndStop=True,rotatorAckAndNegativeAngle=True)
+   report['focusSteps']=True
    args.validation_report.parent.mkdir(parents=True,exist_ok=True);args.validation_report.write_text(json.dumps(report,indent=2));os.sync()
   print('PASS',('baseline' if args.baseline else 'cooperative'),'driver/fake PTY as nobody: rate ACK',round(latency*1000,2),'ms, synthetic N/stop/S/stop/disconnect; NO physical serial access')
  finally:
