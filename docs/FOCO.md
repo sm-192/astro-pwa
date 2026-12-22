@@ -21,11 +21,27 @@
 O contador é uma coordenada lógica. Sem encoder, a posição lida não comprova
 deslocamento. Não há busca dos extremos ou homing automático. Os limites
 numéricos não protegem a lente de encostar em um batente mecânico.
-O bloqueio em um limite numérico é mantido mesmo depois de zerar o visor.
-Na 10.30e, `:FH#` usa resetTarget e AXIS4_HOME_DEFAULT normalmente é MIDDLE.
-O comando `:Fh#` pode movimentar. A PWA não envia nenhum dos dois. Uma
-eventual redefinição interna requer confirmação separada, motor parado,
-verificação do home compilado, nova leitura e descarte das referências anteriores.
+## Quando o botão − ou + fica bloqueado
+
+Com menos de 300 micropassos até um dos limites, o painel mostra a margem
+naquele sentido. Por exemplo, “− até 9” permite de 1 a 9 micropassos para
+dentro. Um incremento maior continua disponível no sentido oposto.
+**Zerar posição** altera só o visor e não libera margem na controladora.
+
+Se houver espaço mecânico na lente, use **Recentralizar na OnStep** e
+confirme a alteração. O driver INDI 1.26 envia uma única vez Foc1Rate
+com Focus1_2 ligado (Mid). Na 10.30e isso corresponde a `:FH#`, que usa
+resetTarget. O comando de movimento `:Fh#` não é usado. A PWA exige
+focador 1, sessão e posição inalteradas, motor parado, rastreio e compensação
+térmica desligados e ausência de limites personalizados. O Live View
+próprio pode continuar aberto. Cancelar o diálogo não envia comandos.
+
+AXIS4_HOME_DEFAULT normalmente é MIDDLE. Para o intervalo 0 a 25.000,
+a PWA exige nova leitura de 12.500 e estado parado antes de confirmar.
+O contador relativo recomeça em zero e a curva anterior é descartada.
+Se o firmware usar outra referência ou a leitura falhar, confira a
+posição antes de prosseguir. Não há reenvio automático ou deslocamento
+compensatório. Recentralizar não aumenta o curso físico da lente.
 
 ## Autofoco fino
 

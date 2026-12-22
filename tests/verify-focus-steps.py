@@ -51,6 +51,13 @@ with tempfile.TemporaryDirectory() as tmp, patch('operation_gate.shutting_down',
     zero=dict(requestId='focus-test-zero-0001',session=123)
     c.command('zero',zero)
     assert c.hardware()['relative']==0 and c.hardware()['position']==50 and not ch.messages
+    state=dict(c.hardware(),canCenter=True)
+    for field in ['moving','conflict']:
+        fails(lambda:c.check_center(dict(state,**{field:True}),None),'focus-center-unavailable')
+    fails(lambda:c.check_center(c.hardware(),None),'focus-center-unavailable')
+    fails(lambda:c.check_center(state,dict(minimum=20,maximum=24000)),'focus-custom-limits')
+    fails(lambda:c.check_center(dict(state,position=12500),None),'focus-center-unavailable')
+    c.check_center(dict(state,position=24999),None)
     ch.steps['POSITION']=49
     c.command('zero',zero)
     assert c.hardware()['relative']==-1

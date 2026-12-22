@@ -34,7 +34,7 @@ try:
         command.assert_not_called()
         assert request('/pwa/bridge/focus?move=1')[0] == 400
         assert request('/pwa/bridge/focus', headers={'Sec-Fetch-Site': 'cross-site'})[0] == 403
-        for action in ['configure', 'zero', 'jog', 'nudge', 'measure', 'start', 'stop', 'day-analyze', 'day-measure', 'day-start']:
+        for action in ['configure', 'zero', 'recenter', 'jog', 'nudge', 'measure', 'start', 'stop', 'day-analyze', 'day-measure', 'day-start']:
             command.reset_mock()
             assert request('/pwa/bridge/focus/'+action, 'POST', headers, body)[0] == 200
             command.assert_called_once_with(action, json.loads(body))

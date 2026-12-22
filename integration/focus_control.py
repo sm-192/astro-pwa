@@ -251,7 +251,14 @@ class FocusController:
                    and vectors.get((n, 'CONNECTION'), {}).get('values', {}).get('CONNECT') == 'On'
                    and 'simulator' not in n.lower()
                    and 'simulator' not in vectors.get((n, 'DRIVER_INFO'), {}).get('values', {}).get('DRIVER_EXEC', '').lower()]
+        mid = group('Foc1Rate')
+        can_center = (group('Firmware Info')['values'].get('Number') == '10.30e'
+                      and mid['state'] in ('Idle','Ok')
+                      and mid['values'].get('Focus1_2') == 'Off' and mid['values'].get('Focus1_0') == 'Off'
+                      and group('Compensation T°')['values'].get('Off') == 'On'
+                      and group('TELESCOPE_TRACK_STATE')['values'].get('TRACK_ON') == 'Off')
         return dict(focuser=name, position=at, minimum=minimum, maximum=maximum, moving=moving,
+                    canCenter=can_center, centerState=mid['state'],
                     relative=relative, session=session, micronsPerStep=unit, rate=rate, stamp=stamp,
                     token=token, acknowledgement=ack['state'],
                     conflict=bool(conflict), cameras=cameras)
@@ -281,7 +288,7 @@ class FocusController:
     def send(self, name, group, values, kind='Switch'):
         xml = '<new'+kind+'Vector device='+quoteattr(name)+' name='+quoteattr(group)+'>'
         xml += ''.join('<one'+kind+' name='+quoteattr(k)+'>'+str(v)+'</one'+kind+'>' for k, v in values.items())
-        self.channel.send(xml+'</new'+kind+'Vector>', cancel=self.cancel if group=='ASTROBERRY_FOCUS_MOVE' else None)
+        self.channel.send(xml+'</new'+kind+'Vector>', cancel=self.cancel if group in ('ASTROBERRY_FOCUS_MOVE','Foc1Rate') else None)
 
     def mark_active(self):
         self.marker.parent.mkdir(parents=True, exist_ok=True)
@@ -294,11 +301,13 @@ class FocusController:
     def command(self, action, body):
         if not isinstance(body, dict) or not re.fullmatch(r'[A-Za-z0-9_-]{16,80}', str(body.get('requestId', ''))):
             raise CameraError('invalid-request', 400)
-        if action not in ['configure', 'zero', 'jog', 'nudge', 'measure', 'start', 'stop', 'day-analyze', 'day-measure', 'day-start']:
+        if action not in ['configure', 'zero', 'recenter', 'jog', 'nudge', 'measure', 'start', 'stop', 'day-analyze', 'day-measure', 'day-start']:
             raise CameraError('action-denied', 404)
         expected = {'requestId'} | ({'settings'} if action == 'configure' else {'direction', 'steps'} if action in ['jog','nudge'] else {'path', 'roi'} if action == 'day-analyze' else {'settings', 'roi'} if action in ('start','measure','day-start','day-measure') else set())
         if action not in ('stop','day-analyze'):
             expected |= {'session'}
+        if action == 'recenter':
+            expected |= {'position','confirmCenter'}
         if set(body) != expected:
             raise CameraError('invalid-request', 400)
         with self.lock:
@@ -400,9 +409,14 @@ class FocusController:
                     self.config = value
                 return dict(accepted=True)
             config=copy.deepcopy(self.config)
-            if action=='nudge':
-                if config:raise CameraError('invalid-focus-settings',400)
-                integer(body['steps'],1,300)
+            if action=='recenter':
+                if body['confirmCenter'] is not True or type(body['position']) is not int or body['position']!=observed['position']:
+                    raise CameraError('focus-center-confirmation',400)
+                self.check_center(observed,config)
+            if action=='nudge' or (action=='recenter' and not config):
+                if action=='nudge':
+                    if config:raise CameraError('invalid-focus-settings',400)
+                    integer(body['steps'],1,300)
                 hw=self.hardware()
                 native=self.native()
                 try:
@@ -482,7 +496,7 @@ class FocusController:
         issued = False
         name = config['focuser']
         try:
-            manual=action in ('jog','nudge')
+            manual=action in ('jog','nudge','recenter')
             stream=self.idle(manual)
             preview=stream[1][1] if stream else None
             hw = self.hardware(name)
@@ -494,7 +508,7 @@ class FocusController:
             native = self.native()
             if stream and (native.owner!=stream[1][0] or preview not in hw['cameras']):
                 raise CameraError('focus-preview-unavailable')
-            if action=='nudge' and config['train'] is None:
+            if manual and config['train'] is None:
                 if preview:native.manual_idle(name,preview)
                 else:native.manual_idle(name)
                 self.native_owner,self.train_name=native.owner,None
@@ -513,6 +527,16 @@ class FocusController:
                 raise CameraError('scheduler-not-idle')
             if self.cancel.is_set() or shutting_down():
                 raise CameraError('cancelled')
+            if action=='recenter':
+                current = self.hardware(name)
+                self.verify_position(config,current)
+                self.check_center(current,config)
+                if self.idle(True)!=stream:
+                    raise CameraError('focus-preview-unavailable')
+                self.state='recentering'
+                self.recenter(config,current)
+                self.state='complete'
+                return
             if action in ['day-measure', 'day-start', 'measure', 'start']:
                 if config['camera'] not in hw['cameras'] or body['settings'].get('camera') != config['camera']:
                     raise CameraError('focus-camera-unavailable')
@@ -589,6 +613,45 @@ class FocusController:
                     self.error, self.state = 'focus-stop-unconfirmed', 'error'
             with self.lock:
                 self.active = False
+
+    @staticmethod
+    def check_center(hw, config):
+        if not hw['canCenter'] or hw['moving'] or hw['conflict']:
+            raise CameraError('focus-center-unavailable')
+        if config and (config['minimum']!=hw['minimum'] or config['maximum']!=hw['maximum']):
+            raise CameraError('focus-custom-limits')
+        # Only offer this change near a numerical end, never as a routine zero.
+        if min(hw['position']-hw['minimum'], hw['maximum']-hw['position'])>=300:
+            raise CameraError('focus-center-unavailable')
+
+    def recenter(self,config,hw):
+        # INDI 1.26 Mid writes :FH# once. No ACK from OnStep, so require
+        # fresh stationary readback. Never send a goto, zero, or home seek.
+        middle=(hw['minimum']+hw['maximum']+1)//2
+        if not hw['minimum']<middle<hw['maximum'] or middle==hw['position']:
+            raise CameraError('focus-center-unavailable')
+        self.verify_position(config,hw)
+        self.send(config['focuser'],'Foc1Rate',dict(Focus1_0='Off',Focus1_2='On'))
+        sent=time.monotonic()
+        with self.reference_lock:
+            self.reference_key=None
+        while time.monotonic()-sent<8:
+            if self.cancel.wait(.12) or shutting_down():
+                raise CameraError('cancelled')
+            now=self.hardware(config['focuser'])
+            if (now['moving'] or now['conflict'] or not now['canCenter'] or
+                    any(now[k]!=hw[k] for k in ('session','micronsPerStep','minimum','maximum','token'))):
+                break
+            if now['stamp']<=sent*1000 or now['centerState']!='Ok':
+                continue
+            if now['position']==middle:
+                with self.reference_lock:
+                    self.reference=middle
+                self.result=dict(quality='recentered',position=middle)
+                return
+            if now['position']!=hw['position']:
+                break
+        raise CameraError('focus-center-unconfirmed')
 
     def confirm_stop(self, name, session):
         # Wait for a new controller poll, not just a cached idle from before STOP.

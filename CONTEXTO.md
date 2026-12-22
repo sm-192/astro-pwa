@@ -1620,3 +1620,12 @@ O navegador enviava live-stop ao sair da aba. Em vídeo já iniciado, agora
 suspende apenas o consumo local e retoma ao voltar se a transmissão própria
 estiver ativa. Watchdog do Pi preservado em cerca de 15 s sem consumo.
 Não envia live-start ao voltar, preserva painel de foco em troca rápida.
+
+22/12/2026 · Usuário confirmou funcionamento manual. Com visor em −91,
+coordenada interna 9 e limites 0 a 25000, um incremento 10 ficava bloqueado.
+Painel mostra a margem restante. Recentralizar na OnStep exige confirmação
+explícita na PWA e usa somente Mid da 1.26, FH maiúsculo na 10.30e. Validação
+do comando no driver com PTY simulado e da nova leitura em 12500. Nenhuma
+redefinição física enviada pelo agente. Backup focus-midpoint-20261222-035039.
+O usuário autorizou encerrar o vídeo da PWA e recarregar a API sem alterar
+a referência da controladora. O zero relativo em memória reinicia com a API.

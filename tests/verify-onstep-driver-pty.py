@@ -52,6 +52,9 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
      if target==101:os.write(master,b'0')
      else:
       responses[':Fg#']=str(target)+'#';responses[':FG#']=str(target*2)+'#';os.write(master,b'1')
+    elif command==':FH#':
+     commands.append((time.monotonic(),command))
+     responses[':Fg#']='12500#';responses[':FG#']='25000#'
     elif command==':FQ#':commands.append((time.monotonic(),command))
     elif command==':rZ#':
      commands.append((time.monotonic(),command));rotator_move[0]=None;rotator_position[0]='0.0#';responses[':GE#']='00#'
@@ -145,6 +148,13 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
    time.sleep(.2)
    assert any(cmd==':FQ#' for _,cmd in commands)
    assert not any(cmd in (':FH#',':Fh#',':FZ#') for _,cmd in queries)
+   assert not any(cmd==':FH#' for _,cmd in commands)
+   before=send('Foc1Rate',{'Focus1_0':'Off','Focus1_2':'On'})
+   wait('Foc1Rate',lambda v:v['state']=='Ok',after=before)
+   wait('ASTROBERRY_FOCUS',lambda v:v['state']=='Ok' and float(v['values']['POSITION'])==12500,after=before)
+   assert [cmd for _,cmd in commands if cmd.startswith(':F')][-1]==':FH#'
+   assert sum(cmd==':FH#' for _,cmd in commands)==1
+   assert not any(cmd in (':Fh#',':FZ#') for _,cmd in queries)
    wait('ABS_ROTATOR_ANGLE')
    for target,expected in [(13,'Alert'),(10,'Busy'),(-.5,'Busy')]:
     before=send('ABS_ROTATOR_ANGLE',{'ANGLE':target},'Number')

@@ -34,6 +34,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
       if(url.pathname.endsWith('/rotator-rotate'))link.native.rotator.angle=input.angle;
       if(url.pathname.endsWith('/goto'))mount.state='complete';
       if(url.pathname.endsWith('/focus/configure'))focus.settings=input.settings;
+      if(url.pathname.endsWith('/focus/recenter')){focus.hardware.position=5000;focus.hardware.relative=0;}
       if(url.pathname.endsWith('/focus/start')){focus.state='complete';focus.result={quality:'converged'};focus.samples=[{position:480,hfr:4},{position:500,hfr:2},{position:520,hfr:4}];}
       if(url.pathname.endsWith('/focus/day-analyze')){focus.mode='daylight';focus.result={quality:'measured',score:123,metric:'smoothed-gradient-energy'};focus.samples=[];}
       if(url.pathname.endsWith('/focus/day-start')){focus.mode='daylight';focus.result={quality:'converged',score:123};focus.samples=[{position:480,score:70},{position:500,score:123},{position:520,score:70}];}
@@ -86,6 +87,22 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
   await value("document.querySelector('[data-focus-preset=\"10\"]').click();document.querySelector('#focus-zero').click()");
   await until("!document.querySelector('#focus-zero').disabled");
   assert.equal(posts.at(-1).path,'/pwa/bridge/focus/zero');
+  assert(await value("document.querySelector('#focus-center').hidden"));
+  focus.hardware.position=9;focus.hardware.relative=-91;focus.hardware.canCenter=true;
+  await value('focusUI.refresh()');
+  assert(await value("document.querySelector('[data-focus-jog=in]').disabled&&document.querySelector('#focus-margin').textContent.includes('9')"));
+  const prior=posts.length;
+  await value("document.querySelector('#focus-center').click()");
+  assert(await value("document.querySelector('#focus-center-dialog').open"));
+  await value("document.querySelector('#focus-center-cancel').click()");
+  assert.equal(posts.length,prior);
+  await value("document.querySelector('#focus-center').click();document.querySelector('#focus-center-confirm').click()");
+  await until("document.querySelector('#focus-center').hidden&&!document.querySelector('[data-focus-jog=in]').disabled");
+  assert.equal(posts.length,prior+1);
+  assert.equal(posts.at(-1).path,'/pwa/bridge/focus/recenter');
+  assert.equal(posts.at(-1).input.position,9);
+  assert.equal(posts.at(-1).input.confirmCenter,true);
+  focus.hardware.position=500;await value('focusUI.refresh()');
   posts.length=0;
   await value("document.querySelector('#focus-advanced > summary').click();document.querySelector('#focus-configuration > summary').click()");
 
@@ -111,7 +128,9 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
   assert.equal(posts.at(-1).input.settings.encoding,'FITS');
   assert.equal(posts.at(-1).input.settings.exposure,.01);
   focus.hardware=null;focus.error='focus-device-unavailable';
-  await value('focusUI.refresh()');assert(await value("document.querySelector('#focus-start').disabled&&document.querySelector('[data-focus-jog=in]').disabled"));
+  await value('focusUI.refresh()');
+  await until("document.querySelector('#focus-position').textContent==='—'");
+  assert(await value("document.querySelector('#focus-start').disabled&&document.querySelector('[data-focus-jog=in]').disabled&&document.querySelector('#focus-center').hidden"));
   await send('Emulation.setDeviceMetricsOverride',{width:1366,height:768,deviceScaleFactor:1,mobile:false});
   assert(await value("document.querySelector('#focus-controls').getBoundingClientRect().width>200"));
   await value("openProfiles();document.querySelector('#profile-copy').click()");

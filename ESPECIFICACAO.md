@@ -1046,3 +1046,9 @@ Métrica diurna de gradientes ou HFR estelar no Pi. Não ampliar a janela.
 Retorno por resultado inconclusivo exige posição, conexão e segurança
 confirmadas. Cancelamento, perda de sessão ou incerteza não permitem retorno.
 Detalhes e limites em docs/FOCO.md. Validar primeiro a resposta manual.
+
+Perto dos extremos lógicos do foco, indicar quantos micropassos ainda
+cabem no sentido limitado. Separar o zero visual da ação confirmada
+Recentralizar na OnStep. Essa ação redefine a coordenada interna sem giro,
+somente com o eixo parado e sem sobrepor limites personalizados. Exigir
+leitura nova do ponto médio e descartar referências anteriores.

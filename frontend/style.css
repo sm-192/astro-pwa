@@ -178,6 +178,11 @@ html,body{overflow:hidden;overscroll-behavior:none}
 #focus-controls #focus-status{min-height:0;margin:6px 0}
 #focus-controls #focus-status:empty{display:none}
 #focus-controls #focus-stop{color:#ffb064;border-color:#f90a}
+#focus-margin{align-self:center;color:#ffb064;font-size:13px;font-variant-numeric:tabular-nums}
+#focus-controls #focus-center{margin:0 0 6px;min-height:42px;width:100%;color:#bce8ca}
+#focus-center-dialog{box-sizing:border-box;width:min(340px,90dvw);max-height:90dvh;overflow:auto;background:#1c1c1c;color:#eee;border:1px solid #ffffff30;border-radius:10px;padding:18px;font-size:14px;line-height:1.4}
+#focus-center-dialog::backdrop{background:#000b}
+#focus-center-dialog p{margin:10px 0;color:#ccc}
 #focus-controls .focus-presets{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
 #focus-controls [data-focus-preset]{min-height:42px;margin:0;padding:3px;font-variant-numeric:tabular-nums}
 #focus-controls [data-focus-preset][aria-pressed=true]{border-color:#009933;background:#00993333;color:#aef3bd}

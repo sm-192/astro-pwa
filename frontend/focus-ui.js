@@ -12,6 +12,10 @@
   'flat-curve':'A curva não separou um melhor ponto de foco.','image-scale-changed':'A resolução mudou durante a série. Repita sem alterar a câmera.',
   'confirmation-failed':'A nova foto não confirmou a nitidez. Confira estabilidade e folga.'};
  const errors={
+  'focus-center-confirmation':'A posição mudou. Confira a referência antes de confirmar.',
+  'focus-center-unavailable':'Confira se a OnStep está parada e sem compensação de temperatura.',
+  'focus-center-unconfirmed':'Centro não confirmado. Confira a posição interna antes de continuar.',
+  'focus-custom-limits':'Revise os limites personalizados na configuração de foco.',
   'focus-resolution-unavailable':'Sem leitura dos micropassos do eixo 4.',
   'focus-command-rejected':'A OnStep recusou o destino ou não chegou à posição.',
   'focus-ownership-lost':'A sessão de foco mudou. Confira a posição.',
@@ -92,6 +96,13 @@
   const foreign=video&&(!live.owned||!live.active||camera.failure||!camera.data.ready||!hw?.cameras?.includes(camera.data.camera));
   const blocked=foreign||camera.data?.capabilities?.exposureBusy||hw?.conflict||Boolean(camera.data?.pendingCommand)||
    Boolean(run&&!['Idle','Complete','Aborted','Error'].includes(run.state));
+  const down=hw?.position-lower,up=upper-hw?.position,remaining=Math.min(down,up);
+  const near=ready&&remaining<300,custom=ready&&(lower!==hw.minimum||upper!==hw.maximum);
+  const center=$f('#focus-center'),dialog=$f('#focus-center-dialog');
+  center.hidden=!near||custom;
+  center.disabled=busy||blocked||!hw?.canCenter||hw.moving;
+  $f('#focus-margin').textContent=near?(down<=up?'−':'+')+' até '+Math.max(0,remaining):'';
+  if(dialog.open&&(center.disabled||center.hidden||dialog.dataset.key!==hw.session+'/'+hw.position))dialog.close();
   for(const button of document.querySelectorAll('#focus-controls [data-focus-jog]')){
    const target=hw?.position+(button.dataset.focusJog==='in'?-1:1)*step.valueAsNumber;
    button.disabled=!ready||busy||hw.moving||blocked||!step.validity.valid||!Number.isFinite(target)||target<lower||target>upper;
@@ -104,7 +115,7 @@
   $f('#focus-stop').disabled=!hw&&!data?.active&&data?.error!=='focus-stop-unconfirmed';
   $f('#focus-save').disabled=!hw||busy||video||blocked;
   $f('#focus-configuration').querySelectorAll('input,select').forEach(el=>el.disabled=busy);
-  const states={preparing:'Preparando foco…',moving:'Ajustando posição…',measuring:'Medindo estrelas…',autofocus:'Ajustando foco…',cancelled:'Foco interrompido.'};
+  const states={preparing:'Preparando foco…',recentering:'Verificando a referência…',moving:'Ajustando posição…',measuring:'Medindo foco…',autofocus:'Ajustando foco…',cancelled:'Foco interrompido.'};
   const quality=(data?.mode||'stars')===mode?data?.result?.quality:null;
   $f('#focus-status').textContent=note||(data?.error?errors[data.error]||'Não foi possível concluir o foco.':
    data?.active?states[data.state]||'Focando…':quality==='converged'?'Autofoco concluído.':quality==='measured'?'HFR medido; execute o autofoco para buscar o melhor ponto.':
@@ -114,6 +125,10 @@
    if(quality==='inconclusive')$f('#focus-status').textContent=reasons[data.result.reason]||'Medição inconclusiva.';
    else if(quality==='measured'&&daylight())$f('#focus-status').textContent='Nitidez medida. Valores maiores indicam mais detalhe na mesma cena e região.';
    else if(quality==='converged')$f('#focus-status').textContent='Melhor posição da série '+(data.result.position-hw.position+hw.relative)+' · confirmada com nova foto.';
+  }
+  if(!note&&!busy&&!data?.error&&ready){
+   if(data.result?.quality==='recentered')$f('#focus-status').textContent='Referência centralizada. Posição relativa zerada.';
+   else if(near&&step.valueAsNumber>remaining)$f('#focus-status').textContent=custom?'Limite personalizado. Confira os ajustes de foco.':'Limite da OnStep. Reduza o incremento ou recentralize a referência.';
   }
   graph();
  }
@@ -161,7 +176,7 @@
   const token=++generation;note='';
   utility('Foco',`
    <section id="focus-controls">
-    <div class="focus-readouts"><span>Posição relativa <strong id="focus-position">—</strong></span></div>
+    <div class="focus-readouts"><span>Posição relativa <strong id="focus-position">—</strong></span><span id="focus-margin"></span></div>
     <div class="focus-manual">
      <button type="button" data-focus-jog="in" aria-label="Diminuir posição de foco">−</button>
      <label>Micropassos<input id="focus-step" type="number" inputmode="numeric" min="1" max="300" value="1" step="1" required></label>
@@ -169,6 +184,13 @@
     </div>
     <div class="focus-presets">${[1,10,100,300].map(n=>`<button type="button" data-focus-preset="${n}">${n}</button>`).join('')}</div>
     <div class="focus-actions"><button id="focus-zero" type="button">Zerar posição</button><button id="focus-stop" type="button">Parar</button></div>
+    <button type="button" id="focus-center" hidden>Recentralizar na OnStep</button>
+    <dialog id="focus-center-dialog" aria-labelledby="focus-center-title">
+     <strong id="focus-center-title">Recentralizar a referência?</strong>
+     <p id="focus-center-description"></p>
+     <p>O contador relativo voltará a zero. A lente continua no mesmo lugar e pode estar perto do fim de curso.</p>
+     <div class="focus-actions"><button type="button" id="focus-center-cancel" autofocus>Cancelar</button><button type="button" id="focus-center-confirm" class="green">Confirmar</button></div>
+    </dialog>
     <p id="focus-status" role="status" aria-live="polite">Consultando foco…</p>
     <details id="focus-advanced"><summary>Autofoco e análise</summary>
      <p id="focus-setup-note"></p>
@@ -198,6 +220,21 @@
   modes.innerHTML='<label class="focus-mode-label">Avaliação<select id="focus-mode"><option value="stars">Estrelas · HFR</option><option value="daylight">Diurno · nitidez</option></select></label><div id="focus-day-controls"><div class="focus-settings-grid"><label>Exposição · s<input id="focus-day-exposure" type="number" min="0.00001" max="10" step="any" value="0.01"></label><label>Região central<select id="focus-roi"><option value="0.25">25%</option><option value="0.5" selected>50%</option><option value="0.8">80%</option></select></label></div><details><summary>Analisar foto salva</summary><label>Caminho nas capturas<input id="focus-path" placeholder="alvo_data/light/foto.fits" maxlength="1024"></label><button id="focus-analyze" type="button">Analisar foto</button></details></div>';
   $f('#focus-advanced').querySelector('summary').after(modes);$f('#focus-mode').value=mode;
   $f('#focus-zero').onclick=()=>command('zero');
+  const dialog=$f('#focus-center-dialog');
+  $f('#focus-center').onclick=()=>{
+   const hw=data.hardware;
+   dialog.dataset.key=hw.session+'/'+hw.position;
+   $f('#focus-center-description').textContent='A coordenada interna da OnStep passará de '+hw.position+' para '+Math.round((hw.minimum+hw.maximum)/2).toLocaleString('pt-BR')+' micropassos, sem mover o motor.';
+   dialog.showModal();
+  };
+  $f('#focus-center-cancel').onclick=()=>dialog.close();
+  $f('#focus-center-confirm').onclick=()=>{
+   if(!dialog.open)return;
+   dialog.close();
+   const hw=data?.hardware;
+   if(!hw||dialog.dataset.key!==hw.session+'/'+hw.position)return;
+   command('recenter',{position:hw.position,confirmCenter:true});
+  };
   for(const preset of document.querySelectorAll('[data-focus-preset]'))preset.onclick=()=>{
    $f('#focus-step').value=preset.dataset.focusPreset;note='';render();
   };

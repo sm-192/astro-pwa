@@ -119,6 +119,25 @@ with tempfile.TemporaryDirectory() as temporary, patch('operation_gate.shutting_
             body.update(settings=dict(camera='Camera',exposure=1),roi=.5)
         return c.command(action, dict(requestId='fixture-request-'+str(time.monotonic_ns()), **body))
     assert c.snapshot()['settings'] is None and not commands and not Native.commands
+    hw.update(position=9,canCenter=True,centerState='Idle')
+    for changed in [dict(confirmCenter=False), dict(position=10)]:
+        try:
+            request('recenter',**dict(dict(position=9,confirmCenter=True),**changed))
+            raise AssertionError('invalid confirmation accepted')
+        except CameraError as e:
+            assert e.code=='focus-center-confirmation'
+    assert not commands
+    def center(name,group,values,kind='Switch'):
+        assert group=='Foc1Rate' and values==dict(Focus1_0='Off',Focus1_2='On')
+        commands.append(group)
+        hw.update(position=5000,centerState='Ok')
+    with patch.object(c,'send',side_effect=center):
+        request('recenter',position=9,confirmCenter=True)
+        wait(c)
+        assert c.state=='complete' and c.result['quality']=='recentered', c.error
+        assert c.reference==5000 and commands==['Foc1Rate']
+    commands.clear()
+    hw.update(position=500)
     try:
         request('start')
         raise AssertionError('uncalibrated focus accepted')
