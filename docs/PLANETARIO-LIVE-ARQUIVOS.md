@@ -40,8 +40,10 @@ implementados. Isso não garante compatibilidade com todo driver INDI.
 Uma sequência regular e streaming não podem usar CCD1 ao mesmo tempo. A
 interface e a ponte bloqueiam captura durante Live View. Parar Live View ou
 voltar ao planetário envia a parada para a câmera de propriedade da PWA.
-Ao ocultar a página, tenta parar; se o cliente desaparecer, um watchdog
-encerra o streaming após cerca de 15 segundos sem solicitações de frame.
+Ao ocultar uma transmissão já aberta, o navegador libera o vídeo local.
+Ao voltar, consulta a câmera e retoma a exibição somente se a transmissão
+da PWA continuar ativa. O Pi encerra o streaming após cerca de 15 segundos
+sem solicitações de quadro. O retorno não aciona a câmera automaticamente.
 Se a câmera/proprietário mudar no Ekos, não envia a parada à nova câmera;
 é necessário conferir o streaming antigo no Ekos. Reinício da ponte durante
 streaming também exige conferência manual. Não reiniciar em uso físico.

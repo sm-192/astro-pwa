@@ -22,14 +22,15 @@ try{
  const jpeg="/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAgADADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCnRRRXzJ8EFFFFABRRRQAUUUUAFFFFABRRRQB//9k=";
  const cam={schemaVersion:1,source:'ekos-camera',simulated:false,ready:true,armed:false,csrf:'fixture-token',camera:'Camera fixture',cameras:['Camera fixture'],run:null,error:null,pendingCommand:null,queueState:'Idle',capabilities:{liveView:true,liveZoom:[1,5,10],exposureBusy:false,exposure:{min:.001,max:3600},frameTypes:['LIGHT'],iso:[],formats:[{id:'RAW',label:'RAW',selected:true}],encodings:[{id:'FITS',label:'FITS'},{id:'Native',label:'Native'}],controls:{}},live:{active:false,owned:false,supported:true,sequence:0,error:null,zoom:1}};
  const calls=[];let frame=0;
- await send('Fetch.enable',{patterns:[{urlPattern:'*/pwa/bridge/*',requestStage:'Request'}]});
+ await send('Fetch.enable',{patterns:[{urlPattern:'*/pwa/bridge/*',requestStage:'Request'},{urlPattern:'*/pwa/live-ui.js*',requestStage:'Request'}]});
  const previous=ws.onmessage;ws.onmessage=async e=>{
   const m=JSON.parse(e.data);if(m.method!=='Fetch.requestPaused')return previous(e);
   const {requestId,request}=m.params,url=new URL(request.url);calls.push({path:url.pathname,method:request.method,query:url.search});let data={},type='application/json',body,extra=[];
   if(request.method==='GET'){
-   if(url.pathname.endsWith('/camera'))data=cam;
+   if(url.pathname.endsWith('/live-ui.js')){type='application/javascript';body=fs.readFileSync(path.resolve(__dirname,'../frontend/live-ui.js')).toString('base64');}
+   else if(url.pathname.endsWith('/camera'))data=cam;
    else if(url.pathname.endsWith('/mount'))data={schemaVersion:1,source:'ekos-mount',simulated:false,ready:false,armed:false,csrf:'fixture-token',state:'idle'};
-   else if(url.pathname.endsWith('/camera/live/status')){frame++;data={active:cam.live.active,sequence:frame,frameTime:Date.now(),fps:30,error:null};}
+   else if(url.pathname.endsWith('/camera/live/status')){frame++;data={active:cam.live.active,sequence:frame,frameTime:Date.now(),frameAgeMs:5,fps:30,error:null};}
    else if(url.pathname.endsWith('/camera/live/stream')){type='multipart/x-mixed-replace; boundary=astroberry-frame';const image=Buffer.from(jpeg,'base64');body=Buffer.concat([Buffer.from('--astroberry-frame\r\nContent-Type: image/jpeg\r\nContent-Length: '+image.length+'\r\n\r\n'),image,Buffer.from('\r\n--astroberry-frame--\r\n')]).toString('base64');}
    else if(url.pathname.endsWith('/files/image-info'))data={path:'fixture.cr2',name:'fixture.cr2',format:'CR2',width:48,height:32,histogram:Array(64).fill(10)};
    else if(url.pathname.endsWith('/files/preview')){type='image/jpeg';body=jpeg;}
@@ -102,12 +103,17 @@ try{
  await value("document.querySelector('#atlas-button').click()");await until('!cameraControl.busy&&!cameraControl.data.live.owned&&planetariumState.active');
  await value("document.querySelector('#capture-mode').click()");await until('cameraControl.data.live.owned');
  await value("Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'))");
- await until('!cameraControl.busy&&!cameraControl.data.live.owned');await value('delete document.hidden');
+ await wait(250);
+ assert(cam.live.active&&cam.live.owned);
+ await value("delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))");
+ await until("cameraControl.data.live.owned&&!document.querySelector('#live-image').hidden");
+ await value("document.querySelector('#live-stop').click()");
+ await until('!cameraControl.busy&&!cameraControl.data.live.owned');
  cam.live.active=true;cam.live.owned=false;await value('cameraControl.refresh()');await until('cameraControl.data.live.active&&!cameraControl.data.live.owned&&!cameraControl.busy');assert.equal(await value("document.querySelector('#capture-mode').disabled"),true,'External stream exposed start');
  cam.live.active=false;cam.live.supported=false;await value('cameraControl.refresh()');await until('cameraControl.data.live.supported===false&&!cameraControl.busy');assert.equal(await value("document.querySelector('#capture-mode').disabled"),true);
  assert.equal(calls.filter(c=>c.method==='POST'&&c.path.endsWith('/live-start')).length,3);
  assert.equal(calls.filter(c=>c.method==='POST'&&c.path.endsWith('/live-stop')).length,3);
  assert.equal(errors.length,0,errors.join('\n'));
- console.log('PASS: Live View rail button, explicit arm, exposure exclusion, photo-to-live, JPEG display, shutter lock, stop/restart, planetarium exit, background stop, external/unsupported stream; all commands intercepted');
+ console.log('PASS: Live View rail button, explicit arm, exposure exclusion, photo-to-live, JPEG display, shutter lock, stop/restart, planetarium exit, background pause/resume, external/unsupported stream; all commands intercepted');
 }finally{closing=true;if(ws&&ws.readyState===1){try{await Promise.race([send('Browser.close'),wait(3000)]);}catch{}ws.close();}proc.kill();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -9,7 +9,7 @@
  const alternate=document.createElement('button');alternate.textContent='Recuperar vídeo';bar.insertBefore(alternate,$('#live-stop'));
  const canvas=document.createElement('canvas');canvas.hidden=true;canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#060606';$('#stage').append(canvas);
  canvas.id='live-frames';
- let fallback=false,opened=0;
+ let fallback=false,opened=0,suspended=false;
  async function frames(id){
   let after=0,last=performance.now();
   while(id===epoch&&fallback&&!document.hidden&&camera.data?.live?.owned){
@@ -36,7 +36,7 @@
   }
  }
  function recover(){
-  if(fallback||!camera.data?.live?.owned||!$('#stage').classList.contains('live-mode'))return;
+  if(document.hidden||suspended||fallback||!camera.data?.live?.owned||!$('#stage').classList.contains('live-mode'))return;
   fallback=true;clearInterval(timer);timer=null;image.hidden=true;image.removeAttribute('src');
   alternate.textContent='Vídeo contínuo';$('#live-status').textContent='Buscando quadros…';frames(++epoch);
  }
@@ -115,7 +115,7 @@
   finally{loading=false;}
  }
  image.onerror=()=>{
-  if(fallback||!$('#stage').classList.contains('live-mode'))return;
+  if(suspended||fallback||!$('#stage').classList.contains('live-mode'))return;
   streamFailed=true;image.hidden=true;image.removeAttribute('src');
   recover();
  };
@@ -129,7 +129,7 @@
   if(!timer)timer=setInterval(poll,1000);renderButton();poll();
  }
  function clear(){
-  fallback=false;canvas.hidden=true;
+  suspended=false;fallback=false;canvas.hidden=true;
   epoch++;clearInterval(timer);timer=null;bar.hidden=true;image.hidden=true;$('#stage').classList.remove('live-mode');
   syncFrameVisibility();
   image.removeAttribute('src');streamFailed=false;renderButton();
@@ -149,7 +149,35 @@
   $('#live-status').textContent='Ajustando ampliação na câmera…';
   try{await camera.command('live-zoom',{zoom:Number(control.dataset.liveZoom)});}catch{}
  };
- document.addEventListener('visibilitychange',()=>{if(document.hidden&&(camera.data?.live?.owned||starting))stop();});
+ document.addEventListener('visibilitychange',async()=>{
+  if(document.hidden){
+   if(starting){stop();return;}
+   if(!$('#stage').classList.contains('live-mode')||!camera.data?.live?.owned)return;
+   // Release this viewer. The Pi expires an unattended stream after 15 s.
+   suspended=true;epoch++;clearInterval(timer);timer=null;
+   image.hidden=true;canvas.hidden=true;image.removeAttribute('src');
+   return;
+  }
+  if(!suspended)return;
+  const generation=epoch;
+  $('#live-status').textContent='Verificando vídeo…';
+  while(camera.loading&&generation===epoch)await new Promise(resolve=>setTimeout(resolve,50));
+  if(generation!==epoch||document.hidden)return;
+  await camera.refresh();
+  if(generation!==epoch||document.hidden)return;
+  suspended=false;
+  const live=camera.data?.live;
+  if(camera.failure||!live?.active||!live.owned){
+   clear();showPlanetarium();toast('Abra o Live View para retomar.','CÂMERA');return;
+  }
+  // Resume viewing only. Never send live-start, change zoom or close the focus panel.
+  streamFailed=false;opened=lastFrame=performance.now();sequence=0;
+  if(fallback)frames(++epoch);
+  else{
+   image.src=new URL('bridge/camera/live/stream',location.href).href;
+   timer=setInterval(poll,1000);poll();
+  }
+ });
  $('#atlas-button').addEventListener('click',()=>{if(starting)stop();});
  globalThis.liveViewUI={activate,clear,stop};renderButton();
 })();

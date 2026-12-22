@@ -1612,3 +1612,11 @@ PWA OnStep GPS com focador LX200 OnStep e câmera Canon EOS 500D. USB
 presente, conexão INDI da câmera inicialmente Off. Conexão individual
 da câmera pelo perfil ativo bem-sucedida, sem troca de perfil.
 Se necessário, usar Conectar câmera do perfil ativo na sessão Ekos.
+
+Teste individual autorizado de foco OUT +40 na taxa 3, com destino limitado
+de 100 a 140. PWA recebeu confirmação e parada, INDI convencional 280 µm.
+Usuário não conseguiu observar o motor. Não repetir sem nova autorização.
+O navegador enviava live-stop ao sair da aba. Em vídeo já iniciado, agora
+suspende apenas o consumo local e retoma ao voltar se a transmissão própria
+estiver ativa. Watchdog do Pi preservado em cerca de 15 s sem consumo.
+Não envia live-start ao voltar, preserva painel de foco em troca rápida.
