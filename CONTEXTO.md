@@ -1642,3 +1642,16 @@ O INDI estava sem responder na porta 7624, com fila cheia. Com autorização,
 o Web Manager reiniciou o perfil ativo chamado Simulators que carrega os
 drivers GPSD, SkySafari, Canon DSLR e LX200 OnStep. A fila voltou a zero.
 O perfil Ekos é separado. Nenhum comando de movimento enviado pelo agente.
+
+Após o primeiro reinício houve novas tentativas repetidas de conexão via
+indi_setprop pelo Web Manager e sobrecarga do INDI. Com autorização, salvei
+o perfil, os drivers e a lista de remotos no mesmo backup privado do Pi.
+No Web Manager desativei apenas Auto Connect desse perfil, mantendo Auto
+Start, drivers e porta. Reiniciei astroberry-indiwebmanager.service.
+Ao reproduzir em outra instalação, conferir esses dois campos no perfil
+que fornece a LX200 OnStep e a câmera. O nome do perfil pode variar.
+Pela PWA, conectar o Bluetooth da ONSTEPX e depois a câmera do perfil
+compartilhado. No Pi, PWA OnStep GPS reconheceu a Canon e o foco no
+Primary. O teste de prontidão manual passou sem giro. Os demais drivers
+não são mais conectados automaticamente pelo Web Manager. Conferir após
+o próximo boot. O gpsd do sistema é independente do driver GPSD do INDI.
