@@ -1049,8 +1049,11 @@ Retorno por resultado inconclusivo exige posição, conexão e segurança
 confirmadas. Cancelamento, perda de sessão ou incerteza não permitem retorno.
 Detalhes e limites em docs/FOCO.md. Validar primeiro a resposta manual.
 
-Perto dos extremos lógicos do foco, indicar quantos micropassos ainda
-cabem no sentido limitado. Separar o zero visual da ação confirmada
-Recentralizar na OnStep. Essa ação redefine a coordenada interna sem giro,
-somente com o eixo parado e sem sobrepor limites personalizados. Exigir
-leitura nova do ponto médio e descartar referências anteriores.
+No ajuste manual, com menos de 300 micropassos restantes no sentido
+pedido, recentralizar a coordenada interna da OnStep antes de continuar.
+Preservar o contador relativo na sessão e liberar −/+ inclusive nos extremos
+quando houver suporte. Aguardar confirmação do ponto médio, eixo parado e,
+em pressão contínua, nova renovação do gesto. Não recentralizar na abertura
+do painel, no autofoco, com limites personalizados, durante rastreio ou
+com compensação térmica. Manter o zero visual e a opção manual confirmada
+de recentralizar e zerar o contador em Ajustes e autofoco.

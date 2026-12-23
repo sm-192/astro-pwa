@@ -65,7 +65,32 @@ with tempfile.TemporaryDirectory() as tmp, patch('operation_gate.shutting_down',
                         ('POSITION',5.5),('MAXIMUM',20),('STAMP',1),('RATE',0)]:
         with patch.dict(ch.steps,{key:invalid}):
             fails(c.hardware,'focus-resolution-unavailable')
-    ch.steps.update(UM_PER_STEP=.125,SESSION=124)
+    # A verified Mid is a change of coordinates, never physical travel.
+    original=ch.inventory
+    def enabled(**kwargs):
+        vectors=original()
+        for prop,values in [('Firmware Info',dict(Number='10.30e')),
+                            ('Foc1Rate',dict(Focus1_2='Off',Focus1_0='Off')),
+                            ('Compensation T°',dict(Off='On')),('TELESCOPE_TRACK_STATE',dict(TRACK_ON='Off'))]:
+            vectors['OnStep',prop]=dict(values=values,state='Ok')
+        return vectors
+    with patch.object(ch,'inventory',side_effect=enabled):
+        assert c.hardware()['autoCenter']
+        with patch.object(c,'config',dict(minimum=5,maximum=25000)):
+            assert not c.hardware()['autoCenter']
+        for origin,sign in [(9,-1),(25000,1)]:
+            ch.steps['POSITION']=origin
+            before=c.hardware()
+            config=dict(focuser='OnStep',session=123,expected=origin,micronsPerStep=2,minimum=0,maximum=25000)
+            def reset(*args,**kwargs):
+                ch.steps.update(POSITION=12500,STAMP=int(time.monotonic()*1000)+30)
+                assert c.hardware()['relative']==before['relative']
+            with patch.object(ch,'send',side_effect=reset):
+                c.recenter(config,before,automatic=True)
+            assert c.hardware()['relative']==before['relative'] and config['expected']==12500
+            ch.steps['POSITION']+=sign
+            assert c.hardware()['relative']==before['relative']+sign
+    ch.steps.update(POSITION=49,UM_PER_STEP=.125,SESSION=124)
     assert c.hardware()['relative']==0
     fails(lambda:c.command('zero',dict(zero,requestId='focus-test-zero-0002')),'focus-ownership-lost')
     config=dict(focuser='OnStep',session=124,expected=49,micronsPerStep=.125,minimum=0,maximum=25000)

@@ -60,7 +60,8 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
   const value=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||expression);return r.result.value;};
   const until=async expression=>{for(let i=0;i<100;i++){if(await value(expression))return;await wait(100);}throw Error('Timeout '+expression+'; errors: '+errors.join('\n'));};
   await send('Runtime.enable');await send('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]});
-  await send('Emulation.setDeviceMetricsOverride',{width:900,height:410,deviceScaleFactor:2.75,mobile:true,screenOrientation:{type:'landscapePrimary',angle:90}});
+  await send('Emulation.setDeviceMetricsOverride',{width:900,height:410,deviceScaleFactor:Number(process.env.FOCUS_TEST_DPR||2.75),mobile:true,screenOrientation:{type:'landscapePrimary',angle:90}});
+  // FOCUS_TEST_DPR=1 reduces the load on hosts using software rendering.
   await send('Page.navigate',{url:base});
   await until("typeof focusUI!=='undefined'");
   assert.equal(posts.length,0);
@@ -98,17 +99,34 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
    assert(events.slice(1).every(e=>e.input.job===events[0].input.requestId));
   }
   const beforeTap=posts.length;
-  await touch('touchStart');await touch('touchEnd');await wait(350);
-  assert.equal(posts.length,beforeTap+1);
+  // Queue both ends of the tap without waiting for a CDP round trip.
+  await Promise.all([touch('touchStart'),touch('touchEnd')]);await wait(350);
+  assert.equal(posts.length,beforeTap+1,posts.slice(beforeTap).map(p=>p.path).join(','));
   assert.equal(posts.at(-1).input.steps,1);
   await until("!document.querySelector('#focus-zero').disabled");
   await value("document.querySelector('#focus-zero').click()");
   await until("!document.querySelector('#focus-zero').disabled");
   assert.equal(posts.at(-1).path,'/pwa/bridge/focus/zero');
   assert(await value("document.querySelector('#focus-center').hidden"));
+  // Flush any status poll already in flight with the previous fixture.
+  const reread=()=>value('focusUI.refresh().then(()=>focusUI.refresh())');
   focus.hardware.position=9;focus.hardware.relative=-91;focus.hardware.canCenter=true;
-  await value('focusUI.refresh()');
+  await reread();
   assert(await value("!document.querySelector('[data-focus-jog=in]').disabled&&document.querySelector('#focus-margin').textContent.includes('9')"));
+  const noGesture=posts.length;
+  focus.hardware.autoCenter=true;
+  for(const [position,direction] of [[0,'in'],[10000,'out']]){
+   focus.hardware.position=position;
+   await reread();
+   assert(await value("!document.querySelector('[data-focus-jog="+direction+"]').disabled&&!document.querySelector('#focus-margin').textContent"));
+   assert.equal(posts.length,noGesture);
+  }
+  focus.hardware.position=0;focus.hardware.autoCenter=false;
+  await reread();
+  assert(await value("document.querySelector('[data-focus-jog=in]').disabled"));
+  focus.hardware.position=9;focus.hardware.autoCenter=true;
+  await reread();
+  await value("document.querySelector('#focus-advanced > summary').click()");
   const prior=posts.length;
   await value("document.querySelector('#focus-center').click()");
   assert(await value("document.querySelector('#focus-center-dialog').open"));
@@ -120,7 +138,8 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
   assert.equal(posts.at(-1).path,'/pwa/bridge/focus/recenter');
   assert.equal(posts.at(-1).input.position,9);
   assert.equal(posts.at(-1).input.confirmCenter,true);
-  focus.hardware.position=500;await value('focusUI.refresh()');
+  await value("document.querySelector('#focus-advanced > summary').click()");
+  focus.hardware.position=500;await reread();
   posts.length=0;
   await value("document.querySelector('#focus-advanced > summary').click();document.querySelector('#focus-configuration > summary').click()");
 
@@ -146,7 +165,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
   assert.equal(posts.at(-1).input.settings.encoding,'FITS');
   assert.equal(posts.at(-1).input.settings.exposure,.01);
   focus.hardware=null;focus.error='focus-device-unavailable';
-  await value('focusUI.refresh()');
+  await reread();
   await until("document.querySelector('#focus-position').textContent==='—'");
   assert(await value("document.querySelector('#focus-start').disabled&&document.querySelector('[data-focus-jog=in]').disabled&&document.querySelector('#focus-center').hidden"));
   await send('Emulation.setDeviceMetricsOverride',{width:1366,height:768,deviceScaleFactor:1,mobile:false});

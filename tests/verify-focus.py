@@ -187,6 +187,52 @@ with tempfile.TemporaryDirectory() as temporary, patch('operation_gate.shutting_
     live=SimpleNamespace(device='Camera',active=True,error=None,frame_age=lambda:10)
     Camera.live=live;Camera.arm=dict(owner=Native.owner,camera='Camera')
     Camera.live_owner=(Native.owner,'Camera')
+    # Manual input only: both limits, away from a limit, hold crossing the
+    # threshold, release before acknowledgement and incorrect readback.
+    with patch.dict(hw,autoCenter=True,relative=-91):
+        origin_changed=threading.Event()
+        def auto_send(name,group,values,kind='Switch'):
+            if group=='Foc1Rate':
+                center(name,group,values,kind)
+                origin_changed.set()
+            else:
+                send(name,group,values,kind)
+        with patch.object(c,'send',side_effect=auto_send):
+            for position,direction,target in [(9,'in',4999),(0,'in',4999),(10000,'out',5001),(9,'out',10),(9700,'out',9701)]:
+                hw['position']=position
+                commands.clear()
+                request('nudge',direction=direction,steps=1)
+                wait(c)
+                assert c.state=='complete' and hw['position']==target,(c.error,commands)
+                assert commands.count('Foc1Rate')==int(target in (4999,5001))
+                assert c.reference==5091
+            for release in (True,False):
+                commands.clear()
+                hw['position']=310
+                origin_changed.clear()
+                job=request('hold',direction='in')['job']
+                request('renew',job=job,sequence=1)
+                assert origin_changed.wait(.5)
+                if not release:
+                    for i in range(2,10):
+                        time.sleep(.05)
+                        request('renew',job=job,sequence=i)
+                        if hw['position']==4850:break
+                request('release',job=job)
+                wait(c)
+                targets=[v[1]['TARGET'] for v in commands if v[0]=='ASTROBERRY_FOCUS_MOVE']
+                assert targets==([160] if release else [160,4850]),commands
+                assert c.reference==5091 and c.error is None and commands.count('Foc1Rate')==1
+            commands.clear()
+            hw['position']=0
+            def wrong(*args):
+                center(*args)
+                hw['position']=4900
+            with patch.object(c,'send',side_effect=wrong):
+                request('nudge',direction='in',steps=1)
+                wait(c)
+                assert c.error=='focus-center-unconfirmed' and commands==['Foc1Rate']
+    commands.clear()
     request('nudge',direction='in',steps=1)
     wait(c)
     assert c.state=='complete' and hw['position']==501 and Camera.live is live

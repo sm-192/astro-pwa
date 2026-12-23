@@ -95,14 +95,15 @@
    Boolean(run&&!['Idle','Complete','Aborted','Error'].includes(run.state));
   const down=hw?.position-lower,up=upper-hw?.position,remaining=Math.min(down,up);
   const near=ready&&remaining<300,custom=ready&&(lower!==hw.minimum||upper!==hw.maximum);
+  const autoCenter=near&&!custom&&hw.autoCenter;
   const center=$f('#focus-center'),dialog=$f('#focus-center-dialog');
   center.hidden=!near||custom;
   center.disabled=busy||blocked||!hw?.canCenter||hw.moving;
-  $f('#focus-margin').textContent=near?(down<=up?'−':'+')+' até '+Math.max(0,remaining):'';
+  $f('#focus-margin').textContent=near&&!autoCenter?(down<=up?'−':'+')+' até '+Math.max(0,remaining):'';
   if(dialog.open&&(center.disabled||center.hidden||dialog.dataset.key!==hw.session+'/'+hw.position))dialog.close();
   for(const button of document.querySelectorAll('#focus-controls [data-focus-jog]')){
    const target=hw?.position+(button.dataset.focusJog==='in'?-1:1);
-   button.disabled=press?.button!==button&&(!ready||busy||hw.moving||blocked||!Number.isFinite(target)||target<lower||target>upper);
+   button.disabled=press?.button!==button&&(!ready||busy||hw.moving||blocked||!Number.isFinite(target)||(!autoCenter&&(target<lower||target>upper)));
    if(press?.button===button&&(!ready||blocked||hw.session!==press.session))finish();
   }
   const train=data?.trains?.find(t=>t.id===data?.settings?.train);
@@ -118,7 +119,7 @@
   $f('#focus-status').textContent=note||(data?.error?errors[data.error]||'Não foi possível concluir o foco.':
    data?.active?states[data.state]||'Focando…':quality==='converged'?'Autofoco concluído.':quality==='measured'?'HFR medido; execute o autofoco para buscar o melhor ponto.':
    !data?'Consultando foco…':foreign?'Aguardando vídeo da câmera neste perfil.':blocked?'Aguarde o fim da operação.':
-   hw?.position===lower?'No limite inferior. Use +.':hw?.position===upper?'No limite superior. Use −.':'');
+   autoCenter?'':hw?.position===lower?'No limite inferior. Use +.':hw?.position===upper?'No limite superior. Use −.':'');
   if(hw&&!note&&!data?.error&&!data?.active&&data?.mode===mode){
    if(quality==='inconclusive')$f('#focus-status').textContent=reasons[data.result.reason]||'Medição inconclusiva.';
    else if(quality==='measured'&&daylight())$f('#focus-status').textContent='Nitidez medida. Valores maiores indicam mais detalhe na mesma cena e região.';
@@ -126,7 +127,7 @@
   }
   if(!note&&!busy&&!data?.error&&ready){
    if(data.result?.quality==='recentered')$f('#focus-status').textContent='Referência centralizada. Posição relativa zerada.';
-   else if(near&&remaining===0)$f('#focus-status').textContent=custom?'Limite personalizado. Confira os ajustes de foco.':'Limite da OnStep. Recentralize a referência para continuar.';
+   else if(near&&!autoCenter&&remaining===0)$f('#focus-status').textContent=custom?'Limite personalizado. Confira os ajustes de foco.':'Limite da OnStep. Confira o rastreio e a compensação de temperatura.';
   }
   graph();
  }
@@ -260,7 +261,6 @@
     </div>
     <div class="focus-hint">Toque para ajustar · segure para mover</div>
     <div class="focus-actions"><button id="focus-zero" type="button">Zerar posição</button><button id="focus-stop" type="button">Parar</button></div>
-    <button type="button" id="focus-center" hidden>Recentralizar na OnStep</button>
     <dialog id="focus-center-dialog" aria-labelledby="focus-center-title">
      <strong id="focus-center-title">Recentralizar a referência?</strong>
      <p id="focus-center-description"></p>
@@ -268,7 +268,8 @@
      <div class="focus-actions"><button type="button" id="focus-center-cancel" autofocus>Cancelar</button><button type="button" id="focus-center-confirm" class="green">Confirmar</button></div>
     </dialog>
     <p id="focus-status" role="status" aria-live="polite">Consultando foco…</p>
-    <details id="focus-advanced"><summary>Autofoco e análise</summary>
+    <details id="focus-advanced"><summary>Ajustes e autofoco</summary>
+     <button type="button" id="focus-center" hidden>Recentralizar na OnStep</button>
      <p id="focus-setup-note"></p>
      <div class="focus-readouts"><span>HFR <strong id="focus-hfr">—</strong></span><span>Amostras <strong id="focus-samples">0</strong></span></div>
      <svg id="focus-curve" viewBox="0 0 300 90" role="img" aria-label="Qualidade do foco por posição"></svg>

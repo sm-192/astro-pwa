@@ -163,6 +163,7 @@ class FocusController:
         self.job = None
         self.reference_lock = threading.Lock()
         self.reference_key = self.reference = None
+        self.pending_relative = None
         self.config = None
         try:
             value = json.loads(self.path.read_text())
@@ -243,7 +244,7 @@ class FocusController:
         with self.reference_lock:
             if self.reference_key != key:
                 self.reference_key, self.reference = key, at
-            relative = at-self.reference
+            relative = at-self.reference if self.pending_relative is None else self.pending_relative
         conflict = any(v['state'] == 'Busy' for (n, p), v in vectors.items()
                        if p in ['CCD_EXPOSURE', 'ABS_ROTATOR_ANGLE', 'EQUATORIAL_EOD_COORD'])
         conflict |= any(group(p)['values'].get(k) == 'On' for p, k in [
@@ -259,7 +260,10 @@ class FocusController:
                       and mid['values'].get('Focus1_2') == 'Off' and mid['values'].get('Focus1_0') == 'Off'
                       and group('Compensation T°')['values'].get('Off') == 'On'
                       and group('TELESCOPE_TRACK_STATE')['values'].get('TRACK_ON') == 'Off')
-        return dict(focuser=name, position=at, minimum=minimum, maximum=maximum, moving=moving,
+        limits = self.config
+        auto_center = (can_center and maximum-minimum >= 600 and
+                       (not limits or (limits['minimum'],limits['maximum']) == (minimum,maximum)))
+        return dict(focuser=name, autoCenter=auto_center, position=at, minimum=minimum, maximum=maximum, moving=moving,
                     canCenter=can_center, centerState=mid['state'],
                     relative=relative, session=session, micronsPerStep=unit, rate=rate, stamp=stamp,
                     token=token, acknowledgement=ack['state'],
@@ -615,8 +619,28 @@ class FocusController:
                 if hw['moving'] or hw['conflict'] or not config['minimum']<=hw['position']<=config['maximum']:
                     raise CameraError('equipment-operation-active')
                 sign = 1 if body['direction'] == 'out' else -1
+                limit = config['maximum'] if sign > 0 else config['minimum']
+                # Move away from an end without changing coordinates. Only a
+                # manual request toward a nearby controller limit needs Mid.
+                if hw.get('autoCenter') and abs(limit-hw['position']) < 300:
+                    self.check_center(hw, config)
+                    if self.idle(True) != stream:
+                        raise CameraError('focus-preview-unavailable')
+                    if action == 'hold' and time.monotonic() >= self.hold_deadline:
+                        raise CameraError('cancelled')
+                    self.state = 'recentering'
+                    self.recenter(config, hw, automatic=True)
+                    # A gesture must still be held after the origin changed.
+                    if action == 'hold':
+                        sequence = self.hold_sequence
+                        while self.hold_sequence == sequence:
+                            if self.cancel.wait(.015) or time.monotonic() >= self.hold_deadline:
+                                raise CameraError('cancelled')
+                    hw = self.hardware(name)
+                    self.verify_position(config, hw)
+                    if not hw['canCenter']:
+                        raise CameraError('focus-center-unavailable')
                 if action == 'hold':
-                    limit = config['maximum'] if sign > 0 else config['minimum']
                     if hw['position'] == limit:
                         self.state = 'complete'
                         return
@@ -702,30 +726,50 @@ class FocusController:
         if min(hw['position']-hw['minimum'], hw['maximum']-hw['position'])>=300:
             raise CameraError('focus-center-unavailable')
 
-    def recenter(self,config,hw):
+    def recenter(self,config,hw,automatic=False):
         # INDI 1.26 Mid writes :FH# once. No ACK from OnStep, so require
         # fresh stationary readback. Never send a goto, zero, or home seek.
         middle=(hw['minimum']+hw['maximum']+1)//2
         if not hw['minimum']<middle<hw['maximum'] or middle==hw['position']:
             raise CameraError('focus-center-unavailable')
         self.verify_position(config,hw)
-        self.send(config['focuser'],'Foc1Rate',dict(Focus1_0='Off',Focus1_2='On'))
-        sent=time.monotonic()
+        relative = hw['relative'] if automatic else 0
         with self.reference_lock:
-            self.reference_key=None
+            self.pending_relative = relative
+        try:
+            self.send(config['focuser'],'Foc1Rate',dict(Focus1_0='Off',Focus1_2='On'))
+            self.confirm_center(hw, middle)
+            with self.reference_lock:
+                self.reference = middle - relative
+            config['expected'] = middle
+            if not automatic:
+                self.result=dict(quality='recentered',position=middle)
+        except Exception:
+            # Don't display a possibly shifted coordinate as physical travel.
+            with self.reference_lock:
+                self.reference_key = None
+            raise
+        finally:
+            with self.reference_lock:
+                self.pending_relative = None
+        if self.cancel.is_set() or shutting_down():
+            raise CameraError('cancelled')
+
+    def confirm_center(self,hw,middle):
+        # Once Mid was sent, finish reading the origin even if the finger
+        # was lifted. Cancellation still prevents any further movement.
+        sent=time.monotonic()
         while time.monotonic()-sent<8:
-            if self.cancel.wait(.12) or shutting_down():
+            if shutting_down():
                 raise CameraError('cancelled')
-            now=self.hardware(config['focuser'])
+            time.sleep(.12)
+            now=self.hardware(hw['focuser'])
             if (now['moving'] or now['conflict'] or not now['canCenter'] or
                     any(now[k]!=hw[k] for k in ('session','micronsPerStep','minimum','maximum','token'))):
                 break
             if now['stamp']<=sent*1000 or now['centerState']!='Ok':
                 continue
             if now['position']==middle:
-                with self.reference_lock:
-                    self.reference=middle
-                self.result=dict(quality='recentered',position=middle)
                 return
             if now['position']!=hw['position']:
                 break

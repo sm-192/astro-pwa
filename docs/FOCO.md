@@ -36,15 +36,26 @@ haver pequenas pausas. O watchdog por trecho e o bloqueio após parada incerta
 continuam ativos. O prazo de 550 ms vale para solicitar a parada. Se o Bluetooth
 cair, o motor pode completar o trecho em curso. Não deixe a lente sem supervisão.
 
-## Quando o botão − ou + fica bloqueado
+## Referência automática no foco manual
 
-Com menos de 300 micropassos até um dos limites, o painel mostra a margem
-naquele sentido. Por exemplo, “− até 9” permite de 1 a 9 micropassos para
-dentro. O movimento em sentido oposto permanece disponível.
-**Zerar posição** altera só o visor e não libera margem na controladora.
+Quando faltam menos de 300 micropassos no sentido solicitado, o Pi pode
+recentralizar a coordenada interna para continuar o ajuste. Isso vale para
+toque e pressão, inclusive em 0 ou 25.000. No sentido oposto, a referência
+fica intacta. Abrir o painel, ler a posição ou usar o autofoco nunca inicia
+essa operação. O contador relativo continua acumulando o deslocamento na
+mesma sessão. Por exemplo, com posição interna 9 e relativa −91, um toque
+em − leva a posição interna a 12.499 e a relativa a −92.
 
-Se houver espaço mecânico na lente, use **Recentralizar na OnStep** e
-confirme a alteração. O driver INDI 1.26 envia uma única vez Foc1Rate
+O Pi confirma a nova posição antes de mandar o movimento. Durante uma
+pressão, exige também uma nova renovação após a confirmação. Soltar durante
+a mudança de referência impede o movimento seguinte. Pode haver uma pausa.
+Limites personalizados são respeitados. Se a OnStep não permitir a troca
+de referência, permanece o bloqueio na extremidade numérica.
+
+**Zerar posição** altera somente o visor. Para redefinir também a referência
+interna por iniciativa própria, perto de um extremo abra **Ajustes e autofoco**,
+use **Recentralizar na OnStep** e confirme. Essa opção manual zera o contador.
+O driver INDI 1.26 envia uma única vez Foc1Rate
 com Focus1_2 ligado (Mid). Na 10.30e isso corresponde a `:FH#`, que usa
 resetTarget. O comando de movimento `:Fh#` não é usado. A PWA exige
 focador 1, sessão e posição inalteradas, motor parado, rastreio e compensação
@@ -53,7 +64,7 @@ próprio pode continuar aberto. Cancelar o diálogo não envia comandos.
 
 AXIS4_HOME_DEFAULT normalmente é MIDDLE. Para o intervalo 0 a 25.000,
 a PWA exige nova leitura de 12.500 e estado parado antes de confirmar.
-O contador relativo recomeça em zero e a curva anterior é descartada.
+A curva da medição anterior é descartada.
 Se o firmware usar outra referência ou a leitura falhar, confira a
 posição antes de prosseguir. Não há reenvio automático ou deslocamento
 compensatório. Recentralizar não aumenta o curso físico da lente.
@@ -62,7 +73,7 @@ compensatório. Recentralizar não aumenta o curso físico da lente.
 
 Valide primeiro a direção e o efeito do controle manual. Com a imagem
 visualmente próxima do foco, encerre o vídeo e mantenha a câmera preparada.
-Em **Autofoco e análise**, selecione o modo, exposição e região central
+Em **Ajustes e autofoco**, selecione o modo, exposição e região central
 (25%, 50% ou 80%). Em **Configurar busca automática**, salve o conjunto
 óptico, câmera, limites numéricos e incrementos. Os limites iniciais vêm da
 OnStep e podem ser reduzidos. A escala das configurações antigas em µm

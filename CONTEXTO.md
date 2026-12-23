@@ -1655,3 +1655,15 @@ compartilhado. No Pi, PWA OnStep GPS reconheceu a Canon e o foco no
 Primary. O teste de prontidão manual passou sem giro. Os demais drivers
 não são mais conectados automaticamente pelo Web Manager. Conferir após
 o próximo boot. O gpsd do sistema é independente do driver GPSD do INDI.
+
+## 23/12/2026 · Continuidade do foco manual
+
+Atualização autorizada para substituir a exigência de recentralização
+manual. Ao pedir − ou + na direção de uma extremidade a menos de 300
+micropassos, a ponte usa Mid com o eixo parado e confirma o ponto médio.
+Preserva o contador relativo e exige nova renovação após a mudança durante
+uma pressão. A referência manual continua em Ajustes e autofoco. Respeitar
+limites personalizados e bloqueios. Ver docs/FOCO.md. Backup verificado
+no Pi em backups/focus-auto-mid-20261223-031950. Testes isolados no Pi
+e Edge passaram. Nenhum giro ou ajuste de referência físico solicitado.
+Falta verificar com a lente sob observação.
