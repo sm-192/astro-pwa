@@ -1034,7 +1034,8 @@ Abrir Foco nunca captura, move, redefine zero ou conecta equipamentos.
 Esta seção substitui as regras anteriores de foco manual em unidades de
 ABS_FOCUS_POSITION e de autofoco nativo. Usar apenas a conexão INDI da
 OnStepX, focador 1 na saída E0. Posição relativa com zero virtual, IN/OUT
-de um micropasso por toque e movimento enquanto pressionado. Soltar,
+por incremento de 1, 10, 100 ou 300 micropassos por toque. Iniciar em 1.
+Selecionar Segurar para mover enquanto pressionado. Nesse modo, soltar,
 perder a interação ou deixar de renovar o gesto solicita parada prioritária.
 Dividir o movimento em destinos limitados, com confirmação antes de prosseguir. Permitir o Live View
 da própria câmera durante ajuste manual. Sem homing, procura de batentes,

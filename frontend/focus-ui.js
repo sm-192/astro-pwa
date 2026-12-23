@@ -85,7 +85,9 @@
   $f('#focus-mode').disabled=busy;
   $f('#focus-analyze').disabled=pending||data?.active||!$f('#focus-path').value;
   $f('#focus-samples').textContent=String(data?.samples?.length||0);
-  const limits=data?.settings;
+  const limits=data?.settings,step=$f('#focus-step'),increment=Number(step.value)||1;
+  step.disabled=busy||Boolean(press);
+  $f('#focus-hint').textContent=step.value==='hold'?'Segure para mover · solte para parar':'Micropassos por toque';
   $f('#focus-zero').disabled=!ready||busy||hw?.moving||hw?.conflict;
   const lower=Math.max(hw?.minimum??0,limits?.minimum??0),upper=Math.min(hw?.maximum??0,limits?.maximum??Infinity);
   const live=camera.data?.live,run=camera.data?.run;
@@ -102,7 +104,7 @@
   $f('#focus-margin').textContent=near&&!autoCenter?(down<=up?'−':'+')+' até '+Math.max(0,remaining):'';
   if(dialog.open&&(center.disabled||center.hidden||dialog.dataset.key!==hw.session+'/'+hw.position))dialog.close();
   for(const button of document.querySelectorAll('#focus-controls [data-focus-jog]')){
-   const target=hw?.position+(button.dataset.focusJog==='in'?-1:1);
+   const target=hw?.position+(button.dataset.focusJog==='in'?-1:1)*increment;
    button.disabled=press?.button!==button&&(!ready||busy||hw.moving||blocked||!Number.isFinite(target)||(!autoCenter&&(target<lower||target>upper)));
    if(press?.button===button&&(!ready||blocked||hw.session!==press.session))finish();
   }
@@ -185,13 +187,14 @@
   return result;
  }
  function tap(button){
-  if(!pending&&!press&&!button.disabled)command(data?.settings?'jog':'nudge',{direction:button.dataset.focusJog,steps:1});
+  const steps=Number($f('#focus-step').value);
+  if(!pending&&!press&&!button.disabled&&steps)command(data?.settings?'jog':'nudge',{direction:button.dataset.focusJog,steps});
  }
  function finish(tapped=false){
   const p=press;
   if(!p)return;
   press=null;
-  clearTimeout(p.timer);
+  $f('#focus-step').disabled=false;
   p.button.removeAttribute('aria-pressed');
   if(p.button.hasPointerCapture(p.pointer))p.button.releasePointerCapture(p.pointer);
   if(!p.job){
@@ -233,7 +236,9 @@
    button.setPointerCapture(e.pointerId);
    const p=press={button,pointer:e.pointerId,session:data.hardware.session,csrf:data.csrf};
    note='';button.setAttribute('aria-pressed','true');
-   p.timer=setTimeout(()=>hold(p),220);
+   const step=$f('#focus-step');
+   step.disabled=true;
+   if(step.value==='hold')hold(p);
   };
   button.onpointermove=e=>{
    if(press?.pointer!==e.pointerId)return;
@@ -257,9 +262,12 @@
     <div class="focus-readouts"><span>Posição relativa <strong id="focus-position">—</strong></span><span id="focus-margin"></span></div>
     <div class="focus-manual">
      <button type="button" data-focus-jog="in" aria-label="Diminuir posição de foco">−</button>
+     <select id="focus-step" aria-label="Ajuste do foco" aria-describedby="focus-hint">
+      <option value="1">1</option><option value="10">10</option><option value="100">100</option><option value="300">300</option><option value="hold">Segurar</option>
+     </select>
      <button type="button" data-focus-jog="out" aria-label="Aumentar posição de foco">+</button>
     </div>
-    <div class="focus-hint">Toque para ajustar · segure para mover</div>
+    <div id="focus-hint" class="focus-hint">Micropassos por toque</div>
     <div class="focus-actions"><button id="focus-zero" type="button">Zerar posição</button><button id="focus-stop" type="button">Parar</button></div>
     <dialog id="focus-center-dialog" aria-labelledby="focus-center-title">
      <strong id="focus-center-title">Recentralizar a referência?</strong>
@@ -296,6 +304,7 @@
   const modes=document.createElement('div');
   modes.innerHTML='<label class="focus-mode-label">Avaliação<select id="focus-mode"><option value="stars">Estrelas · HFR</option><option value="daylight">Diurno · nitidez</option></select></label><div id="focus-day-controls"><div class="focus-settings-grid"><label>Exposição · s<input id="focus-day-exposure" type="number" min="0.00001" max="10" step="any" value="0.01"></label><label>Região central<select id="focus-roi"><option value="0.25">25%</option><option value="0.5" selected>50%</option><option value="0.8">80%</option></select></label></div><details><summary>Analisar foto salva</summary><label>Caminho nas capturas<input id="focus-path" placeholder="alvo_data/light/foto.fits" maxlength="1024"></label><button id="focus-analyze" type="button">Analisar foto</button></details></div>';
   $f('#focus-advanced').querySelector('summary').after(modes);$f('#focus-mode').value=mode;
+  $f('#focus-step').onchange=()=>{note='';render();};
   $f('#focus-zero').onclick=()=>command('zero');
   const dialog=$f('#focus-center-dialog');
   $f('#focus-center').onclick=()=>{

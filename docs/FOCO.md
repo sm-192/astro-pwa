@@ -8,9 +8,12 @@
    O ajuste manual aceita vídeo recente dessa câmera e desse perfil.
    Também funciona no perfil compartilhado com a câmera desligada e a
    montagem parada. Captura, troca de sessão e movimentos concorrentes bloqueiam o foco.
-3. Abra **Foco** e toque em − (IN) ou + (OUT) para ajustar um micropasso.
-   Segure por mais de 220 ms para continuar no mesmo sentido e solte para parar.
-   **Parar** também interrompe o foco. Observe a lente e solte antes do batente.
+3. Abra **Foco** e escolha 1, 10, 100 ou 300 micropassos entre − (IN) e
+   + (OUT). Comece com o menor ajuste. Cada toque completo solicita um
+   único deslocamento ao soltar, mesmo se o botão ficar pressionado.
+   Para mover enquanto pressiona, selecione **Segurar**. Nesse modo,
+   solte para parar. **Parar** também interrompe o foco. Observe a lente
+   e pare antes do batente.
 4. **Zerar posição** grava na memória da API a coordenada atual como
    referência da sessão, compartilhada pelas abas. O visor mostra posição
    interna menos referência e pode ficar negativo. Reiniciar a API, reconectar

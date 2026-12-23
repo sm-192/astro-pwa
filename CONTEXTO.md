@@ -1667,3 +1667,15 @@ limites personalizados e bloqueios. Ver docs/FOCO.md. Backup verificado
 no Pi em backups/focus-auto-mid-20261223-031950. Testes isolados no Pi
 e Edge passaram. Nenhum giro ou ajuste de referência físico solicitado.
 Falta verificar com a lente sob observação.
+
+## 23/12/2026 · Incrementos manuais e pressão separados
+
+Após o teste do usuário, leitura interna 12219, relativa −281. O último
+destino de 12084 partiu de 12234 e terminou em Alert antes do destino.
+Uma parada antecipada também produz esse estado. Sem encoder, não há
+confirmação do deslocamento físico. O seletor de foco inicia em 1, permite
+10, 100 ou 300 por toque e tem a opção Segurar para pressão contínua.
+Removida a distinção por duração do toque. Preservada a recentralização
+automática. Backup backups/focus-manual-20261223-033046. Teste no Edge
+com a ponte interceptada, sem comandos reais. Conferir o acionamento
+presencialmente antes de prosseguir com ajuste automático.

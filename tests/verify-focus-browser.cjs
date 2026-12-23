@@ -70,7 +70,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
   assert.equal(posts.length,0,'opening focus sent a command');
   assert(await value("document.querySelector('#focus-start').disabled"));
   assert(await value("!document.querySelector('#focus-advanced').open&&!document.querySelector('#focus-configuration').open"));
-  assert(await value("!document.querySelector('#focus-step,[data-focus-preset]')&&document.querySelector('#focus-stop').offsetWidth>0"));
+  assert(await value("document.querySelector('#focus-step').value==='1'&&document.querySelector('#focus-stop').offsetWidth>0"));
   await value("cameraControl.data.ready=true;cameraControl.data.armed=true;cameraControl.data.camera='Camera';cameraControl.data.live={active:true,owned:false};focusUI.refresh()");
   assert(await value("document.querySelector('[data-focus-jog=out]').disabled"));
   await value("cameraControl.data.live.owned=true;focusUI.refresh()");
@@ -83,6 +83,20 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
   assert(await value("document.querySelector('#focus-position').textContent==='-50'"));
   const point=await value("(()=>{const b=document.querySelector('[data-focus-jog=in]');b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
   const touch=type=>send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchStart'?[point]:[]});
+  const choose=step=>value("(()=>{const s=document.querySelector('#focus-step');s.value='"+step+"';s.dispatchEvent(new Event('change'));return s.value})()");
+  for(const steps of [10,100,300]){
+   assert.equal(await choose(steps),String(steps));
+   const before=posts.length;
+   await touch('touchStart');
+   await wait(440);
+   assert.equal(posts.length,before,'fixed increment sent on pointerdown');
+   await touch('touchEnd');
+   await until("!document.querySelector('#focus-step').disabled");
+   assert.equal(posts.length,before+1);
+   assert.equal(posts.at(-1).path,'/pwa/bridge/focus/nudge');
+   assert.equal(posts.at(-1).input.steps,steps);
+  }
+  await choose('hold');
   for(const end of ['touchEnd','touchCancel','blur']){
    const index=posts.length;
    await touch('touchStart');
@@ -98,6 +112,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
    assert(events.at(-1).path.endsWith('/release'));
    assert(events.slice(1).every(e=>e.input.job===events[0].input.requestId));
   }
+  await choose(1);
   const beforeTap=posts.length;
   // Queue both ends of the tap without waiting for a CDP round trip.
   await Promise.all([touch('touchStart'),touch('touchEnd')]);await wait(350);
@@ -121,6 +136,9 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
    assert(await value("!document.querySelector('[data-focus-jog="+direction+"]').disabled&&!document.querySelector('#focus-margin').textContent"));
    assert.equal(posts.length,noGesture);
   }
+  await choose(300);
+  assert(await value("!document.querySelector('[data-focus-jog=out]').disabled"));
+  await choose(1);
   focus.hardware.position=0;focus.hardware.autoCenter=false;
   await reread();
   assert(await value("document.querySelector('[data-focus-jog=in]').disabled"));
