@@ -113,12 +113,48 @@ with tempfile.TemporaryDirectory() as temporary, patch('operation_gate.shutting_
             hw.update(position=values['TARGET'],token=values['TOKEN'],acknowledgement='Ok')
     c.send = send
     def request(action, **body):
-        if action!='stop':
+        if action not in ('stop','renew','release'):
             body['session']=42
         if action in ('start','measure'):
             body.update(settings=dict(camera='Camera',exposure=1),roi=.5)
         return c.command(action, dict(requestId='fixture-request-'+str(time.monotonic_ns()), **body))
     assert c.snapshot()['settings'] is None and not commands and not Native.commands
+    # Handshake, release racing startup, watchdog and both ends of travel.
+    job=request('hold',direction='in')['job']
+    request('release',job=job)
+    wait(c)
+    assert not commands
+    job=request('hold',direction='out')['job']
+    wait(c)
+    assert not commands
+    for sign in ('out','in'):
+        hw.update(position=9690 if sign=='out' else 310)
+        commands.clear()
+        job=request('hold',direction=sign)['job']
+        request('release',job='previous-job')
+        request('renew',job=job,sequence=1)
+        try:
+            request('renew',job=job,sequence=1)
+            raise AssertionError('stale heartbeat')
+        except CameraError:pass
+        time.sleep(.21)
+        request('renew',job=job,sequence=2)
+        wait(c)
+        assert [x[1]['TARGET'] for x in commands]==([9840,9990,10000] if sign=='out' else [160,10,0]),commands
+        assert c.state=='complete'
+    for release in (True,False):
+        hw.update(position=1000)
+        commands.clear()
+        job=request('hold',direction='out')['job']
+        request('renew',job=job,sequence=1)
+        time.sleep(.08)
+        if release:request('release',job=job)
+        wait(c)
+        assert commands[0][0]=='ASTROBERRY_FOCUS_MOVE' and commands[-1][0]=='FOCUS_ABORT_MOTION'
+        assert c.error is None and not c.marker.exists()
+        try:request('renew',job=job,sequence=2);raise AssertionError('expired gesture')
+        except CameraError:pass
+    commands.clear()
     hw.update(position=9,canCenter=True,centerState='Idle')
     for changed in [dict(confirmCenter=False), dict(position=10)]:
         try:
@@ -210,6 +246,13 @@ with tempfile.TemporaryDirectory() as temporary, patch('operation_gate.shutting_
     request('jog',direction='in',steps=10)
     wait(c)
     assert c.state=='complete' and hw['position']==500 and c.camera.focus_preview is None
+    # A custom limit must shorten a held move even with live video running.
+    hw.update(position=995)
+    job=request('hold',direction='out')['job']
+    request('renew',job=job,sequence=1)
+    wait(c)
+    assert hw['position']==1000 and c.state=='complete' and c.camera.focus_preview is None
+    assert Camera.live is live
     Camera.live=None
     assert not any(n in Native.commands for n in ['start', 'capture'])
     hw['position']=995

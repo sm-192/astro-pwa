@@ -155,6 +155,8 @@ class FocusController:
         self.marker = self.path.with_name('focus-active.flag')
         self.lock = threading.RLock()
         self.cancel = threading.Event()
+        self.hold_deadline = 0
+        self.hold_sequence = 0
         self.active = False
         self.state, self.error, self.result = 'idle', None, None
         self.samples, self.requests = [], {}
@@ -298,14 +300,60 @@ class FocusController:
             file.flush()
             os.fsync(file.fileno())
 
+    # A delayed start alone must never move the lens. The browser must still
+    # own the gesture and renew it after the server acknowledges its job.
+    HOLD_SECONDS = .55
+
+    def end_hold(self):
+        self.hold_deadline = 0
+        self.cancel.set()
+        if self.state == 'moving':
+            self.send(self.active_name, 'FOCUS_ABORT_MOTION', dict(ABORT='On'))
+
+    def watch_hold(self, job):
+        while True:
+            with self.lock:
+                if not self.active or self.job != job or self.cancel.is_set():
+                    return
+                remaining = self.hold_deadline - time.monotonic()
+                if remaining <= 0:
+                    self.end_hold()
+                    return
+            if self.cancel.wait(remaining):
+                return
+
+    def gesture(self, action, body):
+        with self.lock:
+            if not self.active or not self.hold_deadline or self.job != body['job'] or self.cancel.is_set():
+                if action == 'release':
+                    return dict(accepted=True)
+                raise CameraError('focus-hold-ended')
+            now = time.monotonic()
+            if action == 'release' or now >= self.hold_deadline:
+                self.end_hold()
+                if action == 'renew':
+                    raise CameraError('focus-hold-ended')
+            else:
+                if type(body['sequence']) is not int or body['sequence'] != self.hold_sequence + 1:
+                    raise CameraError('invalid-request', 400)
+                self.hold_sequence += 1
+                self.hold_deadline = now + self.HOLD_SECONDS
+            return dict(accepted=True)
+
     def command(self, action, body):
         if not isinstance(body, dict) or not re.fullmatch(r'[A-Za-z0-9_-]{16,80}', str(body.get('requestId', ''))):
             raise CameraError('invalid-request', 400)
-        if action not in ['configure', 'zero', 'recenter', 'jog', 'nudge', 'measure', 'start', 'stop', 'day-analyze', 'day-measure', 'day-start']:
+        if action in ('renew','release'):
+            if set(body) != ({'requestId','job','sequence'} if action == 'renew' else {'requestId','job'}):
+                raise CameraError('invalid-request',400)
+            return self.gesture(action, body)
+        if action not in ['hold', 'configure', 'zero', 'recenter', 'jog', 'nudge', 'measure', 'start', 'stop', 'day-analyze', 'day-measure', 'day-start']:
             raise CameraError('action-denied', 404)
         expected = {'requestId'} | ({'settings'} if action == 'configure' else {'direction', 'steps'} if action in ['jog','nudge'] else {'path', 'roi'} if action == 'day-analyze' else {'settings', 'roi'} if action in ('start','measure','day-start','day-measure') else set())
         if action not in ('stop','day-analyze'):
             expected |= {'session'}
+        if action == 'hold':
+            expected |= {'direction'}
         if action == 'recenter':
             expected |= {'position','confirmCenter'}
         if set(body) != expected:
@@ -413,7 +461,7 @@ class FocusController:
                 if body['confirmCenter'] is not True or type(body['position']) is not int or body['position']!=observed['position']:
                     raise CameraError('focus-center-confirmation',400)
                 self.check_center(observed,config)
-            if action=='nudge' or (action=='recenter' and not config):
+            if action=='nudge' or (action in ('recenter','hold') and not config):
                 if action=='nudge':
                     if config:raise CameraError('invalid-focus-settings',400)
                     integer(body['steps'],1,300)
@@ -440,10 +488,11 @@ class FocusController:
                 raise CameraError('focus-scale-changed')
             config['session'] = observed['session']
             config['expected'] = observed['position']
-            if action in ['jog','nudge']:
+            if action in ['jog','nudge','hold']:
                 if body['direction'] not in ['in', 'out']:
                     raise CameraError('invalid-focus-direction', 400)
-                integer(body['steps'], 1, 300)
+                if action != 'hold':
+                    integer(body['steps'], 1, 300)
             if action in ['day-measure', 'day-start', 'measure', 'start']:
                 if not self.analysis or not isinstance(body['settings'], dict) or type(body['roi']) not in [int, float] or body['roi'] not in [.25, .5, .8]:
                     raise CameraError('invalid-focus-settings', 400)
@@ -455,6 +504,11 @@ class FocusController:
             self.cancel.clear()
             self.active, self.state, self.error, self.result = True, 'preparing', None, None
             self.samples, self.job = [], key
+            self.hold_sequence = 0
+            self.hold_deadline = 0
+            if action == 'hold':
+                self.hold_deadline = time.monotonic() + self.HOLD_SECONDS
+                threading.Thread(target=self.watch_hold, args=(key,), daemon=True, name='focus-heartbeat').start()
             self.capture_run = None
             self.mode = 'daylight' if action.startswith('day-') else 'stars'
             self.requests[key] = (action,copy.deepcopy(body))
@@ -496,7 +550,7 @@ class FocusController:
         issued = False
         name = config['focuser']
         try:
-            manual=action in ('jog','nudge','recenter')
+            manual=action in ('jog','nudge','hold','recenter')
             stream=self.idle(manual)
             preview=stream[1][1] if stream else None
             hw = self.hardware(name)
@@ -552,11 +606,24 @@ class FocusController:
                 issued = False
                 self.state = 'complete'
                 return
-            if action in ['jog','nudge']:
+            if action == 'hold':
+                while not self.hold_sequence:
+                    if self.cancel.wait(.015) or time.monotonic() >= self.hold_deadline:
+                        raise CameraError('cancelled')
+            while action in ['jog','nudge','hold']:
                 hw=self.hardware(name)
                 if hw['moving'] or hw['conflict'] or not config['minimum']<=hw['position']<=config['maximum']:
                     raise CameraError('equipment-operation-active')
-                target = hw['position'] + body['steps'] * (1 if body['direction'] == 'out' else -1)
+                sign = 1 if body['direction'] == 'out' else -1
+                if action == 'hold':
+                    limit = config['maximum'] if sign > 0 else config['minimum']
+                    if hw['position'] == limit:
+                        self.state = 'complete'
+                        return
+                    steps = min(150, abs(limit - hw['position']))
+                else:
+                    steps = body['steps']
+                target = hw['position'] + steps * sign
                 if not config['minimum'] <= target <= min(config['maximum'], hw['maximum']):
                     raise CameraError('focus-limit-exceeded')
                 # Acquire the camera lock before starting the short watchdog.
@@ -564,15 +631,24 @@ class FocusController:
                 with self.camera.lock:
                     if self._idle_locked(True)!=stream:
                         raise CameraError('focus-preview-unavailable')
-                    self.mark_active()
+                    if not issued:
+                        self.mark_active()
                     lease = self.lease(name, 32)
                     if self.cancel.is_set() or shutting_down():
                         raise CameraError('cancelled')
                     if stream:self.camera.focus_preview=stream
+                    if action == 'hold' and time.monotonic() >= self.hold_deadline:
+                        raise CameraError('cancelled')
                     self.state = 'moving'
                     issued = True  # An uncertain write must still be followed by STOP.
                     token = self.dispatch(config, hw, target)
                 self.wait_target(config, target, token, stream)
+                if action == 'hold' and target != limit:
+                    lease.complete()
+                    lease = None
+                    if self.cancel.is_set():
+                        raise CameraError('cancelled')
+                    continue
                 self.state = 'complete'
                 issued = False
                 return
@@ -593,7 +669,9 @@ class FocusController:
                     self.confirm_stop(name,config['session'])
                 except Exception:
                     self.error, self.state = 'focus-stop-unconfirmed', 'error'
-            if action in ('jog','nudge'):
+            if action == 'hold' and self.state == 'cancelled':
+                self.error, self.state = None, 'idle'
+            if action in ('jog','nudge','hold'):
                 self.camera.focus_preview=None
             self.observer = None
             if native:

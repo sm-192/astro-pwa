@@ -1629,3 +1629,16 @@ do comando no driver com PTY simulado e da nova leitura em 12500. Nenhuma
 redefinição física enviada pelo agente. Backup focus-midpoint-20261222-035039.
 O usuário autorizou encerrar o vídeo da PWA e recarregar a API sem alterar
 a referência da controladora. O zero relativo em memória reinicia com a API.
+
+## 23/12/2026 · Foco manual por pressão
+
+Toque em −/+ desloca um micropasso. Segurar renova o gesto, com trechos
+de até 150 micropassos e parada ao soltar, ocultar ou perder comunicação.
+Sem renovação por 550 ms o Pi solicita parada. Ver docs/FOCO.md.
+A referência da placa continua exclusivamente manual. Backup no Pi em
+backups/focus-hold-20261223-030215. Testes isolados de foco e navegador
+passaram, incluindo interrupção, limites e Live View. Falta validação física.
+O INDI estava sem responder na porta 7624, com fila cheia. Com autorização,
+o Web Manager reiniciou o perfil ativo chamado Simulators que carrega os
+drivers GPSD, SkySafari, Canon DSLR e LX200 OnStep. A fila voltou a zero.
+O perfil Ekos é separado. Nenhum comando de movimento enviado pelo agente.

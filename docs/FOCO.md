@@ -8,10 +8,9 @@
    O ajuste manual aceita vídeo recente dessa câmera e desse perfil.
    Também funciona no perfil compartilhado com a câmera desligada e a
    montagem parada. Captura, troca de sessão e movimentos concorrentes bloqueiam o foco.
-3. Abra **Foco**. Comece com um incremento pequeno, observando a lente longe
-   dos extremos. Escolha 1, 10, 100 ou 300 micropassos ou digite de 1 a 300.
-   Cada toque em − (IN) ou + (OUT) solicita um deslocamento. **Parar**
-   solicita interrupção e cancela a busca. Não há repetição automática.
+3. Abra **Foco** e toque em − (IN) ou + (OUT) para ajustar um micropasso.
+   Segure por mais de 220 ms para continuar no mesmo sentido e solte para parar.
+   **Parar** também interrompe o foco. Observe a lente e solte antes do batente.
 4. **Zerar posição** grava na memória da API a coordenada atual como
    referência da sessão, compartilhada pelas abas. O visor mostra posição
    interna menos referência e pode ficar negativo. Reiniciar a API, reconectar
@@ -21,11 +20,27 @@
 O contador é uma coordenada lógica. Sem encoder, a posição lida não comprova
 deslocamento. Não há busca dos extremos ou homing automático. Os limites
 numéricos não protegem a lente de encostar em um batente mecânico.
+
+## Pressão contínua
+
+O Pi aguarda a primeira renovação do gesto após aceitar o pedido. Cada
+renovação tem uma sequência crescente e só vale para o mesmo gesto. A PWA
+renova a cada 120 ms após a resposta anterior. Soltar, sair do botão, cancelar
+o toque, perder o foco da janela ou ocultar o painel solicita a parada.
+Se o Pi passar 550 ms sem renovação, ele cancela o gesto e solicita parada.
+Uma nova conexão exige um novo gesto.
+
+O foco avança em trechos de até 150 micropassos, limitados à margem disponível.
+Para emitir o próximo destino, a ponte exige confirmação do anterior. Pode
+haver pequenas pausas. O watchdog por trecho e o bloqueio após parada incerta
+continuam ativos. O prazo de 550 ms vale para solicitar a parada. Se o Bluetooth
+cair, o motor pode completar o trecho em curso. Não deixe a lente sem supervisão.
+
 ## Quando o botão − ou + fica bloqueado
 
 Com menos de 300 micropassos até um dos limites, o painel mostra a margem
 naquele sentido. Por exemplo, “− até 9” permite de 1 a 9 micropassos para
-dentro. Um incremento maior continua disponível no sentido oposto.
+dentro. O movimento em sentido oposto permanece disponível.
 **Zerar posição** altera só o visor e não libera margem na controladora.
 
 Se houver espaço mecânico na lente, use **Recentralizar na OnStep** e

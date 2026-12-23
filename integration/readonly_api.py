@@ -288,7 +288,7 @@ class Handler(BaseHTTPRequestHandler):
             token=self.headers.get('X-Astroberry-CSRF','')
             if not hmac.compare_digest(token.encode(),CAMERA.csrf.encode()):
                 return self.reply(403,{'error':'session-expired'})
-            allowed=['configure','zero','recenter','jog','nudge','measure','start','stop','day-analyze','day-measure','day-start'] if focus else ['scan','pair','connect','disconnect','arm','release','jog','tracking','stop','rotator-arm','rotator-rotate','rotator-zero'] if link else ['shutdown'] if power else ['start','connect','disconnect','stop','cancel'] if session else ['arm','release','limits','park','unpark','goto','cancel'] if mount else ['solve','capture','goto','cancel'] if alignment else ['reset','measure','capture','refresh','capture-refresh','cancel'] if polar else ['arm','release','recover','start','pause','resume','abort','live-start','live-stop','live-zoom','clear']
+            allowed=['hold','renew','release','configure','zero','recenter','jog','nudge','measure','start','stop','day-analyze','day-measure','day-start'] if focus else ['scan','pair','connect','disconnect','arm','release','jog','tracking','stop','rotator-arm','rotator-rotate','rotator-zero'] if link else ['shutdown'] if power else ['start','connect','disconnect','stop','cancel'] if session else ['arm','release','limits','park','unpark','goto','cancel'] if mount else ['solve','capture','goto','cancel'] if alignment else ['reset','measure','capture','refresh','capture-refresh','cancel'] if polar else ['arm','release','recover','start','pause','resume','abort','live-start','live-stop','live-zoom','clear']
             if session:allowed.append('profile')
             if path.path[len(prefix):] not in allowed:
                 return self.reply(404,{'error':'action-denied'})
@@ -303,7 +303,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError,UnicodeError,TimeoutError):return self.reply(400,{'error':'invalid-request'})
         slots=LINK_SLOTS if link else SLOTS
         acquired=False
-        if not ((link or focus) and path.path[len(prefix):]=='stop'):
+        if not ((link or focus) and path.path[len(prefix):]=='stop' or focus and path.path[len(prefix):] in ('renew','release')):
             if not slots.acquire(blocking=False):return self.reply(429,{'error':'busy'})
             acquired=True
         try:
