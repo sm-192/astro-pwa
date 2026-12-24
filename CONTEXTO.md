@@ -1690,3 +1690,15 @@ perfil compartilhado com a câmera e o foco, com os seis conjuntos ópticos.
 As preferências e os backups do KStars e do Web Manager ficam somente no Pi.
 Os estados do Pi, da câmera, da OnStep e do foco são independentes.
 O diagnóstico continua mostrando o estado agregado do INDI.
+
+## 24/12/2026 · Leitura de foco e indicador de conexão
+
+Reproduzidos HTTP 429 durante consultas paralelas e falso alerta no fim
+de um movimento em porta virtual. O driver relê posição e estado quando
+a primeira leitura parada diverge do destino aceito. A API reserva consultas
+e comandos manuais de foco, com parada e liberação prioritárias. O indicador
+do Pi confere a saúde da ponte quando a leitura da montagem falha.
+Testes isolados nas versões 10.30e e 10.30f, API, navegador e leituras
+simultâneas passaram. Mantidos o perfil e os seis conjuntos. Sem teste
+físico de movimento ou captura nesta correção. Falta a validação manual
+com vídeo e a lente sob observação. Não movimentar sem autorização individual.

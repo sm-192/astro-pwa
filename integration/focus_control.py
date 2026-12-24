@@ -823,6 +823,8 @@ class FocusController:
                 continue
             acknowledged = True
             if hw['acknowledgement']=='Alert':
+                if not hw['moving'] and hw['position']==target:
+                    raise CameraError('focus-ack-conflict')
                 raise CameraError('focus-command-rejected')
             if hw['acknowledgement']=='Ok' and not hw['moving']:
                 if hw['position']!=target:

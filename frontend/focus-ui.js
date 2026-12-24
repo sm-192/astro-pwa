@@ -18,7 +18,9 @@
   'focus-center-unconfirmed':'Centro não confirmado. Confira a posição interna antes de continuar.',
   'focus-custom-limits':'Revise os limites personalizados na configuração de foco.',
   'focus-resolution-unavailable':'Sem leitura dos micropassos do eixo 4.',
-  'focus-command-rejected':'A OnStep recusou o destino ou não chegou à posição.',
+  'focus-command-rejected':'O driver não confirmou o destino. Confira a posição.',
+  'focus-ack-conflict':'O contador chegou ao destino, mas o driver sinalizou erro. Confira o foco.',
+  'busy':'O Pi está ocupado. Aguarde a próxima leitura.',
   'focus-ownership-lost':'A sessão de foco mudou. Confira a posição.',
   'focus-position-uncertain':'A posição mudou durante a operação.',
   'focus-scale-changed':'A escala mudou. Revise e salve a busca novamente.',
@@ -113,12 +115,12 @@
   $f('#focus-setup-note').textContent=video?'Durante o Live View, ajuste o foco com − e +.':!data?.trains?.length?'O autofoco precisa de um perfil do Ekos com focador.':!configured?'Defina o intervalo de busca antes do autofoco.':!cameraReady?'Confira a câmera do perfil de foco.':'';
   $f('#focus-measure').disabled=!cameraReady||busy||hw?.moving||video||blocked;
   $f('#focus-start').disabled=!cameraReady||busy||hw?.moving||video||blocked;
-  $f('#focus-stop').disabled=!hw&&!data?.active&&data?.error!=='focus-stop-unconfirmed';
+  $f('#focus-stop').disabled=!data?.csrf;
   $f('#focus-save').disabled=!hw||busy||video||blocked;
   $f('#focus-configuration').querySelectorAll('input,select').forEach(el=>el.disabled=busy);
-  const states={preparing:'Preparando foco…',recentering:'Verificando a referência…',moving:'Ajustando posição…',measuring:'Medindo foco…',autofocus:'Ajustando foco…',cancelled:'Foco interrompido.'};
+  const states={preparing:'Ajustando foco…',recentering:'Verificando a referência…',moving:'Ajustando foco…',measuring:'Medindo foco…',autofocus:'Ajustando foco…',cancelled:'Foco interrompido.'};
   const quality=(data?.mode||'stars')===mode?data?.result?.quality:null;
-  $f('#focus-status').textContent=note||(data?.error?errors[data.error]||'Não foi possível concluir o foco.':
+  $f('#focus-status').textContent=data?.error==='focus-stop-unconfirmed'?errors[data.error]:note||(data?.error?errors[data.error]||'Não foi possível concluir o foco.':
    data?.active?states[data.state]||'Focando…':quality==='converged'?'Autofoco concluído.':quality==='measured'?'HFR medido; execute o autofoco para buscar o melhor ponto.':
    !data?'Consultando foco…':foreign?'Aguardando vídeo da câmera neste perfil.':blocked?'Aguarde o fim da operação.':
    autoCenter?'':hw?.position===lower?'No limite inferior. Use +.':hw?.position===upper?'No limite superior. Use −.':'');
@@ -137,8 +139,16 @@
   if(reading)return reading;
   reading=(async()=>{
    const previous=data?.hardware?.session;
-   try{const response=await fetch(url(),{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(12000)});if(!response.ok)throw Error();data=await response.json();}
-   catch{data=null;note='Sem leitura do foco. Nenhum movimento será iniciado.';}
+   try{
+    const response=await fetch(url(),{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(5000)});
+    if(!response.ok)throw Error(response.status===429?'busy':'read');
+    data=await response.json();
+    if(note===errors.busy||note==='Sem leitura do foco. Aguardando o Pi.')note='';
+   }catch(error){
+    // Keep STOP available for the current session, never reuse stale position.
+    data=data?.csrf?{csrf:data.csrf,active:data.active,state:data.state,error:data.error}:null;
+    note=error.message==='busy'?errors.busy:'Sem leitura do foco. Aguardando o Pi.';
+   }
    if(data?.hardware?.session&&previous!==data.hardware.session)fill();
    render();
   })();
@@ -147,11 +157,11 @@
  async function command(action,extra={}){
   if(pending&&action!=='stop')return;
   if(!data?.csrf){note='Aguarde a leitura do foco.';render();return;}
-  pending=true;note=action==='stop'?'Solicitando parada…':'Enviando…';render();
+  pending=true;note=action==='stop'?'Solicitando parada…':['nudge','jog'].includes(action)?'Ajustando foco…':'Enviando…';render();
   try{
    const response=await fetch(url(action),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Astroberry-CSRF':data.csrf},body:JSON.stringify({...extra,...(['stop','day-analyze'].includes(action)?{}:{session:data.hardware?.session}),requestId:id()}),signal:AbortSignal.timeout(12000)});
    const value=await response.json();if(!response.ok)throw Error(errors[value.error]||'Comando de foco não confirmado.');
-   note=action==='configure'?'Configuração salva.':action==='stop'?'Parada solicitada.':'';
+   note=action==='configure'?'Configuração salva.':'';
    if(reading)await reading;await refresh();
   }catch(error){note=error.message;}
   finally{pending=false;render();}
@@ -345,6 +355,6 @@
   };
   render();await refresh();if(token===generation){fill();render();}
  }
- setInterval(()=>{if(!document.hidden&&($f('#focus-status')&&!$('#utility-panel').hidden||data?.active)){note='';refresh();}},1000);
+ setInterval(()=>{if(!document.hidden&&!pending&&($f('#focus-status')&&!$('#utility-panel').hidden||data?.active))refresh();},1000);
  globalThis.focusUI={open,refresh};
 })();

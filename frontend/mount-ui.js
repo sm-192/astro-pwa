@@ -2,6 +2,15 @@
 'use strict';
 (function(){
  let data=null,enabled=true,loading=false,pending=false,timer=null;
+ let piOnline=null,missedChecks=0;
+ async function checkPi(){
+  // Equipment errors and busy responses do not establish loss of the Pi.
+  try{
+   const response=await fetch('/pwa/bridge/health',{cache:'no-store',signal:AbortSignal.timeout(2500)});
+   if(response.ok&&(await response.json()).realOnly===true){piOnline=true;missedChecks=0;return;}
+  }catch{}
+  if(++missedChecks>=2)piOnline=false;
+ }
  let observer=null,observerGPS=false;
  function syncGPS(){
   if(pending||['slewing','parking'].includes(data?.state)){if($('#real-mount-gps-status'))$('#real-mount-gps-status').textContent='Localização fixada para a operação atual.';return;}
@@ -36,12 +45,13 @@
  async function refresh(){
   if(loading)return;loading=true;
   try{const s=await request('');if(s.schemaVersion!==1||s.source!=='ekos-mount'||s.simulated!==false)throw Error('Resposta da montagem inválida.');
+   piOnline=true;missedChecks=0;
    if(!s.ready&&['ekos-not-ready','mount-read-unavailable'].includes(s.error)){
     const link=await fetch('/pwa/bridge/mount-link',{cache:'no-store',signal:AbortSignal.timeout(3000)}).then(r=>r.ok?r.json():null).catch(()=>null);
     s.linked=link?.source==='onstep-link'&&link.native?.connected===true&&link.native.driverReady===true;
    }
    data=s;render();}
-  catch(error){data={...data,linked:false,ready:false,armed:false,mount:null,error:'mount-read-unavailable'};render();if($('#real-mount-status'))$('#real-mount-status').textContent=error.message;}
+  catch(error){data={...data,linked:false,ready:false,armed:false,mount:null,error:'mount-read-unavailable'};render();await checkPi();render();if($('#real-mount-status'))$('#real-mount-status').textContent=error.message;}
   finally{loading=false;}
  }
  async function command(action,body={}){
@@ -56,10 +66,10 @@
   const real=enabled,m=data?.mount;
   const camera=Boolean(!cameraControl.failure&&cameraControl.data?.ready);
   const mount=Boolean(data?.ready||data?.linked);
-  const online=Boolean(data?.source==='ekos-mount'&&data.error!=='mount-read-unavailable'||cameraControl.data&&!cameraControl.failure);
+  const online=piOnline===true||Boolean(cameraControl.data&&!cameraControl.failure);
   const connected=[camera&&'Câmera',mount&&'OnStep'].filter(Boolean);
   const button=$('#connection-button');
-  const label=online?'Pi online':data||cameraControl.failure?'Pi indisponível':'Conexão';
+  const label=online?'Pi online':piOnline===false?'Sem resposta':'Conexão';
   button.querySelector('span').textContent=label;
   button.title=[label,...connected].join(' · ');
   button.setAttribute('aria-label',button.title+' · Abrir conexões');

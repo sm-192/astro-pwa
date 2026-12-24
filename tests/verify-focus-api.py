@@ -47,8 +47,14 @@ try:
         api.SLOTS.acquire(); api.SLOTS.acquire()
         try:
             assert request('/pwa/bridge/focus/start', 'POST', headers, body)[0] == 429
-            for urgent in ['stop','renew','release']:
-                assert request('/pwa/bridge/focus/'+urgent, 'POST', headers, body)[0] == 200
+            assert request('/pwa/bridge/focus')[0] == 200
+            for manual in ('nudge','jog','hold'):
+                assert request('/pwa/bridge/focus/'+manual, 'POST', headers, body)[0] == 200
+            with api.FOCUS_MANUAL_SLOT, api.FOCUS_READ_SLOTS, api.FOCUS_READ_SLOTS:
+                assert request('/pwa/bridge/focus')[0] == 429
+                assert request('/pwa/bridge/focus/nudge','POST',headers,body)[0] == 429
+                for urgent in ['stop','renew','release']:
+                    assert request('/pwa/bridge/focus/'+urgent, 'POST', headers, body)[0] == 200
         finally:
             api.SLOTS.release(); api.SLOTS.release()
         with patch.object(api, 'shutting_down', return_value=True):

@@ -21,6 +21,10 @@ from focus_control import FocusController
 from focus_daylight import DaylightAnalysis
 
 SLOTS=threading.BoundedSemaphore(2)
+# Slow camera discovery and catalog reads must not starve focus or block
+# the status used to stop a gesture. Commands still go through OperationGate.
+FOCUS_READ_SLOTS=threading.BoundedSemaphore(2)
+FOCUS_MANUAL_SLOT=threading.BoundedSemaphore(1)
 LINK_SLOTS=threading.BoundedSemaphore(2)
 LIVE_SLOTS=threading.BoundedSemaphore(2)
 CAMERA=CameraController()
@@ -80,9 +84,9 @@ class Handler(BaseHTTPRequestHandler):
         if path.path=='/pwa/bridge/focus':
             if path.query:return self.reply(400,{'error':'invalid-query'})
             if self.headers.get('Sec-Fetch-Site')=='cross-site':return self.reply(403,{'error':'origin-denied'})
-            if not SLOTS.acquire(blocking=False):return self.reply(429,{'error':'busy'})
+            if not FOCUS_READ_SLOTS.acquire(blocking=False):return self.reply(429,{'error':'busy'})
             try:return self.reply(200,dict(FOCUS.snapshot(),csrf=CAMERA.csrf))
-            finally:SLOTS.release()
+            finally:FOCUS_READ_SLOTS.release()
         if path.path=='/pwa/bridge/mount-link':
             if path.query:return self.reply(400,{'error':'invalid-query'})
             if self.headers.get('Sec-Fetch-Site')=='cross-site':return self.reply(403,{'error':'origin-denied'})
@@ -302,6 +306,8 @@ class Handler(BaseHTTPRequestHandler):
             body=json.loads(self.rfile.read(size))
         except (ValueError,UnicodeError,TimeoutError):return self.reply(400,{'error':'invalid-request'})
         slots=LINK_SLOTS if link else SLOTS
+        if focus and path.path[len(prefix):] in ('nudge','jog','hold'):
+            slots=FOCUS_MANUAL_SLOT
         acquired=False
         if not ((link or focus) and path.path[len(prefix):]=='stop' or focus and path.path[len(prefix):] in ('renew','release')):
             if not slots.acquire(blocking=False):return self.reply(429,{'error':'busy'})

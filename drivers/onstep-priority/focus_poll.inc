@@ -29,6 +29,18 @@
         ok = ok && astroFocusRead(":Fg#",pos) && pos>=low && pos<=high && floor(pos)==pos;
         int status = getCommandSingleCharErrorOrLongResponse(PortFD,reply,":FT#");
         ok = ok && status==3 && (reply[0]=='S'||reply[0]=='M') && reply[1]>='1' && reply[1]<='5';
+        // The last step can land between Fg and FT. Only for an accepted
+        // command, confirm a mismatched stopped sample before publishing it.
+        // Never repeat Fs or promote an explicit refusal to success.
+        if (ok && astroFocusMove.getState()==IPS_BUSY && reply[0]=='S' &&
+            pos!=astroFocusMove[1].getValue())
+        {
+            co_yield 0;
+            ok = astroFocusRead(":Fg#",pos) && pos>=low && pos<=high && floor(pos)==pos;
+            co_yield 0;
+            status = getCommandSingleCharErrorOrLongResponse(PortFD,reply,":FT#");
+            ok = ok && status==3 && (reply[0]=='S'||reply[0]=='M') && reply[1]>='1' && reply[1]<='5';
+        }
         if (ok)
         {
             astroFocus[0].setValue(pos);

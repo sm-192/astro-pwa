@@ -32,6 +32,8 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
  for i,v in zip([1,5,6,7,8,9,10,11],[.5,64,64,75,150,150,5,4]):
   responses[f':GXA4,{i}#']=f'{v},0,256,1,param#'
  rotator_position=['0.0#'];rotator_move=[None]
+ # One query can see the penultimate step just before FT reports stopped.
+ last_step=threading.Event()
  def position():
   move=rotator_move[0]
   if move is None:return float(rotator_position[0].strip('#'))
@@ -52,6 +54,7 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
      commands.append((time.monotonic(),command));target=int(command[3:-1])
      if target==101:os.write(master,b'0')
      else:
+      if target==110:last_step.set()
       responses[':Fg#']=str(target)+'#';responses[':FG#']=str(target*2)+'#';os.write(master,b'1')
     elif command==':FH#':
      commands.append((time.monotonic(),command))
@@ -70,6 +73,9 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
     elif command.startswith((':G',':r',':F',':f',':%',':A?',':$Q')):
      queries.append((time.monotonic(),command));time.sleep(args.delay)
      value=str(position())+'#' if command==':rG#' else ('M3#' if rotator_move[0] and time.monotonic()-rotator_move[0][2]<3 else 'S3#') if command==':rT#' else responses.get(command,'0#')
+     if command==':Fg#' and last_step.is_set():
+      last_step.clear()
+      value='109#'
      os.write(master,value.encode())
     else:
      commands.append((time.monotonic(),command))
@@ -142,7 +148,9 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
    assert float(steps['values']['UM_PER_STEP'])==2 and float(steps['values']['MICROSTEPS'])==64
    for token,target,state in [(1,401,'Alert'),(2,101,'Alert'),(3,110,'Ok')]:
     before=send('ASTROBERRY_FOCUS_MOVE',{'FROM':100,'TARGET':target,'SESSION':steps['values']['SESSION'],'TOKEN':token},'Number')
-    wait('ASTROBERRY_FOCUS_MOVE',lambda v:v['state']==state,after=before)
+    ack=wait('ASTROBERRY_FOCUS_MOVE',lambda v:v['state'] in ('Alert','Ok') and int(v['values']['TOKEN'])==token,after=before)
+    assert ack['state']==state,(target,state,ack['state'])
+   assert not last_step.is_set()
    wait('ABS_FOCUS_POSITION',lambda v:float(v['values']['FOCUS_ABSOLUTE_POSITION'])==220)
    assert [cmd for _,cmd in commands if cmd.startswith(':Fs')]==[':Fs101#',':Fs110#']
    send('FOCUS_ABORT_MOTION',{'ABORT':'On'})

@@ -21,6 +21,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
   const mount={schemaVersion:1,source:'ekos-mount',simulated:false,csrf:'fixture',ready:true,armed:true,state:'idle',error:null,
    mount:{device:'Fixture',parked:false,slewStatus:0,raHoursEOD:5,decDegreesEOD:0,altitude:45,azimuth:180,limits:[20,85],limitsEnabled:true,hourAngle:0}};
   const focus={csrf:'fixture',state:'idle',active:false,error:null,samples:[],result:null,settings:null,hardware:{position:500,relative:-50,session:42,micronsPerStep:2,minimum:0,maximum:10000,moving:false,cameras:['Camera']},trains:[{id:'8',name:'Perfil <seguro>',camera:'Camera',focuser:'OnStep'}]};
+  let overload=false;
   ws.onmessage=async event=>{
    const m=JSON.parse(event.data);
    if(m.id&&pending.has(m.id)){const [r,j]=pending.get(m.id);pending.delete(m.id);m.error?j(Error(JSON.stringify(m.error))):r(m.result);return;}
@@ -39,7 +40,9 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
       if(url.pathname.endsWith('/focus/day-analyze')){focus.mode='daylight';focus.result={quality:'measured',score:123,metric:'smoothed-gradient-energy'};focus.samples=[];}
       if(url.pathname.endsWith('/focus/day-start')){focus.mode='daylight';focus.result={quality:'converged',score:123};focus.samples=[{position:480,score:70},{position:500,score:123},{position:520,score:70}];}
       data={ok:true,accepted:true,job:input.requestId};
-     }else if(url.pathname.endsWith('/focus'))data={...focus,source:'ekos-focus',simulated:false};
+     }else if(overload&&['/pwa/bridge/focus','/pwa/bridge/mount'].includes(url.pathname)){status=429;data={error:'busy'};}
+     else if(url.pathname.endsWith('/health'))data={realOnly:true};
+     else if(url.pathname.endsWith('/focus'))data={...focus,source:'ekos-focus',simulated:false};
      else if(url.pathname.endsWith('/session/profiles'))data={items:[{id:3,name:'OnstepX',editable:true,ccd:'Canon',mount:true,primary:1,trains:[{id:1,name:'55 mm',camera:'EOS',focus:true,scope:'55 mm'}]}],scopes:['55 mm'],ccds:['Canon'],revision:'v1',csrf:'fixture'};
      else if(url.pathname.endsWith('/session'))data={schemaVersion:1,source:'ekos-session',realOnly:true,profiles:[{name:'Simulators',eligible:false,reason:'simulator-not-allowed'},{name:'OnstepX',eligible:true,serverMode:'existing',attachOnly:true,drivers:[]}],selectedProfile:'OnstepX',ekosStatus:2,indiStatus:1};
      else if(url.pathname.endsWith('/mount-link'))data=link;
@@ -74,6 +77,13 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
   assert.equal(posts.length,0);
   await value("document.querySelector('#focus-button').click()");
   await until("document.querySelector('#focus-train')?.options.length===1");
+  overload=true;
+  await value("cameraControl.failure='busy';Promise.all([focusUI.refresh(),mountControlUI.refresh()])");
+  await until("document.querySelector('[data-focus-jog=out]').disabled&&document.querySelector('#focus-status').textContent.includes('ocupado')");
+  assert(await value("!document.querySelector('#focus-stop').disabled&&document.querySelector('#connection-button span').textContent==='Pi online'"));
+  overload=false;
+  await value("cameraControl.failure=null;Promise.all([focusUI.refresh(),mountControlUI.refresh()])");
+  await until("!document.querySelector('[data-focus-jog=out]').disabled&&!document.querySelector('#focus-status').textContent.includes('ocupado')");
   assert.equal(posts.length,0,'opening focus sent a command');
   assert(await value("document.querySelector('#focus-start').disabled"));
   assert(await value("!document.querySelector('#focus-advanced').open&&!document.querySelector('#focus-configuration').open"));

@@ -106,6 +106,9 @@ with tempfile.TemporaryDirectory() as tmp, patch('operation_gate.shutting_down',
     assert 'name="TARGET">50<' in ch.messages[-1] and 'ABS_FOCUS_POSITION' not in ch.messages[-1]
     ch.ack='Alert'
     fails(lambda:c.wait_target(config,50,ch.token),'focus-command-rejected')
+    with patch.dict(ch.steps,{'POSITION':50}):
+        fails(lambda:c.wait_target(config,50,ch.token),'focus-ack-conflict')
+    assert len(ch.messages)==1, 'No retry after a conflicting acknowledgement'
     ch.steps['SESSION']=125
     fails(lambda:c.wait_target(config,50,ch.token),'focus-ownership-lost')
 

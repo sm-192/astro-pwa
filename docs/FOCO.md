@@ -163,6 +163,14 @@ Não copiar ihold bruto, aumentar corrente ou acelerar sem validação específi
 
 ## Segurança e testes
 
+Se a posição lida ainda divergir do destino quando a OnStep informar parada,
+o driver consulta novamente a posição e o estado antes de concluir o comando
+aceito. A confirmação requer posição exata, parada e resposta válida.
+Nenhum movimento é repetido automaticamente. Uma resposta de erro continua
+bloqueando a conclusão mesmo quando o contador coincide com o destino.
+O teste PTY injeta um último passo entre as leituras de posição e parada.
+O teste da API cobre consultas simultâneas da câmera, montagem e foco.
+
 O controlador usa exclusão de operações, identificação de sessão, cancelamento
 e watchdog independente. Perda da ponte ou prazo excedido solicita parada
 por FOCUS_ABORT_MOTION (`:FQ#`). A proteção de desligamento do Pi continua
