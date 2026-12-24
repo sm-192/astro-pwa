@@ -68,7 +68,7 @@
   let catalog;
   try{catalog=await request();}catch(e){msg(e.message);return;}
   if(!root.isConnected)return;
-  const profiles=catalog.items,links=['focus','rotator','gps','sky'];
+  const profiles=catalog.items.filter(p=>p.editable),links=['focus','rotator','gps','sky'];
   let current=null,dirty=false,operation;
   options('select',profiles.map(p=>[p.id,p.name+(p.editable?'':' · protegido')]));
   options('scope',[['--','Sem óptica'],...catalog.scopes.map(s=>[s,s])]);

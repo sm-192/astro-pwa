@@ -129,7 +129,6 @@
   render(){
    this.syncFrame();if(!this.real)return;
    const d=this.data,r=d?.run,c=d?.capabilities,unknown=Boolean(this.failure||!d?.ready),running=['Running','PausePending'].includes(r?.state),paused=r?.state==='Paused';
-   document.querySelectorAll('.simulation').forEach(el=>el.textContent='CONECTADO · EKOS');
    $('#iso-value').textContent=this.settings.isoIndex===null?c?.iso.find(value=>value.selected)?.label||'—':c?.iso[this.settings.isoIndex]?.label||'—';
    $('#iso-button').hidden=!c?.iso.length;
    $('#iso-button').setAttribute('aria-label','Configuração de sensibilidade da câmera no Ekos');

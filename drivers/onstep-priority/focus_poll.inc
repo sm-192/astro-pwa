@@ -1,4 +1,5 @@
-    if (OSFocuser1 && !strcmp(VersionTP[2].getText(),"10.30e"))
+    if (OSFocuser1 && (!strcmp(VersionTP[2].getText(),"10.30e") ||
+                       !strcmp(VersionTP[2].getText(),"10.30f")))
     {
         char reply[RB_MAX_LEN] = {};
         int axis = getCommandSingleCharResponse(PortFD,reply,":FA#");

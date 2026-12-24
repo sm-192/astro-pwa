@@ -108,6 +108,15 @@ não é reutilizada. Se a resolução mudar, revise e salve novamente.
 
 ## Protocolo e configuração
 
+Atualização de 24/12/2026. As versões 10.30e e 10.30f estão habilitadas
+para a leitura em micropassos e para a recentralização, com as mesmas
+verificações de sessão, limites e parada. Validar ambas com o teste PTY
+usando `--firmware 10.30e` e `--firmware 10.30f`. Outras versões continuam
+bloqueadas. A escala e os limites devem vir da controladora após cada
+conexão. A taxa de 1 a 5 indica uma faixa relativa. A leitura de `:FW#`
+em µm/s dividida pela de `:Fu#` em µm por micropasso dá a taxa nominal
+em micropassos por segundo. O contador não mede o deslocamento da lente.
+
 Versão informada pela placa em 22/12/2026 e fonte consultada
 [OnStepX 10.30e](https://github.com/hjd1964/OnStepX/tree/6d8399e2cce233cb4dd018b0799856d74b9b7a33).
 Ver [comandos do focador](https://github.com/hjd1964/OnStepX/blob/6d8399e2cce233cb4dd018b0799856d74b9b7a33/src/telescope/focuser/local/Focuser.command.cpp),

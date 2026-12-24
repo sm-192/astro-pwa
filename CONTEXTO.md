@@ -1679,3 +1679,14 @@ Removida a distinção por duração do toque. Preservada a recentralização
 automática. Backup backups/focus-manual-20261223-033046. Teste no Edge
 com a ponte interceptada, sem comandos reais. Conferir o acionamento
 presencialmente antes de prosseguir com ajuste automático.
+
+## 24/12/2026 · Foco, perfis e conexão
+
+Driver isolado e API validados com OnStepX 10.30e e 10.30f em PTY.
+A PWA voltou a ler o AXIS4 com a 10.30f. O teste físico de foco continua
+pendente de confirmação individual. Manter o escopo no foco e nos indicadores.
+Os seletores de conexão e edição exibem os perfis utilizáveis. Manter um
+perfil compartilhado com a câmera e o foco, com os seis conjuntos ópticos.
+As preferências e os backups do KStars e do Web Manager ficam somente no Pi.
+Os estados do Pi, da câmera, da OnStep e do foco são independentes.
+O diagnóstico continua mostrando o estado agregado do INDI.

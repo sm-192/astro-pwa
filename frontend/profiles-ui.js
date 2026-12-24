@@ -22,7 +22,6 @@ function applyProfile(profile) {
   $('#mount-button span').textContent = profile.mount || 'Montagem';
   $('#mount-button').title = 'Montagem do perfil planejado: ' + (profile.mount || 'não configurada');
   $('#mount-profile-name').textContent = profile.mount || 'Sem montagem';
-  $('#connection-button').title = 'Perfil planejado ativo: ' + profile.name;
   $('#rotation-status').textContent = 'Perfil planejado: ' + profile.name + '. Nenhum comando físico enviado.';
   refreshRotation(); positionImage();
   if(typeof planetariumState!=='undefined'&&planetariumState.active)requestSkyDraw();

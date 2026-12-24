@@ -6,7 +6,7 @@
  const messages={'simulator-not-allowed':'Perfil ou dispositivo de simulação bloqueado.',
   'indi-server-already-running':'Já existe um servidor INDI na porta 7624. Confira o Web Manager antes de iniciar outro.',
   'disable-equipment-first':'Conclua operações e desabilite câmera e montagem antes de encerrar a sessão.',
-  'some-devices-not-connected':'Conexão parcial: nem todos os dispositivos conectaram. Confira os estados individuais.',
+  'some-devices-not-connected':'Confira os dispositivos pendentes no diagnóstico.',
   'equipment-connection-timeout':'Tempo de conexão excedido. Nenhum comando foi repetido.',
   'session-not-owned':'Esta sessão não foi iniciada pela ponte atual; controle preservado no Ekos.',
   'ekos-already-active':'Ekos já está ativo. Não foi substituído o perfil em uso.',
@@ -31,7 +31,13 @@
  }
  async function refresh(){
   if(loading)return;loading=true;
-  try{const value=await request('');if(value.schemaVersion!==1||value.source!=='ekos-session'||value.realOnly!==true||!Array.isArray(value.profiles))throw Error('Resposta de conexão inválida.');data=value;render();}
+  try{
+   const [value,focus]=await Promise.all([request(''),fetch('/pwa/bridge/focus',{cache:'no-store',signal:AbortSignal.timeout(3500)}).then(r=>r.ok?r.json():null).catch(()=>null)]);
+   if(value.schemaVersion!==1||value.source!=='ekos-session'||value.realOnly!==true||!Array.isArray(value.profiles))throw Error('Resposta de conexão inválida.');
+   value.profiles=value.profiles.filter(p=>p.reason!=='simulator-not-allowed');
+   value.focusReady=focus?.source==='ekos-focus'&&focus.simulated===false&&!focus.connectionError&&focus.hardware?.micronsPerStep>0;
+   data=value;render();
+  }
   catch(error){if($('#session-status'))$('#session-status').textContent=error.message;}
   finally{loading=false;}
  }
@@ -46,27 +52,32 @@
   select.replaceChildren();
   for(const p of data?.profiles||[]){const o=document.createElement('option');o.value=p.name;o.textContent=p.name+(p.eligible?'':' · bloqueado');o.disabled=!p.eligible;select.append(o);}
   if([...select.options].some(o=>o.value===selected&&!o.disabled))select.value=selected;
-  else select.value=data?.selectedProfile||(data?.profiles||[]).find(p=>p.eligible&&p.serverMode==='existing')?.name||(data?.profiles||[]).find(p=>p.eligible)?.name||'';
-  $('#session-status').textContent=!data?'Consultando perfis no Pi…':data.error?messages[data.error]||data.error:data.state==='connecting'?'Iniciando/conectando perfil real…':'Ekos: '+(['inativo','iniciando','ativo','erro'][data.ekosStatus]||'indisponível')+' · INDI: '+(['inativo','conectando','conectado','parcial/erro'][data.indiStatus]||'indisponível');
+  else select.value=(data?.profiles||[]).find(p=>p.eligible&&p.name===data.selectedProfile)?.name||(data?.profiles||[]).find(p=>p.eligible&&p.serverMode==='existing')?.name||(data?.profiles||[]).find(p=>p.eligible)?.name||'';
   const camera=globalThis.cameraControl;
-  if(data?.ekosStatus===2&&!data.error&&camera?.data?.ready&&!camera.failure){
-   const indi=['inativo','há dispositivos pendentes','conectado','conexão parcial ou erro'][data.indiStatus]||'indisponível';
-   $('#session-status').textContent='Ekos ativo · Câmera conectada · INDI – '+indi;
+  const status=$('#session-status');
+  status.textContent=!data?'Consultando perfis no Pi…':data.error?messages[data.error]||data.error:data.state==='connecting'?'Conectando…':'Ekos '+(['inativo','iniciando','ativo','em erro'][data.ekosStatus]||'indisponível');
+  if(data&&!data.error&&data.state!=='connecting'){
+   const online=[camera?.data?.ready&&!camera.failure&&'Câmera',globalThis.mountControlUI?.connected&&'OnStep',data.focusReady&&'Foco'].filter(Boolean);
+   if(data.ekosStatus===2&&data.selectedProfile)status.textContent+=' · '+data.selectedProfile;
+   const details=document.createElement('div');
+   details.textContent=online.length?'Disponíveis · '+online.join(' · '):'Aguardando equipamentos';
+   if(data.indiStatus===3)details.textContent+=' · Verifique o diagnóstico INDI';
+   status.append(details);
   }
   const profile=(data?.profiles||[]).find(p=>p.name===select.value),existing=profile?.serverMode==='existing';
-  if(data?.ekosStatus===2&&data.selectedProfile)$('#session-status').textContent+=' · '+data.selectedProfile;
   const change=data?.ekosStatus===2&&existing&&profile.name!==data.selectedProfile;
   $('#session-start').textContent=change?'Preparar troca de perfil':data?.ekosStatus===2?(profile?.name===data.selectedProfile?'Perfil em uso':'Confira o servidor INDI'):profile?.attachOnly?'Iniciar perfil com OnStep':'Iniciar e conectar perfil';
   $('#session-start').onclick=()=>change?nativeProfilesUI.prepare(profile.name):command('start',{profile:select.value});
   $('#session-conflict').hidden=!data?.serverConflict||existing;
   $('#session-start').disabled=pending||!select.value||(!change&&data?.ekosStatus!==0)||(data?.serverConflict&&!existing)||data?.state==='connecting';
   const individual=data?.ekosStatus===2&&(!data.owned||data.sharedServer);
-  $('#session-connect').textContent=individual?'Conectar câmera do perfil ativo':'Conectar dispositivos do perfil';
-  $('#session-connect').disabled=pending||data?.state==='connecting'||(individual?Boolean(camera?.data?.armed||camera?.data?.live?.owned||camera?.busy):!data?.owned||data?.attachOnly);
+  const cameraReady=individual&&camera?.data?.ready&&!camera.failure;
+  $('#session-connect').textContent=cameraReady?'Câmera conectada':individual?'Conectar câmera do perfil ativo':'Conectar dispositivos do perfil';
+  $('#session-connect').disabled=pending||cameraReady||data?.state==='connecting'||(individual?Boolean(camera?.data?.armed||camera?.data?.live?.owned||camera?.busy):!data?.owned||data?.attachOnly);
   $('#session-connect').onclick=()=>command('connect',individual?{cameraOnly:true}:{});
   $('#session-stop').disabled=pending||!data?.owned||data?.sharedServer||data?.state==='connecting';
   $('#session-cancel').disabled=pending||data?.state!=='connecting';
-  $('#session-drivers').textContent=(profile?.drivers.map(d=>d.label).join(' · ')||'Nenhum perfil disponível.')+(profile?.attachOnly?' · Conecte a OnStep por Bluetooth. A câmera pode ser conectada separadamente.':'');
+  $('#session-drivers').textContent=(profile?.drivers.map(d=>d.label).join(' · ')||'Nenhum perfil disponível.')+(profile?.attachOnly&&!globalThis.mountControlUI?.connected?' · Conecte a OnStep por Bluetooth.':'');
   const blocked=(data?.profiles||[]).filter(p=>!p.eligible);$('#session-blocked').textContent=blocked.map(p=>p.name+': '+(messages[p.reason]||p.reason)).join(' / ');
  }
  function open(preferred){

@@ -36,7 +36,7 @@
  async function refresh(){
   if(loading)return;loading=true;
   try{const s=await request('');if(s.schemaVersion!==1||s.source!=='ekos-mount'||s.simulated!==false)throw Error('Resposta da montagem inválida.');
-   if(!s.ready&&['ekos-not-ready','mount-read-unavailable'].includes(s.error)&&$('#real-mount-status')&&!$('#utility-panel').hidden){
+   if(!s.ready&&['ekos-not-ready','mount-read-unavailable'].includes(s.error)){
     const link=await fetch('/pwa/bridge/mount-link',{cache:'no-store',signal:AbortSignal.timeout(3000)}).then(r=>r.ok?r.json():null).catch(()=>null);
     s.linked=link?.source==='onstep-link'&&link.native?.connected===true&&link.native.driverReady===true;
    }
@@ -54,7 +54,20 @@
  function render(){
   syncGPS();
   const real=enabled,m=data?.mount;
-  document.querySelectorAll('.simulation').forEach(el=>el.textContent=data?.ready||data?.linked||cameraControl.data?.ready?'CONECTADO':'SEM EQUIPAMENTO');
+  const camera=Boolean(!cameraControl.failure&&cameraControl.data?.ready);
+  const mount=Boolean(data?.ready||data?.linked);
+  const online=Boolean(data?.source==='ekos-mount'&&data.error!=='mount-read-unavailable'||cameraControl.data&&!cameraControl.failure);
+  const connected=[camera&&'Câmera',mount&&'OnStep'].filter(Boolean);
+  const button=$('#connection-button');
+  const label=online?'Pi online':data||cameraControl.failure?'Pi indisponível':'Conexão';
+  button.querySelector('span').textContent=label;
+  button.title=[label,...connected].join(' · ');
+  button.setAttribute('aria-label',button.title+' · Abrir conexões');
+  button.style.color=online?'':'#ffb454';
+  document.querySelectorAll('.simulation').forEach(el=>{
+   el.textContent=connected.length===2?'CONECTADO':connected.length?connected[0].toUpperCase():online?'SEM EQUIPAMENTO':'SEM LEITURA';
+   el.style.color=connected.length?'':'#ffb454';
+  });
   $('#mount-panel .panel-head small').textContent=data?.ready?'EKOS':data?.linked?'INDI':'INDISPONIVEL';
   $('#mount-panel').setAttribute('aria-label','Montagem real pelo Ekos');
   document.querySelectorAll('[data-direction],#mount-speed').forEach(el=>el.disabled=true);
@@ -111,5 +124,5 @@
  const sessionRender=renderSessionTarget;renderSessionTarget=function(){sessionRender();render();};
  const cameraRender=cameraControl.render.bind(cameraControl);cameraControl.render=function(){cameraRender();render();};
  if(typeof skyObserver!=='undefined')skyObserver.subscribe(syncGPS);
- globalThis.mountControlUI={open,refresh,start(){if(!timer)timer=setInterval(refresh,4000);refresh();},get active(){return ['slewing','parking'].includes(data?.state);},get enabled(){return enabled;},get armed(){return enabled&&data?.armed===true;},get observer(){syncGPS();return observer;}};
+ globalThis.mountControlUI={open,refresh,start(){if(!timer)timer=setInterval(refresh,4000);refresh();},get connected(){return Boolean(data?.ready||data?.linked);},get active(){return ['slewing','parking'].includes(data?.state);},get enabled(){return enabled;},get armed(){return enabled&&data?.armed===true;},get observer(){syncGPS();return observer;}};
 })();

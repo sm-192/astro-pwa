@@ -255,7 +255,7 @@ class FocusController:
                    and 'simulator' not in n.lower()
                    and 'simulator' not in vectors.get((n, 'DRIVER_INFO'), {}).get('values', {}).get('DRIVER_EXEC', '').lower()]
         mid = group('Foc1Rate')
-        can_center = (group('Firmware Info')['values'].get('Number') == '10.30e'
+        can_center = (group('Firmware Info')['values'].get('Number') in ('10.30e', '10.30f')
                       and mid['state'] in ('Idle','Ok')
                       and mid['values'].get('Focus1_2') == 'Off' and mid['values'].get('Focus1_0') == 'Off'
                       and group('Compensation T°')['values'].get('Off') == 'On'

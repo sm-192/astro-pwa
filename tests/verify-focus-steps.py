@@ -67,14 +67,19 @@ with tempfile.TemporaryDirectory() as tmp, patch('operation_gate.shutting_down',
             fails(c.hardware,'focus-resolution-unavailable')
     # A verified Mid is a change of coordinates, never physical travel.
     original=ch.inventory
+    version='10.30e'
     def enabled(**kwargs):
         vectors=original()
-        for prop,values in [('Firmware Info',dict(Number='10.30e')),
+        for prop,values in [('Firmware Info',dict(Number=version)),
                             ('Foc1Rate',dict(Focus1_2='Off',Focus1_0='Off')),
                             ('Compensation T°',dict(Off='On')),('TELESCOPE_TRACK_STATE',dict(TRACK_ON='Off'))]:
             vectors['OnStep',prop]=dict(values=values,state='Ok')
         return vectors
     with patch.object(ch,'inventory',side_effect=enabled):
+        assert c.hardware()['autoCenter']
+        version='10.30g'
+        assert not c.hardware()['canCenter']
+        version='10.30f'
         assert c.hardware()['autoCenter']
         with patch.object(c,'config',dict(minimum=5,maximum=25000)):
             assert not c.hardware()['autoCenter']

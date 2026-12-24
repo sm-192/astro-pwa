@@ -8,6 +8,7 @@ from xml.sax.saxutils import quoteattr
 
 parser=argparse.ArgumentParser();parser.add_argument('--binary',required=True);parser.add_argument('--delay',type=float,default=.025)
 parser.add_argument('--baseline',action='store_true')
+parser.add_argument('--firmware',choices=('10.30e','10.30f'),default='10.30f')
 parser.add_argument('--validation-report',type=pathlib.Path)
 args=parser.parse_args();assert os.geteuid()==0,'Run harness as root to isolate driver uid; it never connects real hardware'
 unpriv=pwd.getpwnam('nobody');device='LX200 OnStep'
@@ -26,7 +27,7 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
  ':Gt#':'+00*00#',':Gg#':'000*00#',':GX90#':'0.5#',':GX95#':'0#',':GX96#':'B#',':GXE9#':'30#',':GXEA#':'30#',
  ':Go#':'90#',':Gh#':'-30#',':GX9A#':'25#',':GX9B#':'1013#',':GX9C#':'50#',':GX9E#':'10#',':GX9F#':'40#',
  ':A?#':'900#',':GX02#':'0#',':GX03#':'0#',':GX98#':'R',':GE#':'42#',':rD#':'0.50625#',':rG#':'0.0#',':rI#':'-90#',':rM#':'90#',':rT#':'S#',':rb#':'0#'}
- responses.update({':GVN#':'10.30e#',':FA#':'1',':Fa#':'1',':Fu#':'2.00000#',':Fi#':'0#',':Fm#':'25000#',
+ responses.update({':GVN#':args.firmware+'#',':FA#':'1',':Fa#':'1',':Fu#':'2.00000#',':Fi#':'0#',':Fm#':'25000#',
                    ':Fg#':'100#',':FG#':'200#',':FI#':'0#',':FM#':'50000#',':FT#':'S3#',':Fc#':'0'})
  for i,v in zip([1,5,6,7,8,9,10,11],[.5,64,64,75,150,150,5,4]):
   responses[f':GXA4,{i}#']=f'{v},0,256,1,param#'
@@ -196,6 +197,7 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
   if args.validation_report and not args.baseline:
    report=dict(binarySha256=hashlib.sha256(pathlib.Path(args.binary).read_bytes()).hexdigest(),cooperative=True,fakePtyOnly=True,rateAckMs=round(latency*1000,2),reversalAndStop=True,rotatorAckAndNegativeAngle=True)
    report['focusSteps']=True
+   report['focusFirmware']=args.firmware
    args.validation_report.parent.mkdir(parents=True,exist_ok=True);args.validation_report.write_text(json.dumps(report,indent=2));os.sync()
   print('PASS',('baseline' if args.baseline else 'cooperative'),'driver/fake PTY as nobody: rate ACK',round(latency*1000,2),'ms, synthetic N/stop/S/stop/disconnect; NO physical serial access')
  finally:

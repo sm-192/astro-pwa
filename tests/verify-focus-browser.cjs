@@ -39,9 +39,9 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
       if(url.pathname.endsWith('/focus/day-analyze')){focus.mode='daylight';focus.result={quality:'measured',score:123,metric:'smoothed-gradient-energy'};focus.samples=[];}
       if(url.pathname.endsWith('/focus/day-start')){focus.mode='daylight';focus.result={quality:'converged',score:123};focus.samples=[{position:480,score:70},{position:500,score:123},{position:520,score:70}];}
       data={ok:true,accepted:true,job:input.requestId};
-     }else if(url.pathname.endsWith('/focus'))data=focus;
+     }else if(url.pathname.endsWith('/focus'))data={...focus,source:'ekos-focus',simulated:false};
      else if(url.pathname.endsWith('/session/profiles'))data={items:[{id:3,name:'OnstepX',editable:true,ccd:'Canon',mount:true,primary:1,trains:[{id:1,name:'55 mm',camera:'EOS',focus:true,scope:'55 mm'}]}],scopes:['55 mm'],ccds:['Canon'],revision:'v1',csrf:'fixture'};
-     else if(url.pathname.endsWith('/session'))data={schemaVersion:1,source:'ekos-session',realOnly:true,profiles:[],ekosStatus:0,indiStatus:0};
+     else if(url.pathname.endsWith('/session'))data={schemaVersion:1,source:'ekos-session',realOnly:true,profiles:[{name:'Simulators',eligible:false,reason:'simulator-not-allowed'},{name:'OnstepX',eligible:true,serverMode:'existing',attachOnly:true,drivers:[]}],selectedProfile:'OnstepX',ekosStatus:2,indiStatus:1};
      else if(url.pathname.endsWith('/mount-link'))data=link;
      else if(url.pathname.endsWith('/mount'))data=mount;
      else if(url.pathname.endsWith('/camera'))data={schemaVersion:1,source:'ekos-camera',simulated:false,ready:false,armed:false,cameras:[],csrf:'fixture',run:null,error:'ekos-not-ready',live:{active:false}};
@@ -64,6 +64,13 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
   // FOCUS_TEST_DPR=1 reduces the load on hosts using software rendering.
   await send('Page.navigate',{url:base});
   await until("typeof focusUI!=='undefined'");
+  await until("document.querySelector('#connection-button span').textContent==='Pi online'");
+  await value("document.querySelector('#connection-button').click()");
+  await until("document.querySelector('#session-profile')?.value==='OnstepX'");
+  assert.equal(await value("document.querySelector('#session-profile').options.length"),1);
+  assert(await value("document.querySelector('#session-status').textContent.includes('Foco')"));
+  assert(await value("document.querySelector('#session-status').textContent.includes('Ekos ativo')&&!document.querySelector('#session-status').textContent.includes('parcial')"));
+  await value("document.querySelector('#utility-close').click()");
   assert.equal(posts.length,0);
   await value("document.querySelector('#focus-button').click()");
   await until("document.querySelector('#focus-train')?.options.length===1");
