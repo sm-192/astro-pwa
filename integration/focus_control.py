@@ -1,5 +1,6 @@
 """Native AXIS4 steps and bounded Ekos FITS focus. GET never moves/captures."""
 import copy
+from contextlib import closing
 import secrets
 import json
 import math
@@ -255,8 +256,9 @@ class FocusController:
                    and 'simulator' not in n.lower()
                    and 'simulator' not in vectors.get((n, 'DRIVER_INFO'), {}).get('values', {}).get('DRIVER_EXEC', '').lower()]
         mid = group('Foc1Rate')
-        can_center = (group('Firmware Info')['values'].get('Number') in ('10.30e', '10.30f')
-                      and mid['state'] in ('Idle','Ok')
+        # The driver only publishes a valid step sample after its read-only
+        # checks. Mid additionally needs the dedicated switch and idle guards.
+        can_center = (mid['state'] in ('Idle','Ok')
                       and mid['values'].get('Focus1_2') == 'Off' and mid['values'].get('Focus1_0') == 'Off'
                       and group('Compensation T°')['values'].get('Off') == 'On'
                       and group('TELESCOPE_TRACK_STATE')['values'].get('TRACK_ON') == 'Off')
@@ -271,23 +273,25 @@ class FocusController:
 
     def snapshot(self):
         # Never initialize a train, connect a device, take an image, or reuse cached readiness.
-        native = None
+        hardware, trains, error, train_error = None, [], None, None
         try:
             hardware = self.hardware()
-            native = self.native()
-            trains = native.trains()
-            error = None
         except Exception as e:
-            hardware, trains = None, []
             error = e.code if isinstance(e, CameraError) else 'focus-unavailable'
-        finally:
-            if native:
-                native.close()
+        if hardware is not None:
+            # A missing camera can prevent Ekos startup while INDI still
+            # reports the axis. Keep that reading, never infer train readiness.
+            try:
+                with closing(self.native()) as native:
+                    trains = native.trains()
+            except Exception as e:
+                train_error = e.code if isinstance(e, CameraError) else 'focus-unavailable'
+                hardware = dict(hardware,canCenter=False,autoCenter=False)
         with self.lock:
             return dict(schemaVersion=2, source='ekos-focus', simulated=False,
                         state=self.state, active=self.active,
                         error=self.error or (None if self.result and self.mode == 'daylight' and not self.active else error),
-                        connectionError=error,
+                        connectionError=error, trainError=train_error,
                         hardware=hardware, trains=trains, settings=copy.deepcopy(self.config),
                         samples=copy.deepcopy(self.samples), result=copy.deepcopy(self.result), job=self.job, mode=self.mode)
 

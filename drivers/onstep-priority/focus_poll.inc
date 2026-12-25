@@ -1,5 +1,6 @@
-    if (OSFocuser1 && (!strcmp(VersionTP[2].getText(),"10.30e") ||
-                       !strcmp(VersionTP[2].getText(),"10.30f")))
+    // Probe the selected focuser with getters only. A version string does
+    // not establish whether the controller understands step units.
+    if (OSFocuser1)
     {
         char reply[RB_MAX_LEN] = {};
         int axis = getCommandSingleCharResponse(PortFD,reply,":FA#");
@@ -18,13 +19,19 @@
             }
             astroReadNv=true;
         }
-        double pos=0,low=0,high=0,unit=0;
+        double pos=0,low=0,high=0,unit=0,maxMicrons=0;
         co_yield 0;
-        ok = ok && astroFocusRead(":Fu#",unit) && unit>0 && unit<=1000;
+        ok = ok && astroFocusRead(":Fu#",unit) && unit>=0.001 && unit<=1000;
         co_yield 0;
         ok = ok && astroFocusRead(":Fi#",low) && low>=0 && floor(low)==low;
         co_yield 0;
         ok = ok && astroFocusRead(":Fm#",high) && high>low && high<=1e7 && floor(high)==high;
+        // Detect controllers aliasing :Fm# (steps) to :FM# (microns).
+        // Both limits round to integers and :Fu# has five decimal places.
+        co_yield 0;
+        ok = ok && astroFocusRead(":FM#",maxMicrons) && maxMicrons>0 &&
+             floor(maxMicrons)==maxMicrons &&
+             fabs(high*unit-maxMicrons)<=0.5*(unit+1)+high*0.0000051;
         co_yield 0;
         ok = ok && astroFocusRead(":Fg#",pos) && pos>=low && pos<=high && floor(pos)==pos;
         int status = getCommandSingleCharErrorOrLongResponse(PortFD,reply,":FT#");

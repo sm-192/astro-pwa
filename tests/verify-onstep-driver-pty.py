@@ -8,9 +8,10 @@ from xml.sax.saxutils import quoteattr
 
 parser=argparse.ArgumentParser();parser.add_argument('--binary',required=True);parser.add_argument('--delay',type=float,default=.025)
 parser.add_argument('--baseline',action='store_true')
-parser.add_argument('--firmware',choices=('10.30e','10.30f'),default='10.30f')
+parser.add_argument('--firmware',default='10.30h')
 parser.add_argument('--validation-report',type=pathlib.Path)
 args=parser.parse_args();assert os.geteuid()==0,'Run harness as root to isolate driver uid; it never connects real hardware'
+assert 1<=len(args.firmware)<=12 and args.firmware.isascii() and args.firmware.replace('.','').isalnum()
 unpriv=pwd.getpwnam('nobody');device='LX200 OnStep'
 for path in ['/dev/rfcomm0','/dev/ttyAMA0','/dev/ttyS0']:
  if os.path.exists(path):
@@ -146,6 +147,15 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
    wait('ASTROBERRY_ROTATOR_STEP',lambda v:abs(float(v['values'].get('DEGREES',0))-.50625)<1e-6)
    steps=wait('ASTROBERRY_FOCUS',lambda v:v['state']=='Ok')
    assert float(steps['values']['UM_PER_STEP'])==2 and float(steps['values']['MICROSTEPS'])==64
+   # Version stays the same while a controller loses step-unit support.
+   # A stale valid reading must never authorize a write after a bad probe.
+   responses[':Fm#']='50000#'
+   wait('ASTROBERRY_FOCUS',lambda v:v['state']=='Alert')
+   before=send('ASTROBERRY_FOCUS_MOVE',{'FROM':100,'TARGET':110,'SESSION':steps['values']['SESSION'],'TOKEN':70},'Number')
+   wait('ASTROBERRY_FOCUS_MOVE',lambda v:v['state']=='Alert',after=before)
+   assert not any(cmd.startswith((':Fs',':FH',':Fh',':Fr')) for _,cmd in commands+queries)
+   responses[':Fm#']='25000#'
+   wait('ASTROBERRY_FOCUS',lambda v:v['state']=='Ok')
    for token,target,state in [(1,401,'Alert'),(2,101,'Alert'),(3,110,'Ok')]:
     before=send('ASTROBERRY_FOCUS_MOVE',{'FROM':100,'TARGET':target,'SESSION':steps['values']['SESSION'],'TOKEN':token},'Number')
     ack=wait('ASTROBERRY_FOCUS_MOVE',lambda v:v['state'] in ('Alert','Ok') and int(v['values']['TOKEN'])==token,after=before)
@@ -206,6 +216,7 @@ with tempfile.TemporaryDirectory(prefix='astro-onstep-pty-') as temporary:
    report=dict(binarySha256=hashlib.sha256(pathlib.Path(args.binary).read_bytes()).hexdigest(),cooperative=True,fakePtyOnly=True,rateAckMs=round(latency*1000,2),reversalAndStop=True,rotatorAckAndNegativeAngle=True)
    report['focusSteps']=True
    report['focusFirmware']=args.firmware
+   report['focusCapabilityCheck']=True
    args.validation_report.parent.mkdir(parents=True,exist_ok=True);args.validation_report.write_text(json.dumps(report,indent=2));os.sync()
   print('PASS',('baseline' if args.baseline else 'cooperative'),'driver/fake PTY as nobody: rate ACK',round(latency*1000,2),'ms, synthetic N/stop/S/stop/disconnect; NO physical serial access')
  finally:

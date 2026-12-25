@@ -4,6 +4,7 @@
  const attachMessages={'shared-profile-attach-only':'Este perfil apenas anexa a montagem ja conectada. Nao reconecta dispositivos automaticamente.','connect-one-shared-mount-first':'Conecte uma montagem OnStep no servidor INDI existente antes de anexar.','mount-tracking-active':'Desligue o tracking antes de anexar a sessao.','mount-operation-active':'A montagem esta ocupada; nenhuma conexao foi alterada.','unsupported-shared-mount':'Este modo aceita somente a montagem OnStep existente.'};
  let data=null,pending=false,loading=false,timer=null;
  const messages={'simulator-not-allowed':'Perfil ou dispositivo de simulação bloqueado.',
+  'ekos-start-failed':'O Ekos não iniciou. Confira os equipamentos do perfil.',
   'indi-server-already-running':'Já existe um servidor INDI na porta 7624. Confira o Web Manager antes de iniciar outro.',
   'disable-equipment-first':'Conclua operações e desabilite câmera e montagem antes de encerrar a sessão.',
   'some-devices-not-connected':'Confira os dispositivos pendentes no diagnóstico.',
@@ -36,6 +37,7 @@
    if(value.schemaVersion!==1||value.source!=='ekos-session'||value.realOnly!==true||!Array.isArray(value.profiles))throw Error('Resposta de conexão inválida.');
    value.profiles=value.profiles.filter(p=>p.reason!=='simulator-not-allowed');
    value.focusReady=focus?.source==='ekos-focus'&&focus.simulated===false&&!focus.connectionError&&focus.hardware?.micronsPerStep>0;
+   value.focusReadOnly=value.focusReady&&Boolean(focus.trainError);
    data=value;render();
   }
   catch(error){if($('#session-status'))$('#session-status').textContent=error.message;}
@@ -56,8 +58,8 @@
   const camera=globalThis.cameraControl;
   const status=$('#session-status');
   status.textContent=!data?'Consultando perfis no Pi…':data.error?messages[data.error]||data.error:data.state==='connecting'?'Conectando…':'Ekos '+(['inativo','iniciando','ativo','em erro'][data.ekosStatus]||'indisponível');
-  if(data&&!data.error&&data.state!=='connecting'){
-   const online=[camera?.data?.ready&&!camera.failure&&'Câmera',globalThis.mountControlUI?.connected&&'OnStep',data.focusReady&&'Foco'].filter(Boolean);
+  if(data&&data.state!=='connecting'){
+   const online=[camera?.data?.ready&&!camera.failure&&'Câmera',globalThis.mountControlUI?.connected&&'OnStep',data.focusReady&&(data.focusReadOnly?'Foco (só leitura)':'Foco')].filter(Boolean);
    if(data.ekosStatus===2&&data.selectedProfile)status.textContent+=' · '+data.selectedProfile;
    const details=document.createElement('div');
    details.textContent=online.length?'Disponíveis · '+online.join(' · '):'Aguardando equipamentos';

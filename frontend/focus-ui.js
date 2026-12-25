@@ -78,7 +78,9 @@
  }
  function render(){
   if(!$f('#focus-status'))return;
-  const hw=data?.hardware,configured=Boolean(data?.settings),busy=pending||data?.active||Boolean(press?.job),ready=Boolean(hw?.session&&hw.micronsPerStep>0);
+  const hw=data?.hardware,configured=Boolean(data?.settings),busy=pending||data?.active||Boolean(press?.job);
+  const readOnly=Boolean(hw&&data?.trainError);
+  const ready=Boolean(hw?.session&&hw.micronsPerStep>0&&!readOnly);
   $f('#focus-position').textContent=Number.isFinite(hw?.relative)?hw.relative.toLocaleString('pt-BR',{signDisplay:'exceptZero'}):'—';
   const last=data?.samples?.at(-1)||data?.result,value=daylight()?last?.score:last?.hfr;
   $f('#focus-hfr').parentElement.firstChild.textContent=daylight()?'Nitidez ':'HFR ';
@@ -116,15 +118,15 @@
   $f('#focus-measure').disabled=!cameraReady||busy||hw?.moving||video||blocked;
   $f('#focus-start').disabled=!cameraReady||busy||hw?.moving||video||blocked;
   $f('#focus-stop').disabled=!data?.csrf;
-  $f('#focus-save').disabled=!hw||busy||video||blocked;
+  $f('#focus-save').disabled=!ready||busy||video||blocked;
   $f('#focus-configuration').querySelectorAll('input,select').forEach(el=>el.disabled=busy);
   const states={preparing:'Ajustando foco…',recentering:'Verificando a referência…',moving:'Ajustando foco…',measuring:'Medindo foco…',autofocus:'Ajustando foco…',cancelled:'Foco interrompido.'};
   const quality=(data?.mode||'stars')===mode?data?.result?.quality:null;
   $f('#focus-status').textContent=data?.error==='focus-stop-unconfirmed'?errors[data.error]:note||(data?.error?errors[data.error]||'Não foi possível concluir o foco.':
    data?.active?states[data.state]||'Focando…':quality==='converged'?'Autofoco concluído.':quality==='measured'?'HFR medido; execute o autofoco para buscar o melhor ponto.':
-   !data?'Consultando foco…':foreign?'Aguardando vídeo da câmera neste perfil.':blocked?'Aguarde o fim da operação.':
+   !data?'Consultando foco…':readOnly?'Foco conectado · só leitura. Confira o perfil no Ekos.':foreign?'Aguardando vídeo da câmera neste perfil.':blocked?'Aguarde o fim da operação.':
    autoCenter?'':hw?.position===lower?'No limite inferior. Use +.':hw?.position===upper?'No limite superior. Use −.':'');
-  if(hw&&!note&&!data?.error&&!data?.active&&data?.mode===mode){
+  if(ready&&!note&&!data?.error&&!data?.active&&data?.mode===mode){
    if(quality==='inconclusive')$f('#focus-status').textContent=reasons[data.result.reason]||'Medição inconclusiva.';
    else if(quality==='measured'&&daylight())$f('#focus-status').textContent='Nitidez medida. Valores maiores indicam mais detalhe na mesma cena e região.';
    else if(quality==='converged')$f('#focus-status').textContent='Melhor posição da série '+(data.result.position-hw.position+hw.relative)+' · confirmada com nova foto.';
@@ -138,7 +140,7 @@
  async function refresh(){
   if(reading)return reading;
   reading=(async()=>{
-   const previous=data?.hardware?.session;
+   const previous=data?.hardware?.session,previousTrainError=data?.trainError;
    try{
     const response=await fetch(url(),{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(5000)});
     if(!response.ok)throw Error(response.status===429?'busy':'read');
@@ -149,7 +151,7 @@
     data=data?.csrf?{csrf:data.csrf,active:data.active,state:data.state,error:data.error}:null;
     note=error.message==='busy'?errors.busy:'Sem leitura do foco. Aguardando o Pi.';
    }
-   if(data?.hardware?.session&&previous!==data.hardware.session)fill();
+   if(data?.hardware?.session&&(previous!==data.hardware.session||previousTrainError!==data.trainError))fill();
    render();
   })();
   try{await reading;}finally{reading=null;}

@@ -77,6 +77,14 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
   assert.equal(posts.length,0);
   await value("document.querySelector('#focus-button').click()");
   await until("document.querySelector('#focus-train')?.options.length===1");
+  const originalTrains=focus.trains;
+  focus.trainError='ekos-not-ready';focus.trains=[];
+  await value("focusUI.refresh()");
+  await until("document.querySelector('#focus-status').textContent.includes('leitura')&&document.querySelector('[data-focus-jog=out]').disabled");
+  assert(await value("document.querySelector('#focus-position').textContent==='-50'&&!document.querySelector('#focus-stop').disabled"));
+  focus.trainError=null;focus.trains=originalTrains;
+  await value("focusUI.refresh()");
+  await until("document.querySelector('#focus-train').options.length===1&&!document.querySelector('[data-focus-jog=out]').disabled");
   overload=true;
   await value("cameraControl.failure='busy';Promise.all([focusUI.refresh(),mountControlUI.refresh()])");
   await until("document.querySelector('[data-focus-jog=out]').disabled&&document.querySelector('#focus-status').textContent.includes('ocupado')");

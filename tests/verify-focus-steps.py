@@ -67,7 +67,7 @@ with tempfile.TemporaryDirectory() as tmp, patch('operation_gate.shutting_down',
             fails(c.hardware,'focus-resolution-unavailable')
     # A verified Mid is a change of coordinates, never physical travel.
     original=ch.inventory
-    version='10.30e'
+    version='10.30h'
     def enabled(**kwargs):
         vectors=original()
         for prop,values in [('Firmware Info',dict(Number=version)),
@@ -76,11 +76,23 @@ with tempfile.TemporaryDirectory() as tmp, patch('operation_gate.shutting_down',
             vectors['OnStep',prop]=dict(values=values,state='Ok')
         return vectors
     with patch.object(ch,'inventory',side_effect=enabled):
-        assert c.hardware()['autoCenter']
-        version='10.30g'
-        assert not c.hardware()['canCenter']
-        version='10.30f'
-        assert c.hardware()['autoCenter']
+        for version in ('10.30e','10.30f','10.30h','11.02x',''):
+            assert c.hardware()['autoCenter']
+        with patch.object(c,'native',side_effect=CameraError('ekos-not-ready')):
+            snapshot=c.snapshot()
+            assert snapshot['hardware']['position']==49 and not snapshot['hardware']['canCenter']
+            assert snapshot['trainError']=='ekos-not-ready' and not snapshot['connectionError']
+            assert not snapshot['trains'] and not ch.messages
+        for prop,key,value in [('Foc1Rate','Focus1_2','On'),('Compensation T°','Off','Off'),
+                               ('TELESCOPE_TRACK_STATE','TRACK_ON','On')]:
+            bad=enabled()
+            bad['OnStep',prop]['values'][key]=value
+            with patch.object(ch,'inventory',return_value=bad):
+                assert not c.hardware()['canCenter']
+        bad=enabled()
+        del bad['OnStep','FOCUS_ABORT_MOTION']
+        with patch.object(ch,'inventory',return_value=bad):
+            fails(c.hardware,'focus-resolution-unavailable')
         with patch.object(c,'config',dict(minimum=5,maximum=25000)):
             assert not c.hardware()['autoCenter']
         for origin,sign in [(9,-1),(25000,1)]:

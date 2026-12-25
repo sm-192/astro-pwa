@@ -1702,3 +1702,21 @@ Testes isolados nas versões 10.30e e 10.30f, API, navegador e leituras
 simultâneas passaram. Mantidos o perfil e os seis conjuntos. Sem teste
 físico de movimento ou captura nesta correção. Falta a validação manual
 com vídeo e a lente sob observação. Não movimentar sem autorização individual.
+
+## 25/12/2026 · Leitura de foco após atualizar a OnStepX
+
+O driver da PWA validava apenas 10.30e e 10.30f, deixando a propriedade
+de foco sem escala na 10.30h. Agora verifica o eixo, a escala, os limites
+em duas unidades, a posição e o estado lido. O painel conserva a leitura
+se o Ekos perder os conjuntos ópticos e bloqueia os ajustes nessa condição.
+Testes isolados com 10.30e, 10.30f, 10.30h e uma versão fictícia incluíram
+respostas incompatíveis. O teste do navegador cobriu a recuperação do painel.
+
+Após a recarga autorizada da API e do driver isolado, a ONSTEPX reconectou
+por Bluetooth. Ekos ativo no perfil OnstepX, seis conjuntos preservados.
+Seis consultas válidas ao foco e painel verificado no Edge apenas por GET.
+Posição 0, taxa 3, escala 2 µm por micropasso e faixa de 0 a 25.000.
+A escala difere do trecho de configuração apresentado. Ver docs/FOCO.md.
+A câmera estava indisponível e o controle de apontamento não estava pronto.
+O servidor INDI original foi preservado. Nenhum movimento, captura ou ajuste
+de firmware nesta correção. Testes físicos exigem autorização individual.

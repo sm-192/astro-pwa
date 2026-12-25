@@ -108,12 +108,26 @@ não é reutilizada. Se a resolução mudar, revise e salve novamente.
 
 ## Protocolo e configuração
 
-Atualização de 24/12/2026. As versões 10.30e e 10.30f estão habilitadas
-para a leitura em micropassos e para a recentralização, com as mesmas
-verificações de sessão, limites e parada. Validar ambas com o teste PTY
-usando `--firmware 10.30e` e `--firmware 10.30f`. Outras versões continuam
-bloqueadas. A escala e os limites devem vir da controladora após cada
-conexão. A taxa de 1 a 5 indica uma faixa relativa. A leitura de `:FW#`
+Desde 25/12/2026 o driver valida o protocolo por leitura, sem exigir uma
+versão específica do firmware. A escala e os limites vêm da controladora
+após cada conexão. O driver compara o limite em micropassos de `:Fm#`
+com o limite em µm de `:FM#` usando a escala de `:Fu#` e tolerância de
+arredondamento. Uma resposta inválida impede o uso da amostra. A
+recentralização também requer a opção Mid, compensação de temperatura
+e rastreio desligados, além das verificações de sessão, limites e parada.
+
+Quando o INDI fornece uma posição válida e o Ekos ainda não consegue
+ler os conjuntos ópticos, a API conserva a posição e sinaliza `trainError`.
+A PWA exibe o foco em modo de leitura e mantém a parada disponível.
+Assim que a consulta aos conjuntos volta a funcionar, a lista é recarregada.
+
+Na verificação com a 10.30h a placa informou 2 µm por micropasso e
+limites de 0 a 25.000. O trecho de configuração com 0,125 micropasso/µm
+e curso de 50 mm corresponderia a 8 µm por micropasso e limite de 6.250.
+Confirmar a configuração efetiva antes de usar distâncias em µm para
+calibrar a lente. A PWA usa os valores lidos na conexão.
+
+A taxa de 1 a 5 indica uma faixa relativa. A leitura de `:FW#`
 em µm/s dividida pela de `:Fu#` em µm por micropasso dá a taxa nominal
 em micropassos por segundo. O contador não mede o deslocamento da lente.
 
@@ -130,10 +144,10 @@ ASTROBERRY_FOCUS_MOVE recebe FROM, TARGET, SESSION e TOKEN, reconfere a
 origem e envia `:Fsn#` em micropassos. Exige ACK 1, posição exata e parada.
 `:Frn#` soma ao alvo anterior sem ACK e por isso não é usado. A resolução já
 inclui a subdivisão. Conversão para µm apenas para comparação, sem arredondar
-o destino. Driver sem suporte, firmware diferente, posição fracionária,
+o destino. Driver sem suporte, unidades inconsistentes, posição fracionária,
 escala inválida ou telemetria antiga bloqueiam movimentos da PWA.
 
-Leitura nesta placa com motor parado — 100 micropassos, 200 µm, escala
+Leitura em 22/12/2026 com motor parado — 100 micropassos, 200 µm, escala
 2 µm por micropasso, intervalo 0 a 25.000 e taxa 3 (base). FOCUS_MAX genérico
 indicava 100.000, portanto não é usado como limite. As consultas de parâmetros
 NV em GXA4 não retornaram dados utilizáveis. Zero nesses campos opcionais do

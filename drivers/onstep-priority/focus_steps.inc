@@ -1,4 +1,4 @@
-// OnStepX 10.30e. Included in LX200_OnStep.cpp, using its single serial owner.
+// OnStepX focuser. Included in LX200_OnStep.cpp, using its single serial owner.
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -52,8 +52,9 @@ bool LX200_OnStep::astroFocusCommand(double values[], char *names[], int n)
     // Recheck selected axis, state and position at dispatch. No relative replay.
     char reply[RB_MAX_LEN] = {};
     double current = 0;
-    if (ok) ok = getCommandSingleCharResponse(PortFD,reply,":FA#")==1 && reply[0]=='1' &&
+    if (ok) ok = OSFocuser1 && getCommandSingleCharResponse(PortFD,reply,":FA#")==1 && reply[0]=='1' &&
         getCommandSingleCharErrorOrLongResponse(PortFD,reply,":FT#")==3 && reply[0]=='S' &&
+        reply[1]>='1' && reply[1]<='5' &&
         astroFocusRead(":Fg#",current) && current==from;
     if (ok)
     {
