@@ -2,8 +2,10 @@
 
 ## Operação manual
 
-1. Conecte a OnStep pelo Bluetooth do Pi. Use o perfil Ekos com LX200 OnStep
-   como focador. Na FYSETC E4, o focador 1 corresponde ao eixo 4, saída E0.
+1. Conecte a OnStep pelo Bluetooth do Pi. Na FYSETC E4, o focador 1
+   corresponde ao eixo 4, saída E0. Com o indicador **Foco manual · OnStep**,
+   os botões funcionam pelo INDI mesmo sem a câmera e sem iniciar o Ekos.
+   Para autofoco, use o perfil Ekos com LX200 OnStep como focador e a câmera.
 2. Para acompanhar a imagem, prepare a câmera e abra o Live View da PWA.
    O ajuste manual aceita vídeo recente dessa câmera e desse perfil.
    Também funciona no perfil compartilhado com a câmera desligada e a
@@ -116,10 +118,14 @@ arredondamento. Uma resposta inválida impede o uso da amostra. A
 recentralização também requer a opção Mid, compensação de temperatura
 e rastreio desligados, além das verificações de sessão, limites e parada.
 
-Quando o INDI fornece uma posição válida e o Ekos ainda não consegue
-ler os conjuntos ópticos, a API conserva a posição e sinaliza `trainError`.
-A PWA exibe o foco em modo de leitura e mantém a parada disponível.
-Assim que a consulta aos conjuntos volta a funcionar, a lista é recarregada.
+Quando o INDI fornece uma posição válida e o Ekos não fornece os conjuntos
+ópticos, a API conserva a posição e sinaliza `trainError`. Desde 26/12/2026
+`hardware.directManual` permite o ajuste manual quando o KStars está ausente
+ou o Ekos está parado ou falhou ao iniciar e o agendador está ocioso.
+O servidor verifica o estado da montagem, rastreio desligado, foco parado
+e ausência de vídeo e captura. Repete a verificação a cada trecho do gesto.
+Sem essas condições, o painel mantém a leitura e a parada. Uma sessão ativa
+continua usando as verificações do perfil, inclusive no Live View.
 
 Na verificação com a 10.30h a placa informou 2 µm por micropasso e
 limites de 0 a 25.000. O trecho de configuração com 0,125 micropasso/µm

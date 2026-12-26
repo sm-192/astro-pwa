@@ -79,7 +79,7 @@
  function render(){
   if(!$f('#focus-status'))return;
   const hw=data?.hardware,configured=Boolean(data?.settings),busy=pending||data?.active||Boolean(press?.job);
-  const readOnly=Boolean(hw&&data?.trainError);
+  const readOnly=Boolean(hw&&data?.trainError&&!hw.directManual);
   const ready=Boolean(hw?.session&&hw.micronsPerStep>0&&!readOnly);
   $f('#focus-position').textContent=Number.isFinite(hw?.relative)?hw.relative.toLocaleString('pt-BR',{signDisplay:'exceptZero'}):'—';
   const last=data?.samples?.at(-1)||data?.result,value=daylight()?last?.score:last?.hfr;
@@ -118,14 +118,14 @@
   $f('#focus-measure').disabled=!cameraReady||busy||hw?.moving||video||blocked;
   $f('#focus-start').disabled=!cameraReady||busy||hw?.moving||video||blocked;
   $f('#focus-stop').disabled=!data?.csrf;
-  $f('#focus-save').disabled=!ready||busy||video||blocked;
+  $f('#focus-save').disabled=!ready||!data?.trains?.length||busy||video||blocked;
   $f('#focus-configuration').querySelectorAll('input,select').forEach(el=>el.disabled=busy);
   const states={preparing:'Ajustando foco…',recentering:'Verificando a referência…',moving:'Ajustando foco…',measuring:'Medindo foco…',autofocus:'Ajustando foco…',cancelled:'Foco interrompido.'};
   const quality=(data?.mode||'stars')===mode?data?.result?.quality:null;
   $f('#focus-status').textContent=data?.error==='focus-stop-unconfirmed'?errors[data.error]:note||(data?.error?errors[data.error]||'Não foi possível concluir o foco.':
    data?.active?states[data.state]||'Focando…':quality==='converged'?'Autofoco concluído.':quality==='measured'?'HFR medido; execute o autofoco para buscar o melhor ponto.':
    !data?'Consultando foco…':readOnly?'Foco conectado · só leitura. Confira o perfil no Ekos.':foreign?'Aguardando vídeo da câmera neste perfil.':blocked?'Aguarde o fim da operação.':
-   autoCenter?'':hw?.position===lower?'No limite inferior. Use +.':hw?.position===upper?'No limite superior. Use −.':'');
+   !autoCenter&&hw?.position===lower?'No limite inferior. Use +.':!autoCenter&&hw?.position===upper?'No limite superior. Use −.':hw?.directManual?'Foco manual · OnStep':'');
   if(ready&&!note&&!data?.error&&!data?.active&&data?.mode===mode){
    if(quality==='inconclusive')$f('#focus-status').textContent=reasons[data.result.reason]||'Medição inconclusiva.';
    else if(quality==='measured'&&daylight())$f('#focus-status').textContent='Nitidez medida. Valores maiores indicam mais detalhe na mesma cena e região.';

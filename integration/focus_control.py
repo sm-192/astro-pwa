@@ -159,6 +159,7 @@ class FocusController:
         self.hold_deadline = 0
         self.hold_sequence = 0
         self.active = False
+        self.direct_job = False
         self.state, self.error, self.result = 'idle', None, None
         self.samples, self.requests = [], {}
         self.job = None
@@ -265,11 +266,47 @@ class FocusController:
         limits = self.config
         auto_center = (can_center and maximum-minimum >= 600 and
                        (not limits or (limits['minimum'],limits['maximum']) == (minimum,maximum)))
-        return dict(focuser=name, autoCenter=auto_center, position=at, minimum=minimum, maximum=maximum, moving=moving,
+        # Independent of the Ekos Focus module. Require positive idle
+        # telemetry for the shared controller, including both motion axes.
+        idle_states = ('Idle', 'Ok')
+        direct_idle = (
+            group('CONNECTION')['state']=='Ok' and
+            group('ASTROBERRY_POLLING')['values'].get('STATE')=='ready' and
+            all(group(p)['state'] in idle_states for p in (
+                'TELESCOPE_MOTION_NS','TELESCOPE_MOTION_WE','TELESCOPE_TRACK_STATE',
+                'EQUATORIAL_EOD_COORD','TELESCOPE_PARK','TELESCOPE_HOME')) and
+            group('TELESCOPE_TRACK_STATE')['values'].get('TRACK_ON')=='Off' and
+            all(group('TELESCOPE_MOTION_'+axis)['values'].get('MOTION_'+direction)=='Off'
+                for axis, direction in [('NS','NORTH'),('NS','SOUTH'),('WE','WEST'),('WE','EAST')]) and
+            not conflict and not moving and
+            all(v['state'] in idle_states and v['values'].get('STREAM_ON','Off')=='Off'
+                for (_,p),v in vectors.items() if p in ('CCD_EXPOSURE','CCD_VIDEO_STREAM',
+                    'ABS_ROTATOR_ANGLE','REL_FOCUS_POSITION','FOCUS_ABORT_MOTION')))
+        return dict(focuser=name, directIdle=direct_idle, autoCenter=auto_center, position=at, minimum=minimum, maximum=maximum, moving=moving,
                     canCenter=can_center, centerState=mid['state'],
                     relative=relative, session=session, micronsPerStep=unit, rate=rate, stamp=stamp,
                     token=token, acknowledgement=ack['state'],
                     conflict=bool(conflict), cameras=cameras)
+
+    def direct_manual(self, hw):
+        if not hw.get('directIdle'):
+            return False
+        try:
+            if self.idle(True) is not None:
+                return False
+            import dbus
+            with closing(dbus.SessionBus(private=True)) as bus:
+                if not bus.name_has_owner('org.kde.kstars'):
+                    return True
+                owner = bus.get_name_owner('org.kde.kstars')
+                def read(suffix, key):
+                    obj = bus.get_object(owner, '/KStars/Ekos'+suffix, introspect=False)
+                    return int(obj.Get('org.kde.kstars.Ekos'+suffix.replace('/','.'), key,
+                                       dbus_interface='org.freedesktop.DBus.Properties', timeout=1))
+                return (read('', 'ekosStatus') in (0,3) and read('/Scheduler','status')==0
+                        and bus.get_name_owner('org.kde.kstars')==owner)
+        except Exception:
+            return False
 
     def snapshot(self):
         # Never initialize a train, connect a device, take an image, or reuse cached readiness.
@@ -286,7 +323,10 @@ class FocusController:
                     trains = native.trains()
             except Exception as e:
                 train_error = e.code if isinstance(e, CameraError) else 'focus-unavailable'
-                hardware = dict(hardware,canCenter=False,autoCenter=False)
+                if not (self.active and self.direct_job) and not self.direct_manual(hardware):
+                    hardware = dict(hardware,canCenter=False,autoCenter=False)
+                else:
+                    hardware = dict(hardware,directManual=True)
         with self.lock:
             return dict(schemaVersion=2, source='ekos-focus', simulated=False,
                         state=self.state, active=self.active,
@@ -387,6 +427,10 @@ class FocusController:
                     except Exception:
                         self.error = 'focus-stop-unconfirmed'
                         raise CameraError(self.error) from None
+                    if self.direct_manual(self.hardware(hw['focuser'])):
+                        self.marker.unlink(missing_ok=True)
+                        self.error = None
+                        return dict(accepted=True, job=self.job)
                     native = self.native()
                     try:
                         stream=self.idle(True)
@@ -465,6 +509,7 @@ class FocusController:
                     self.config = value
                 return dict(accepted=True)
             config=copy.deepcopy(self.config)
+            direct = action in ('nudge','jog','hold','recenter') and self.direct_manual(observed)
             if action=='recenter':
                 if body['confirmCenter'] is not True or type(body['position']) is not int or body['position']!=observed['position']:
                     raise CameraError('focus-center-confirmation',400)
@@ -474,9 +519,9 @@ class FocusController:
                     if config:raise CameraError('invalid-focus-settings',400)
                     integer(body['steps'],1,300)
                 hw=self.hardware()
-                native=self.native()
+                native=None if direct else self.native()
                 try:
-                    trains=native.trains()
+                    trains=[] if direct else native.trains()
                     if len(trains)>1:
                         from ekos_session import SessionBus,profiles
                         bus=SessionBus();bus.bind()
@@ -484,7 +529,8 @@ class FocusController:
                         primary=bus.active_camera_record(profiles())['trainId']
                         trains=[t for t in trains if t['id']==primary]
                         if not trains:raise CameraError('focus-train-unavailable')
-                finally:native.close()
+                finally:
+                    if native:native.close()
                 if len(trains)>1 or trains and trains[0]['focuser']!=hw['focuser']:raise CameraError('focus-train-unavailable')
                 t=trains[0] if trains else dict(id=None,focuser=hw['focuser'],camera=None)
                 # Controller limits only; not a saved or inferred lens calibration.
@@ -495,6 +541,7 @@ class FocusController:
             if config['micronsPerStep'] != observed['micronsPerStep']:
                 raise CameraError('focus-scale-changed')
             config['session'] = observed['session']
+            config['direct'] = direct
             config['expected'] = observed['position']
             if action in ['jog','nudge','hold']:
                 if body['direction'] not in ['in', 'out']:
@@ -509,6 +556,7 @@ class FocusController:
                 except (KeyError, TypeError, ValueError):
                     raise CameraError('invalid-focus-settings', 400) from None
             self.active_name = config['focuser']
+            self.direct_job = direct
             self.cancel.clear()
             self.active, self.state, self.error, self.result = True, 'preparing', None, None
             self.samples, self.job = [], key
@@ -567,32 +615,39 @@ class FocusController:
             self.verify_position(config, hw)
             if config['minimum']<hw['minimum'] or config['maximum'] > hw['maximum'] or not config['minimum'] <= hw['position'] <= config['maximum']:
                 raise CameraError('focus-limit-exceeded')
-            native = self.native()
-            if stream and (native.owner!=stream[1][0] or preview not in hw['cameras']):
-                raise CameraError('focus-preview-unavailable')
-            if manual and config['train'] is None:
-                if preview:native.manual_idle(name,preview)
-                else:native.manual_idle(name)
-                self.native_owner,self.train_name=native.owner,None
+            direct = manual and config.get('direct',False)
+            if direct:
+                if stream or not self.direct_manual(hw):
+                    raise CameraError('equipment-operation-active')
             else:
-                if preview:native.idle(preview)
-                elif manual and not hw['cameras']:native.idle(standalone=name)
-                else:native.idle()
-                trains = native.trains()
-                train = next((t for t in trains if t['id'] == config['train'] and t['focuser'] == name), None)
-                if not train or native.state(train['name']) not in TERMINAL:
-                    raise CameraError('focus-train-unavailable')
-                if preview and (train['camera']!=preview or config['camera']!=preview):
+                native = self.native()
+                if stream and (native.owner!=stream[1][0] or preview not in hw['cameras']):
                     raise CameraError('focus-preview-unavailable')
-                self.native_owner, self.train_name = native.owner, train['name']
-            if int(native.prop('/KStars/Ekos/Scheduler', 'org.kde.kstars.Ekos.Scheduler', 'status')) != 0:
-                raise CameraError('scheduler-not-idle')
+                if manual and config['train'] is None:
+                    if preview:native.manual_idle(name,preview)
+                    else:native.manual_idle(name)
+                    self.native_owner,self.train_name=native.owner,None
+                else:
+                    if preview:native.idle(preview)
+                    elif manual and not hw['cameras']:native.idle(standalone=name)
+                    else:native.idle()
+                    trains = native.trains()
+                    train = next((t for t in trains if t['id'] == config['train'] and t['focuser'] == name), None)
+                    if not train or native.state(train['name']) not in TERMINAL:
+                        raise CameraError('focus-train-unavailable')
+                    if preview and (train['camera']!=preview or config['camera']!=preview):
+                        raise CameraError('focus-preview-unavailable')
+                    self.native_owner, self.train_name = native.owner, train['name']
+                if int(native.prop('/KStars/Ekos/Scheduler', 'org.kde.kstars.Ekos.Scheduler', 'status')) != 0:
+                    raise CameraError('scheduler-not-idle')
             if self.cancel.is_set() or shutting_down():
                 raise CameraError('cancelled')
             if action=='recenter':
                 current = self.hardware(name)
                 self.verify_position(config,current)
                 self.check_center(current,config)
+                if direct and not self.direct_manual(current):
+                    raise CameraError('equipment-operation-active')
                 if self.idle(True)!=stream:
                     raise CameraError('focus-preview-unavailable')
                 self.state='recentering'
@@ -620,6 +675,8 @@ class FocusController:
                         raise CameraError('cancelled')
             while action in ['jog','nudge','hold']:
                 hw=self.hardware(name)
+                if direct and not self.direct_manual(hw):
+                    raise CameraError('equipment-operation-active')
                 if hw['moving'] or hw['conflict'] or not config['minimum']<=hw['position']<=config['maximum']:
                     raise CameraError('equipment-operation-active')
                 sign = 1 if body['direction'] == 'out' else -1
@@ -642,6 +699,8 @@ class FocusController:
                                 raise CameraError('cancelled')
                     hw = self.hardware(name)
                     self.verify_position(config, hw)
+                    if direct and not self.direct_manual(hw):
+                        raise CameraError('equipment-operation-active')
                     if not hw['canCenter']:
                         raise CameraError('focus-center-unavailable')
                 if action == 'hold':

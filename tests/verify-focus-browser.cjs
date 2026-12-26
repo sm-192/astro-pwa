@@ -82,6 +82,11 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
   await value("focusUI.refresh()");
   await until("document.querySelector('#focus-status').textContent.includes('leitura')&&document.querySelector('[data-focus-jog=out]').disabled");
   assert(await value("document.querySelector('#focus-position').textContent==='-50'&&!document.querySelector('#focus-stop').disabled"));
+  focus.hardware.directManual=true;
+  await value("focusUI.refresh()");
+  await until("document.querySelector('#focus-status').textContent.includes('Foco manual')&&[...document.querySelectorAll('[data-focus-jog]')].every(e=>!e.disabled)");
+  assert(await value("['start','measure','save'].every(k=>document.querySelector('#focus-'+k).disabled)&&!document.querySelector('#focus-stop').disabled"));
+  delete focus.hardware.directManual;
   focus.trainError=null;focus.trains=originalTrains;
   await value("focusUI.refresh()");
   await until("document.querySelector('#focus-train').options.length===1&&!document.querySelector('[data-focus-jog=out]').disabled");

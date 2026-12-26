@@ -37,7 +37,7 @@
    if(value.schemaVersion!==1||value.source!=='ekos-session'||value.realOnly!==true||!Array.isArray(value.profiles))throw Error('Resposta de conexão inválida.');
    value.profiles=value.profiles.filter(p=>p.reason!=='simulator-not-allowed');
    value.focusReady=focus?.source==='ekos-focus'&&focus.simulated===false&&!focus.connectionError&&focus.hardware?.micronsPerStep>0;
-   value.focusReadOnly=value.focusReady&&Boolean(focus.trainError);
+   value.focusReadOnly=value.focusReady&&Boolean(focus.trainError&&!focus.hardware.directManual);
    data=value;render();
   }
   catch(error){if($('#session-status'))$('#session-status').textContent=error.message;}

@@ -1720,3 +1720,14 @@ A escala difere do trecho de configuração apresentado. Ver docs/FOCO.md.
 A câmera estava indisponível e o controle de apontamento não estava pronto.
 O servidor INDI original foi preservado. Nenhum movimento, captura ou ajuste
 de firmware nesta correção. Testes físicos exigem autorização individual.
+
+## 26/12/2026 · Ajuste manual sem a Canon
+
+O Ekos falhou ao iniciar o perfil OnstepX sem a DSLR e deixou o módulo
+de foco indisponível. O ajuste manual agora usa o canal INDI da OnStep
+com as verificações descritas em docs/FOCO.md. Medição por captura e
+autofoco ainda exigem câmera e Ekos. Backup conferido no Pi em
+`backups/foco-direto-20261226-031929-xu0Cvw`. Somente a API foi recarregada.
+Seis testes Python, teste de navegador isolado e verificação de assets
+passaram. Na PWA do Pi, Edge confirmou por GET a posição 0, os dois sentidos
+habilitados e o autofoco desabilitado. Nenhum movimento ou disparo físico.

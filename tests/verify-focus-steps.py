@@ -3,7 +3,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import patch, MagicMock
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'integration'))
@@ -107,6 +107,42 @@ with tempfile.TemporaryDirectory() as tmp, patch('operation_gate.shutting_down',
             assert c.hardware()['relative']==before['relative'] and config['expected']==12500
             ch.steps['POSITION']+=sign
             assert c.hardware()['relative']==before['relative']+sign
+    # Missing Ekos Focus module after a DSLR startup failure. Exercise the
+    # real request worker with an in-memory channel and no hardware lease.
+    import threading
+    from types import SimpleNamespace
+    vectors=enabled()
+    for p,v in [('ASTROBERRY_POLLING',dict(STATE='ready')),
+                ('TELESCOPE_MOTION_NS',dict(MOTION_NORTH='Off',MOTION_SOUTH='Off')),
+                ('TELESCOPE_MOTION_WE',dict(MOTION_WEST='Off',MOTION_EAST='Off')),
+                ('TELESCOPE_HOME',{}),('TELESCOPE_PARK',{}),('EQUATORIAL_EOD_COORD',{})]:
+        vectors['OnStep',p]=dict(values=v,state='Ok')
+    cam=SimpleNamespace(lock=threading.Lock(),live=None,pending=None,run=None)
+    dbus=MagicMock()
+    status=dict(ekosStatus=3,status=0)
+    dbus.SessionBus.return_value.get_object.return_value.Get.side_effect=lambda _,k,**kw:status[k]
+    direct=FocusController(OperationGate(),cam,ch,native=MagicMock(side_effect=CameraError('ekos-not-ready')),
+                           lease=MagicMock(),settings=Path(tmp)/'direct.json')
+    ch.steps.update(POSITION=500,STAMP=int(time.monotonic()*1000))
+    with patch.dict(sys.modules,{'dbus':dbus}),patch.object(ch,'inventory',return_value=vectors),patch.object(direct,'wait_target'):
+        assert direct.snapshot()['hardware']['directManual']
+        for k,v in [('ekosStatus',1),('ekosStatus',2),('status',1)]:
+            with patch.dict(status,{k:v}):
+                assert not direct.snapshot()['hardware'].get('directManual')
+        for p in ['TELESCOPE_HOME','TELESCOPE_MOTION_NS','TELESCOPE_TRACK_STATE']:
+            with patch.dict(vectors['OnStep',p],state='Busy'):
+                assert not direct.snapshot()['hardware'].get('directManual')
+        with patch.object(cam,'pending',True):
+            assert not direct.snapshot()['hardware'].get('directManual')
+        direct.native.reset_mock()
+        for direction,target in [('in',490),('out',510)]:
+            direct.command('nudge',dict(requestId='direct-test-focus-'+direction,session=123,steps=10,direction=direction))
+            for _ in range(200):
+                if not direct.active:break
+                time.sleep(.005)
+            assert direct.state=='complete',direct.error
+            assert len(ch.messages)==1 and 'name="TARGET">'+str(target)+'<' in ch.messages.pop()
+        direct.native.assert_not_called()
     ch.steps.update(POSITION=49,UM_PER_STEP=.125,SESSION=124)
     assert c.hardware()['relative']==0
     fails(lambda:c.command('zero',dict(zero,requestId='focus-test-zero-0002')),'focus-ownership-lost')
