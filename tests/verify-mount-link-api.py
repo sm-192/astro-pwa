@@ -22,6 +22,12 @@ try:
  with patch.object(api.MOUNT_LINK,'command',return_value={'ok':True}) as command:
   assert call('/pwa/bridge/mount-link/jog','POST',headers,body)[0]==200
   command.assert_called_once_with('jog',json.loads(body));command.reset_mock()
+  for action in ['forget','repair']:
+   request=json.dumps(dict(requestId='fixture-renew-000001',confirmed=True,address='00:00:00:00:00:02')).encode()
+   path='/pwa/bridge/mount-link/'+action
+   assert call(path,'POST',dict(headers,Origin='https://foreign.invalid'),request)[0]==403
+   assert call(path,'POST',headers,request)[0]==200
+   command.assert_called_once_with(action,json.loads(request));command.reset_mock()
   zero=json.dumps(dict(requestId='fixture-zero-api-00001',zeroConfirm='DEFINIR ZERO',epoch=1)).encode()
   assert call('/pwa/bridge/mount-link/rotator-zero','POST',headers,zero)[0]==200
   command.assert_called_once_with('rotator-zero',json.loads(zero));command.reset_mock()

@@ -101,6 +101,14 @@ def execute(action,data,bus):
     if address is not None and not re.fullmatch(r'(?:[0-9A-F]{2}:){5}[0-9A-F]{2}',address):raise ValueError('invalid-address')
     path,device=select(objects,address)
     props=dbus.Interface(bus.get_object(BLUEZ,path),'org.freedesktop.DBus.Properties')
+    if action=='forget':
+        if not address or not device.get('Paired'):raise ValueError('select-one-onstepx')
+        if device.get('Connected'):raise ValueError('disconnect-onstep-first')
+        adapter.RemoveDevice(dbus.ObjectPath(path),timeout=5)
+        result=status(bus)
+        if any(d['address']==address and d['paired'] for d in result['devices']):
+            raise ValueError('forget-unconfirmed')
+        return result
     if action=='pair':
         pin=data.get('pin','')
         if not isinstance(pin,str) or len(pin)>16 or any(ord(x)<32 or ord(x)>126 for x in pin):raise ValueError('invalid-pin')
@@ -127,7 +135,7 @@ def execute(action,data,bus):
 
 def main():
     try:
-        if len(sys.argv)!=2 or sys.argv[1] not in ['status','scan','pair','bind','disconnect']:raise ValueError('action-denied')
+        if len(sys.argv)!=2 or sys.argv[1] not in ['status','scan','pair','forget','bind','disconnect']:raise ValueError('action-denied')
         raw=sys.stdin.buffer.read(4097)
         if len(raw)>4096:raise ValueError('request-too-large')
         data=json.loads(raw or b'{}')

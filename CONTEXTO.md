@@ -1731,3 +1731,17 @@ autofoco ainda exigem câmera e Ekos. Backup conferido no Pi em
 Seis testes Python, teste de navegador isolado e verificação de assets
 passaram. Na PWA do Pi, Edge confirmou por GET a posição 0, os dois sentidos
 habilitados e o autofoco desabilitado. Nenhum movimento ou disparo físico.
+
+## 27/12/2026 · Renovar pareamento após atualizar a ONSTEPX
+
+Painel Bluetooth com Esquecer dispositivo e Parear novamente. Desconectar
+antes de confirmar. O Pi remove só a ONSTEPX selecionada. Na renovação
+busca e pareia o mesmo endereço, sem conectar a montagem automaticamente.
+Se a redescoberta falhar, usar Buscar e Parear. Backup verificado no Pi
+em backups/bt-20261228-014445-SEQU1G. API e serviço astro-mount-link
+recarregados ociosos. Vínculo preservado e API reassociada ao Ekos ativo.
+Testes de seleção, HTTP, proteção de parada e Edge com dispositivos fictícios.
+Validação de remoção física pelo painel pendente. Nenhum movimento enviado.
+Foco com ACK Ok e posição relativa +150 antes da recarga. A escala de
+2 µm por micropasso continua divergente do trecho do Config.h. Corrente
+e subdivisão efetivas não disponíveis. A leitura não confirma giro da lente.

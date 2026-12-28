@@ -93,7 +93,7 @@ def main():
                 raw=self.rfile.readline(4097)
                 if len(raw)>4096 or not raw.endswith(b'\n'):raise ValueError('invalid-request')
                 body=json.loads(raw);action=body.get('action');data=body.get('data',{})
-                if set(body)-{'action','data'} or action not in ['status','scan','pair','bind','disconnect','lease','lease-stop','lease-activate']:raise ValueError('action-denied')
+                if set(body)-{'action','data'} or action not in ['status','scan','pair','forget','bind','disconnect','lease','lease-stop','lease-activate']:raise ValueError('action-denied')
                 if not isinstance(data,dict):raise ValueError('invalid-request')
                 if action=='lease':
                     value=register_lease(data)

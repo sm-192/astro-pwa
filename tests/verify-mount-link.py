@@ -20,6 +20,21 @@ rejects(lambda:select(objects),'select-one-onstepx')
 objects['/onstep']={'org.bluez.Device1':{'Name':'ONSTEPX','Address':'00:00:00:00:00:02'}}
 assert select(objects)[0]=='/onstep'
 rejects(lambda:select(objects,'00:00:00:00:00:01'),'select-one-onstepx')
+import mount_bluetooth as bt
+objects['/adapter']={'org.bluez.Adapter1':{}}
+target=objects['/onstep']['org.bluez.Device1']
+target.update(Paired=True,Connected=True)
+blue=Mock();blue.ObjectPath=str
+adapter=blue.Interface.return_value
+with patch.dict(sys.modules,{'dbus':blue}),patch.object(bt,'managed',return_value=objects),patch.object(bt,'status',return_value={'devices':[]}):
+ def forget(body):return bt.execute('forget',body,Mock())
+ rejects(lambda:forget({'address':target['Address']}),'disconnect-onstep-first')
+ rejects(lambda:forget({'address':'00:00:00:00:00:01'}),'select-one-onstepx')
+ target['Connected']=False
+ rejects(lambda:forget({}),'select-one-onstepx')
+ adapter.RemoveDevice.assert_not_called()
+ forget({'address':target['Address']})
+ adapter.RemoveDevice.assert_called_once_with('/onstep',timeout=5)
 
 def inventory(**kwargs):
  v={}
@@ -96,6 +111,27 @@ def command(action,**body):
  counter+=1;return link.command(action,dict(requestId=f'fixture-{counter:020}',**body))
 with patch('mount_link.shutting_down',return_value=False),patch('mount_link.inventory',return_value={}):
  assert not native.calls,'opening control sent motion'
+ address='00:00:00:00:00:02'
+ rejects(lambda:command('forget',address=address),'invalid-request')
+ rejects(lambda:command('repair',confirmed=True,address=address,pin='x'*17),'invalid-request')
+ command('forget',confirmed=True,address=address)
+ assert link.worker_done.wait(2) and link.error=='disconnect-onstep-first'
+ link.helper.assert_not_called()
+ native.connected=False
+ device=dict(address=address,name='ONSTEPX',trusted=True,paired=True)
+ link.helper.side_effect=[{},dict(devices=[dict(device,address='00:00:00:00:00:03')])]
+ command('repair',confirmed=True,address=address)
+ assert link.worker_done.wait(2) and link.error=='onstep-not-rediscovered'
+ assert link.helper.call_count==2
+ link.helper.reset_mock()
+ link.helper.side_effect=[{},dict(devices=[device]),dict(devices=[device]),{}]
+ command('repair',confirmed=True,address=address)
+ assert link.worker_done.wait(2) and not link.error
+ command('forget',confirmed=True,address=address)
+ assert link.worker_done.wait(2) and not link.error
+ assert [c.args for c in link.helper.call_args_list]==[('forget',dict(address=address)),('scan',),('pair',dict(address=address,pin='')),('forget',dict(address=address))]
+ assert not native.calls
+ link.helper.side_effect=None;link.helper.reset_mock();native.connected=True
  command('jog',direction='north',rate=0);assert link.worker_done.wait(2) and not link.error
  assert ('move','north',0) in native.calls,'connected mount required unlocking'
  native.connected=False;rejects(lambda:command('jog',direction='east',rate=0),'connect-mount-first');native.connected=True

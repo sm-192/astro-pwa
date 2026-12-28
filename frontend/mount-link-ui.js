@@ -3,6 +3,10 @@
 (function(){
  let data=null,pending=false,reading=null,switching=false,csrf='',intent=0,readEpoch=0,view='bluetooth';
  const labels={'bluetooth-unavailable':'Bluetooth indisponível no Pi.','pair-onstepx-first':'Pareie a ONSTEPX primeiro.',
+  'disconnect-onstep-first':'Desconecte a montagem antes de alterar o pareamento.',
+  'forget-unconfirmed':'Não foi possível confirmar a remoção. Consulte a lista.',
+  'onstep-not-rediscovered':'Vínculo removido. Ligue a ONSTEPX e use Buscar e Parear.',
+  'pairing-timeout':'Tempo esgotado. Busque a ONSTEPX e tente parear novamente.',
   'select-one-onstepx':'Selecione uma ONSTEPX encontrada.','pairing-failed':'Pareamento falhou. Confira o PIN e a controladora.',
   'mount-stop-unconfirmed':'Parada não confirmada. Confira os motores e a controladora.',
   'mount-worker-stop-unconfirmed':'O comando anterior ainda não encerrou. Use Parar tudo e confira os motores.',
@@ -38,7 +42,16 @@
    if(devices.some(d=>d.address===selected))select.value=selected;
    select.dataset.devices=JSON.stringify(devices.map(d=>[d.address,d.paired,d.connected]));
   }
-  $('#link-scan').disabled=working;$('#link-pair').disabled=working||!devices.length||n?.connected;
+  const device=devices.find(d=>d.address===select.value);
+  const locked=working||!device||!n||n.connected||device.connected;
+  select.disabled=working;
+  $('#link-scan').disabled=working;
+  $('#link-pair').textContent=device?.paired?'Parear novamente':'Parear';
+  $('#link-pair').disabled=locked;
+  $('#link-forget').hidden=!device?.paired;
+  $('#link-forget').disabled=locked;
+  if(['repair','forget'].includes(data?.state))$('#link-status').textContent=({forgetting:'Removendo vínculo…',scanning:'Buscando a mesma ONSTEPX…',pairing:'Pareando…'})[data.phase]||'Atualizando vínculo…';
+  else if(device?.paired&&n?.connected&&!data.error)$('#link-native').textContent='Desconecte a montagem para alterar o pareamento.';
   $('#link-connect').disabled=working||!devices.some(d=>d.address===select.value&&d.paired);
   $('#link-disconnect').disabled=working||!n?.connected;
   }
@@ -109,7 +122,7 @@
   view=mode;
   const transport='<label>Controladora<select id="link-device"></select></label><div class="capture-actions"><button id="link-scan">Buscar ONSTEPX</button><button id="link-pair">Parear</button></div>'+
    '<label>PIN Bluetooth, se necessário<input id="link-pin" type="password" maxlength="16" autocomplete="off" placeholder="PIN da controladora"></label>'+
-   '<div class="capture-actions"><button id="link-connect" class="green">Conectar montagem</button><button id="link-disconnect">Desconectar</button></div>';
+   '<div class="capture-actions"><button id="link-connect" class="green">Conectar montagem</button><button id="link-disconnect">Desconectar</button></div><button id="link-forget" hidden>Esquecer dispositivo</button>';
   const motors='<button id="link-open-bluetooth">Abrir conexão Bluetooth</button>'+
    '<fieldset><legend>Motores</legend>'+
    '<div class="capture-grid"><label>Velocidade<select id="link-rate"></select></label><label>Duração do pulso<select id="link-duration"><option value="0.4">0,4 s</option><option value="1">1 s</option><option value="2">2 s</option><option value="30">30 s</option></select></label></div><div class="link-axes"><span>RA</span><button data-link-direction="east">Leste</button><button data-link-direction="west">Oeste</button><span>DEC</span><button data-link-direction="north">Norte</button><button data-link-direction="south">Sul</button></div>'+
@@ -120,7 +133,24 @@
     $('#utility-panel').classList.add('capture-panel','mount-link-panel');
     if(view==='bluetooth'){
     $('#link-scan').onclick=()=>command('scan');
-    $('#link-pair').onclick=()=>{const pin=$('#link-pin').value;$('#link-pin').value='';command('pair',{address:$('#link-device').value,pin});};
+    $('#link-device').onchange=()=>{$('#link-pin').value='';render();};
+    function changeBond(forget){
+     const address=$('#link-device').value;
+     const device=data?.bluetooth?.devices.find(d=>d.address===address);
+     if(!device||device.connected||data.native?.connected||forget&&!device.paired)return;
+     const action=forget?'forget':device.paired?'repair':'pair';
+     const body={address};
+     if(device.paired){
+      const message=forget?'Esquecer esta ONSTEPX?':'Remover o vínculo atual e parear novamente? Mantenha a ONSTEPX ligada e próxima.';
+      if(!window.confirm(message+'\nONSTEPX · '+address.slice(-8)))return;
+      body.confirmed=true;
+     }
+     if(!forget)body.pin=$('#link-pin').value;
+     $('#link-pin').value='';
+     command(action,body);
+    }
+    $('#link-pair').onclick=()=>changeBond(false);
+    $('#link-forget').onclick=()=>changeBond(true);
     $('#link-connect').onclick=()=>command('connect',{address:$('#link-device').value});
     $('#link-disconnect').onclick=()=>command('disconnect',{address:$('#link-device').value});
     }else{
@@ -136,7 +166,7 @@
  $('#mount-link-button').addEventListener('click',()=>open('bluetooth'));
  $('#mount-button').addEventListener('click',event=>{event.preventDefault();event.stopImmediatePropagation();mountControlUI.open();},true);
  setInterval(()=>{if($('#link-status')&&!$('#utility-panel').hidden)refresh();},1500);
- function leave(){intent++;if(pending||switching||['jog','tracking'].includes(data?.state))command('stop');}
+ function leave(){intent++;if((view==='motors'&&pending)||switching||['jog','tracking'].includes(data?.state))command('stop');}
  let panelWasOpen=false;
  const panelObserver=new MutationObserver(()=>{
   const isOpen=Boolean($('#link-status'))&&!$('#utility-panel').hidden;

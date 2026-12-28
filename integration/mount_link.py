@@ -287,9 +287,18 @@ class MountLink:
         if any(p=='CCD_EXPOSURE' and v['state']=='Busy' for (_,p),v in vectors.items()):raise CameraError('capture-active')
         if any(p=='ABS_ROTATOR_ANGLE' and v['state']=='Busy' for (_,p),v in vectors.items()):raise CameraError('equipment-operation-active')
     def command(self,action,body):
-        if action not in ['scan','pair','connect','disconnect','arm','release','jog','tracking','stop','rotator-arm','rotator-rotate','rotator-zero']:raise CameraError('action-denied',404)
+        if action not in ['scan','pair','forget','repair','connect','disconnect','arm','release','jog','tracking','stop','rotator-arm','rotator-rotate','rotator-zero']:raise CameraError('action-denied',404)
         if not isinstance(body,dict) or not re.fullmatch(r'[a-zA-Z0-9-]{16,80}',str(body.get('requestId',''))):raise CameraError('invalid-request',400)
         allowed={'requestId','address','pin'} if action in ['pair','connect','disconnect'] else {'requestId','benchConfirm','epoch'} if action=='arm' else {'requestId','rotatorConfirm','epoch'} if action=='rotator-arm' else {'requestId','zeroConfirm','epoch'} if action=='rotator-zero' else {'requestId','angle','epoch'} if action=='rotator-rotate' else {'requestId','direction','rate','duration','epoch','recoveryConfirm'} if action=='jog' else {'requestId','epoch'} if action=='tracking' else {'requestId','keepEnabled'} if action=='stop' else {'requestId'}
+        if action in ('forget','repair'):
+            allowed={'requestId','address','confirmed'}
+            if action=='repair':allowed.add('pin')
+            address=body.get('address')
+            pin=body.get('pin','')
+            if (body.get('confirmed') is not True or not isinstance(address,str)
+                    or not re.fullmatch(r'(?:[0-9A-F]{2}:){5}[0-9A-F]{2}',address)
+                    or not isinstance(pin,str) or not re.fullmatch(r'[ -~]{0,16}',pin)):
+                raise CameraError('invalid-request',400)
         if set(body)-allowed:raise CameraError('invalid-request',400)
         if action=='jog' and 'recoveryConfirm' in body and body['recoveryConfirm']!='RECUPERAR MERIDIANO':raise CameraError('invalid-request',400)
         if action=='jog' and body.get('direction') not in ['north','south','east','west']:raise CameraError('invalid-direction',400)
@@ -353,6 +362,22 @@ class MountLink:
                 if cancel.is_set() or shutting_down():raise CameraError('cancelled')
                 if action=='scan':self.helper('scan')
                 elif action=='pair':self.helper('pair',body)
+                elif action in ('forget','repair'):
+                    address=body['address']
+                    if self.native.read()['connected']:raise CameraError('disconnect-onstep-first')
+                    self.phase='forgetting'
+                    self.helper('forget',dict(address=address))
+                    if action=='repair':
+                        self.phase='scanning'
+                        devices=self.helper('scan')['devices']
+                        if not any(d['address']==address and d['name']=='ONSTEPX' for d in devices):
+                            raise CameraError('onstep-not-rediscovered')
+                        if cancel.is_set() or shutting_down():raise CameraError('cancelled')
+                        if self.native.read()['connected']:raise CameraError('disconnect-onstep-first')
+                        self.phase='pairing'
+                        result=self.helper('pair',dict(address=address,pin=body.get('pin','')))
+                        if not any(d['address']==address and d['paired'] and d['trusted'] for d in result['devices']):
+                            raise CameraError('pairing-failed')
                 elif action=='connect':
                     self.helper('bind',body)
                     if cancel.is_set() or shutting_down():raise CameraError('cancelled')
