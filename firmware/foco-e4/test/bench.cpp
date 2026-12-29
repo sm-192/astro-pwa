@@ -1,0 +1,95 @@
+// Native fixture. Build with g++ -std=c++17 test/bench.cpp -o /tmp/e4-test
+#include <cassert>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include "../src/diagnostic.h"
+
+using std::string;
+static unsigned nowUs, pulses, stopAt, writes;
+static int pins[40];
+static uint32_t regs[4][128];
+static bool corrupt, missingAck;
+static string input;
+struct {
+  bool available() {return !input.empty();}
+  int read() {int c=input.front();input.erase(0,1);return c;}
+  void println(const char*) {}
+  void begin(int) {}
+  void printf(const char*,...) {}
+} Serial;
+enum { HIGH=1, LOW=0, OUTPUT=3 };
+void pinMode(int,int) {}
+int gpio_set_level(int p,int v) {pins[p]=v;return 0;}
+constexpr int GPIO_NUM_25=25;
+void digitalWrite(int p,int v) {
+  if (p==25 && v==0) {
+    for (int id:{0,1,3}) assert(!(regs[id][0x6c]&15));
+    assert(regs[2][0x10]==0x40200 && (regs[2][0x6c]&15)==5);
+  }
+  if (p==16 && v) {
+    assert(pins[25]==0);
+    regs[2][0x6a]=(regs[2][0x6a]+(pins[17]?16:-16))&1023;
+    if (++pulses==stopAt) input="STOP\nGO +10\n";
+  }
+  if (p==14||p==27||p==33) assert(v==0);
+  pins[p]=v;
+}
+void delay(unsigned n){nowUs+=n*1000;}
+void delayMicroseconds(unsigned n){nowUs+=n;}
+uint32_t millis(){return nowUs/1000;}
+void yield(){}
+bool startBus(){return true;}
+uint8_t frame[12];
+bool sendFrame(uint8_t *b,int n){
+  b[n-1]=crc(b,n-1);
+  auto id=b[1], reg=uint8_t(b[2]&127);
+  assert(id<4);
+  auto &v=regs[id][reg];
+  if(n==8) {
+    ++writes;
+    if(!missingAck)regs[id][2]=(regs[id][2]+1)&255;
+    v=reg==1 ? 0 : (uint32_t(b[3])<<24)|(b[4]<<16)|(b[5]<<8)|b[6];
+  } else {
+    memcpy(frame,b,4);
+    frame[4]=5;frame[5]=255;frame[6]=reg;
+    for(int i=0;i<4;i++) frame[7+i]=v>>(24-i*8);
+    frame[11]=crc(frame+4,7)^corrupt;
+  }
+  return true;
+}
+int uart_read_bytes(int,uint8_t *b,int n,int){memcpy(b,frame,n);return n;}
+constexpr int BUS=1;
+#define pdMS_TO_TICKS(x) (x)
+#define NATIVE_TEST
+#include "../src/main.cpp"
+void command(string s){
+  input=s+"\n";
+  while(Serial.available()) loop();
+  assert(pins[25] && !pins[16]);
+}
+int main(){
+  const uint8_t probe[]={5,0,0};
+  assert(crc(probe,3)==0x48);
+  for(int id=0;id<4;id++) {
+    regs[id][6]=0x21000001|(id<<2);
+    regs[id][0x6c]=0x10000053;
+    regs[id][2]=255;
+  }
+  setup();
+  command("STATUS");
+  for(auto line:{"GO","GO +0","GO -301","GO +2 20000","GO +4 BAD","go +3","GO +10 250 QUIET more","GO +99999999999999999999999999999999999999999999999","STOP"})command(line);
+  assert(!writes && !pulses);
+  corrupt=true;command("GO +1");corrupt=false;
+  regs[2][0x6f]=1;command("GO +1");regs[2][0x6f]=0;
+  regs[1][6]^=1;command("GO +1");regs[1][6]^=1;
+  assert(!writes && !pulses);
+  missingAck=true;command("GO +1");missingAck=false;
+  assert(!pulses);
+  command("GO +10");assert(pulses==10 && regs[2][0x6a]==160);
+  command("GO -10 1000 SPREAD");assert(pulses==20 && regs[2][0x6a]==0 && (regs[2][0]&4));
+  command("GO +300 6250 QUIET");assert(pulses==320 && !(regs[2][0]&4));
+  stopAt=323;command("GO -300");assert(pulses==323);
+  assert(phaseMatches(0,1008,-1) && phaseMatches(1008,0,1));
+  puts("PASS boot, no auto motion, CRC, status, faults, IFCNT, interlock, modes, direction, stop, no queue");
+}
