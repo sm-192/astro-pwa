@@ -27,7 +27,7 @@ ou Bluetooth. O programa não faz homing nem conhece os batentes da lente.
 
 ## Primeiro teste sem movimento
 
-Na versão que exibe **E4 E0 v6**, digite **STATUS** e pressione Enter.
+Na versão que exibe **E4 E0 v7**, digite **STATUS** e pressione Enter.
 Use apenas a palavra, sem aspas ou sequências de escape. STATUS e STOP
 aceitam LF, CR ou CRLF, letras minúsculas, espaços externos e o marcador
 UTF-8 inicial. Linhas vazias são ignoradas. Se surgir **RX invalido**,
@@ -60,12 +60,27 @@ e interrompa o teste. A ausência de resposta pode indicar problema de retorno
 na linha compartilhada, alimentação, endereço ou jumper. Não comprova falha
 no motor. Não há fallback para movimento sem comunicação confirmada.
 
-### Como interpretar o retorno da v6
+### Teste exclusivo do E0 na v7
+
+Use **GO E0** somente com X, Y e Z fisicamente desconectados. A placa
+compartilha a habilitação e o firmware não detecta motores conectados.
+Com o retorno RX21 instalado, envie **STATUS E0**. Essa consulta verifica
+somente o endereço 2, sem escritas, e deve terminar em **E0 OK / OFF**.
+Se a lente estiver livre, longe dos batentes, **GO E0 +1** pede um único
+micropasso. A sintaxe dos demais parâmetros é a mesma de **GO**.
+
+O programa ainda tenta desativar cada saída vazia por TOFF=0. Se não
+conseguir confirmar, informa o endereço e prossegue apenas em **GO E0**.
+Os drivers sem confirmação podem ficar habilitados durante o pulso.
+As verificações do E0 continuam obrigatórias. A exceção vale só para
+aquele comando. **STATUS RX** e **GO** mantêm a verificação completa.
+
+### Como interpretar o retorno
 
 Na v6, o diagnóstico detalhado também aparece durante o comando **GO**.
 Se a resposta estiver ausente ou inválida, o programa espera 15 ms e
 consulta o mesmo registrador mais uma vez. **RELEITURA OK** indica
-recuperação. **RELEITURA FALHOU** antes dos pulsos bloqueia o movimento.
+recuperação. **RELEITURA FALHOU** em um driver obrigatório antes dos pulsos bloqueia o movimento.
 Uma falha na verificação final ocorre com as saídas já desligadas.
 Escritas e movimentos nunca são reenviados. Uma resposta válida que
 indique falha do driver continua bloqueando o teste.
@@ -131,7 +146,7 @@ iguais quando houver curso disponível. Não aumente o curso às cegas.
 
 ## Interpretação
 
-- Antes de habilitar, desativa X/Y/Z por TOFF=0, confere a leitura e verifica
+- Antes de habilitar, tenta desativar X/Y/Z por TOFF=0, confere a leitura e verifica
   o incremento de IFCNT de cada escrita. STEP do E0 é GPIO16 e DIR é GPIO17.
 - TMC2209 com 1/16, sem interpolação, PWM automático, TOFF 5, TBL 1, VSENSE 1,
   referência interna e resistores externos. IRUN 2 corresponde à quantização

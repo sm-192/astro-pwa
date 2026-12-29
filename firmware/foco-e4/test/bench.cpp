@@ -10,12 +10,15 @@ static unsigned nowUs, pulses, stopAt, writes, queries, successes, rejects;
 static int pins[40];
 static uint32_t regs[4][128];
 static bool corrupt, missingAck;
+static bool emptyAxesOffline;
+static unsigned focusChecks;
 static string input;
 struct {
   bool available() {return !input.empty();}
   int read() {int c=input.front();input.erase(0,1);return c;}
   void println(const char *s) {
     if (!strcmp(s,"UART OK / OFF")) ++successes;
+    if (!strcmp(s,"E0 OK / OFF")) ++focusChecks;
     if (strstr(s,"Envie STATUS")) ++rejects;
   }
   void begin(int) {}
@@ -27,7 +30,8 @@ int gpio_set_level(int p,int v) {pins[p]=v;return 0;}
 constexpr int GPIO_NUM_25=25;
 void digitalWrite(int p,int v) {
   if (p==25 && v==0) {
-    for (int id:{0,1,3}) assert(!(regs[id][0x6c]&15));
+    if (!emptyAxesOffline)
+      for (int id:{0,1,3}) assert(!(regs[id][0x6c]&15));
     assert(regs[2][0x10]==0x40200 && (regs[2][0x6c]&15)==5);
   }
   if (p==16 && v) {
@@ -77,6 +81,7 @@ int uart_read_bytes(int,uint8_t *b,int n,int){
   if(n==4) {assert(monitorTX);if(!echoOK)return 0;memcpy(b,frame,4);return 4;}
   assert(!monitorTX);
   assert(n==12);
+  if (emptyAxesOffline && frame[1]!=2) return 0;
   if (dropAck && writes && frame[1]==2 && frame[2]==2) {
     dropAck=false;
     return 0;
@@ -177,6 +182,23 @@ int main(){
   command("GO -10 1000 SPREAD");assert(pulses==20 && regs[2][0x6a]==0 && (regs[2][0]&4));
   command("GO +300 6250 QUIET");assert(pulses==320 && !(regs[2][0]&4));
   stopAt=323;command("GO -300");assert(pulses==323);
+  for(int id:{0,1,3}) regs[id][0x6c]=0x10000053;
+  emptyAxesOffline=true;
+  before=queries;
+  unsigned w=writes;
+  command("STATUS E0\r");
+  assert(focusChecks==1 && queries==before+3 && writes==w && pulses==323);
+  for(auto line:{"GO E0","GO E0 +301","GO E0 +0","GO E0  +1","GO E0 +1 BAD","GO +1"})
+    command(line);
+  corrupt=true;command("GO E0 +1");corrupt=false;
+  regs[2][0x6f]=1;command("GO E0 +1");regs[2][0x6f]=0;
+  assert(writes==w && pulses==323);
+  missingAck=true;command("GO E0 +1");missingAck=false;
+  assert(pulses==323);
+  command("GO E0 +1\r");assert(pulses==324);
+  command("GO +1");assert(pulses==324);
+  emptyAxesOffline=false;
+  command("GO E0 -1");assert(pulses==325);
   assert(phaseMatches(0,1008,-1) && phaseMatches(1008,0,1));
   puts("PASS boot, no auto motion, CRC, status, faults, IFCNT, interlock, modes, direction, stop, no queue");
 }

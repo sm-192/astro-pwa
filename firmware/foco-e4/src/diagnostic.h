@@ -20,10 +20,12 @@ inline bool response(const uint8_t *p, uint8_t reg, uint32_t &value) {
 }
 
 // A whole line commands one finite burst. No persistent direction or speed.
-struct Burst { int count; unsigned hz; bool spread; };
+struct Burst { int count; unsigned hz; bool spread; bool e0Only; };
 inline bool parse(const char *p, Burst &out) {
   if (strncmp(p,"GO ",3)) return false;
   p+=3;
+  bool e0Only=!strncmp(p,"E0 ",3);
+  if (e0Only) p+=3;
   if (*p!='+' && *p!='-') return false;
   int sign = (*p++=='+') ? 1 : -1;
   int n=0;
@@ -44,7 +46,7 @@ inline bool parse(const char *p, Burst &out) {
     if (hz!=250 && hz!=1000 && hz!=6250) return false;
   }
   if (*p && strcmp(p," SPREAD") && strcmp(p," QUIET")) return false;
-  out={sign*n,hz,!strcmp(p," SPREAD")};
+  out={sign*n,hz,!strcmp(p," SPREAD"),e0Only};
   return true;
 }
 inline bool phaseMatches(unsigned before, unsigned after, int count) {

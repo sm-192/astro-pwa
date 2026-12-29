@@ -141,7 +141,7 @@ bool localEcho() {
   return ok;
 }
 
-bool inspect(bool trace=false) {
+bool inspect(bool trace,bool e0Only) {
   disableOutputs();
   if (!busOK) { Serial.println("UART1 nao inicializada"); return false; }
   if (!externalRX) {
@@ -151,12 +151,13 @@ bool inspect(bool trace=false) {
   if (trace) {
 #ifndef NATIVE_TEST
     delay(5);
-    Serial.printf("E4 v6 | UART1 %u | TX15 RX21 | RX repouso=%d | pausa=%u us | OFF\n",
+    Serial.printf("E4 v7 | UART1 %u | TX15 RX21 | RX repouso=%d | pausa=%u us | OFF\n",
                   DRIVER_BAUD,gpio_get_level(RX_PIN),RX_GAP_US);
 #endif
   }
   bool ok=true;
   for (uint8_t id : {1,3,0,2}) {
+    if (e0Only && id!=E0) continue;
     uint32_t io=0, status=0, counter=0;
     const char *axis=id==2?"E0":id==1?"X":id==3?"Y":"Z";
     if (!readReg(id,IOIN,io) || !readReg(id,DRV_STATUS,status) || !readReg(id,IFCNT,counter)) {
@@ -173,12 +174,15 @@ bool inspect(bool trace=false) {
   return ok;
 }
 
-bool configure(bool spread) {
-  // Shared active-low enable. Electrically disable X/Y/Z before lowering it.
+bool configure(bool spread,bool e0Only) {
+  // Shared EN. GO E0 requires physically empty X/Y/Z connectors.
   for (uint8_t id : {1,3,0}) {
     uint32_t chop;
     if (!readReg(id,CHOP,chop) || !writeReg(id,CHOP,chop&~15u) ||
-        !readReg(id,CHOP,chop) || (chop&15)) return false;
+        !readReg(id,CHOP,chop) || (chop&15)) {
+      if (!e0Only) return false;
+      Serial.printf("AVISO addr=%u OFF nao confirmado. X/Y/Z devem estar sem motores.\n",id);
+    }
   }
   // Internal reference, external R110. Low sense, IRUN code 2 (~92 mA RMS
   // nominal after quantization), IHOLD code 0. No interpolation or double edge.
@@ -196,7 +200,7 @@ bool configure(bool spread) {
 }
 
 void moveOnce(const Burst &b) {
-  if (!inspect() || !configure(b.spread)) {
+  if (!inspect(false,b.e0Only) || !configure(b.spread,b.e0Only)) {
     Serial.println("BLOQUEADO: confira UART, alimentacao, jumper e drivers."); return;
   }
   uint32_t before,after,drv;
@@ -237,7 +241,8 @@ void setup() {
   for (int p : {27,33,14,STEP,DIR}) { pinMode(p,OUTPUT); digitalWrite(p,LOW); }
   Serial.begin(115200);
   busOK=startBus();
-  Serial.println("E4 E0 v6 | OFF | STATUS | STATUS RX | STOP");
+  Serial.println("E4 E0 v7 | OFF | STATUS | STATUS RX | STATUS E0 | STOP");
+  Serial.println("GO E0 somente com X/Y/Z fisicamente desconectados.");
 }
 
 // Only harmless queries and STOP accept terminal formatting. Never trim,
@@ -268,7 +273,8 @@ void loop() {
     return;
   }
   if (!n && !overflow) return;
-  bool requestRX=!overflow && isControl(line,n,"STATUS RX");
+  bool focusStatus=!overflow && isControl(line,n,"STATUS E0");
+  bool requestRX=focusStatus || (!overflow && isControl(line,n,"STATUS RX"));
   bool status=requestRX || (!overflow && isControl(line,n,"STATUS"));
   bool stop=!overflow && isControl(line,n,"STOP");
   if (ch=='\r' && !status && !stop) {
@@ -288,7 +294,9 @@ void loop() {
       externalRX=selectRX();
       if (!externalRX) Serial.println("FALHA ROTA RX21");
     }
-    Serial.println(local && inspect(true)?"UART OK / OFF":"BLOQUEADO / OFF");
+    if (local && inspect(true,focusStatus))
+      Serial.println(focusStatus?"E0 OK / OFF":"UART OK / OFF");
+    else Serial.println("BLOQUEADO / OFF");
   }
   else if (stop) Serial.println("OFF");
   else if (!overflow && !memchr(line,0,n) && parse(line,b)) {
