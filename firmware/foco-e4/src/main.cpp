@@ -6,6 +6,7 @@
 #include <driver/uart.h>
 #include <driver/gpio.h>
 #include <soc/gpio_sig_map.h>
+#include <soc/gpio_struct.h>
 #include <rom/gpio.h>
 #endif
 #include "diagnostic.h"
@@ -28,6 +29,17 @@ void disableOutputs() {
 }
 
 #ifndef NATIVE_TEST
+bool routed(gpio_num_t input) {
+  return GPIO.func_out_sel_cfg[TX_PIN].func_sel==U1TXD_OUT_IDX &&
+         GPIO.func_in_sel_cfg[U1RXD_IN_IDX].sig_in_sel &&
+         GPIO.func_in_sel_cfg[U1RXD_IN_IDX].func_sel==input;
+}
+
+bool selectLocal() {
+  gpio_matrix_in(TX_PIN,U1RXD_IN_IDX,false);
+  return routed(TX_PIN);
+}
+
 bool startBus() {
   // Monitor only our own TX pad at first. Do not touch SDA/SCL at boot.
   uart_config_t cfg={};
@@ -39,18 +51,23 @@ bool startBus() {
   cfg.source_clk=UART_SCLK_APB;
   if (uart_param_config(BUS,&cfg)!=ESP_OK ||
       uart_driver_install(BUS,512,0,0,nullptr,0)!=ESP_OK) return false;
-  if (uart_set_pin(BUS,TX_PIN,UART_PIN_NO_CHANGE,UART_PIN_NO_CHANGE,UART_PIN_NO_CHANGE)!=ESP_OK ||
-      gpio_set_direction(TX_PIN,GPIO_MODE_INPUT_OUTPUT)!=ESP_OK) return false;
-  gpio_matrix_in(TX_PIN,U1RXD_IN_IDX,false);
-  return true;
+  // ESP-IDF 4.4.7 gpio_output_enable selects SIG_GPIO_OUT_IDX.
+  // Set direction first, then attach UART1 last and verify its actual route.
+  if (gpio_set_level(TX_PIN,1)!=ESP_OK ||
+      gpio_set_direction(TX_PIN,GPIO_MODE_INPUT_OUTPUT)!=ESP_OK ||
+      uart_set_pin(BUS,TX_PIN,UART_PIN_NO_CHANGE,UART_PIN_NO_CHANGE,UART_PIN_NO_CHANGE)!=ESP_OK ||
+      uart_set_rx_full_threshold(BUS,1)!=ESP_OK ||
+      uart_set_rx_timeout(BUS,2)!=ESP_OK) return false;
+  return selectLocal();
 }
 
 bool selectRX() {
   return uart_set_pin(BUS,UART_PIN_NO_CHANGE,RX_PIN,UART_PIN_NO_CHANGE,UART_PIN_NO_CHANGE)==ESP_OK
-      && gpio_set_direction(RX_PIN,GPIO_MODE_INPUT)==ESP_OK;
+      && routed(RX_PIN);
 }
 
 bool sendFrame(uint8_t *buf, int n) {
+  if (!routed(externalRX?RX_PIN:TX_PIN)) return false;
   buf[n-1]=crc(buf,n-1);
   if (uart_flush_input(BUS)!=ESP_OK ||
       uart_write_bytes(BUS,buf,n)!=n ||
@@ -90,23 +107,33 @@ bool writeReg(uint8_t id,uint8_t reg,uint32_t v) {
       && uint8_t(b-a)==1;
 }
 
+bool localEcho() {
+  uint8_t req[]={5,E0,IOIN,0}, echo[4]={};
+  if (!selectLocal() || !sendFrame(req,4)) {
+    Serial.println("TX15 FALHA ROTA OU TX");
+    return false;
+  }
+  int n=uart_read_bytes(BUS,echo,4,pdMS_TO_TICKS(25));
+  bool ok=n==4 && !memcmp(req,echo,4);
+  Serial.printf("TX15 %s RX(%d)",ok?"ECO LOCAL OK":"FALHA ECO LOCAL",n);
+  for (int i=0;i<n;i++) Serial.printf(" %02X",unsigned(echo[i]));
+  Serial.println("");
+  // Let the TMC reply to the IOIN probe before switching the input.
+  delay(15);
+  return ok;
+}
+
 bool inspect(bool trace=false) {
   disableOutputs();
   if (!busOK) { Serial.println("UART1 nao inicializada"); return false; }
   if (!externalRX) {
-    if (trace) {
-      uint8_t req[]={5,E0,IOIN,0}, echo[4]={};
-      bool local=sendFrame(req,4) &&
-        uart_read_bytes(BUS,echo,4,pdMS_TO_TICKS(25))==4 && !memcmp(req,echo,4);
-      Serial.println(local?"TX15 ECO LOCAL OK":"TX15 FALHA ECO LOCAL");
-    }
     Serial.println("OnStepX TX15 sem retorno RX. Drivers nao verificados.");
     return false;
   }
 #ifndef NATIVE_TEST
   if (trace) {
     delay(5);
-    Serial.printf("E4 v3 | UART1 19200 | TX15 RX21 | RX repouso=%d | OFF\n",gpio_get_level(RX_PIN));
+    Serial.printf("E4 v4 | UART1 19200 | TX15 RX21 | RX repouso=%d | OFF\n",gpio_get_level(RX_PIN));
   }
 #endif
   bool ok=true;
@@ -191,7 +218,7 @@ void setup() {
   for (int p : {27,33,14,STEP,DIR}) { pinMode(p,OUTPUT); digitalWrite(p,LOW); }
   Serial.begin(115200);
   busOK=startBus();
-  Serial.println("E4 E0 v3 | OFF | STATUS | GO +10 | GO -10 250 QUIET | STOP");
+  Serial.println("E4 E0 v4 | OFF | STATUS | STATUS RX | STOP");
 }
 
 // Only harmless queries and STOP accept terminal formatting. Never trim,
@@ -234,8 +261,15 @@ void loop() {
   line[n]=0;
   Burst b{};
   if (status) {
-    if (requestRX && busOK && !externalRX) externalRX=selectRX();
-    Serial.println(inspect(true)?"UART OK / OFF":"BLOQUEADO / OFF");
+    bool wantRX=requestRX || externalRX;
+    externalRX=false;
+    bool local=busOK && localEcho();
+    if (!busOK) Serial.println("FALHA UART1 / ROTA GPIO");
+    if (local && wantRX) {
+      externalRX=selectRX();
+      if (!externalRX) Serial.println("FALHA ROTA RX21");
+    }
+    Serial.println(local && inspect(true)?"UART OK / OFF":"BLOQUEADO / OFF");
   }
   else if (stop) Serial.println("OFF");
   else if (!overflow && !memchr(line,0,n) && parse(line,b)) {

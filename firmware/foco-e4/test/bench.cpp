@@ -43,7 +43,9 @@ void delayMicroseconds(unsigned n){nowUs+=n;}
 uint32_t millis(){return nowUs/1000;}
 void yield(){}
 bool startBus(){return true;}
-bool selectRX(){return true;}
+static bool localRoute=true,rxRoute=true,echoOK=true,monitorTX=true;
+bool selectLocal(){monitorTX=true;return localRoute;}
+bool selectRX(){monitorTX=false;return rxRoute;}
 uint8_t frame[12];
 bool sendFrame(uint8_t *b,int n){
   b[n-1]=crc(b,n-1);
@@ -55,7 +57,7 @@ bool sendFrame(uint8_t *b,int n){
     if(!missingAck)regs[id][2]=(regs[id][2]+1)&255;
     v=reg==1 ? 0 : (uint32_t(b[3])<<24)|(b[4]<<16)|(b[5]<<8)|b[6];
   } else {
-    ++queries;
+    if (!monitorTX) ++queries;
     memcpy(frame,b,4);
     frame[4]=5;frame[5]=255;frame[6]=reg;
     for(int i=0;i<4;i++) frame[7+i]=v>>(24-i*8);
@@ -65,7 +67,8 @@ bool sendFrame(uint8_t *b,int n){
 }
 static int rxSize=12;
 int uart_read_bytes(int,uint8_t *b,int n,int){
-  if(n==4) {memcpy(b,frame,4);return 4;}
+  if(n==4) {assert(monitorTX);if(!echoOK)return 0;memcpy(b,frame,4);return 4;}
+  assert(!monitorTX);
   assert(n==12);
   if(rxSize>0) memcpy(b,frame+(rxSize==8?4:0),rxSize);
   return rxSize;
@@ -90,7 +93,14 @@ int main(){
   setup();
   command("STATUS");
   command("GO +1");
-  assert(!externalRX && !successes && !pulses && !writes && queries==1);
+  assert(!externalRX && !successes && !pulses && !writes && queries==0);
+  for (bool *fault : {&localRoute,&rxRoute,&echoOK}) {
+    *fault=false;
+    command("STATUS RX");
+    command("GO +1");
+    assert(!externalRX && !successes && !pulses && !writes && !queries);
+    *fault=true;
+  }
   queries=0;
   command("STATUS RX");
   assert(externalRX && successes==1 && !writes && !pulses);

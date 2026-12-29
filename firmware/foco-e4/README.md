@@ -27,7 +27,7 @@ ou Bluetooth. O programa não faz homing nem conhece os batentes da lente.
 
 ## Primeiro teste sem movimento
 
-Na versão que exibe **E4 E0 v3**, digite **STATUS** e pressione Enter.
+Na versão que exibe **E4 E0 v4**, digite **STATUS** e pressione Enter.
 Use apenas a palavra, sem aspas ou sequências de escape. STATUS e STOP
 aceitam LF, CR ou CRLF, letras minúsculas, espaços externos e o marcador
 UTF-8 inicial. Linhas vazias são ignoradas. Se surgir **RX invalido**,
@@ -49,7 +49,10 @@ USB desligados. Não conecte os pinos de alimentação. Em caso de dúvida
 quanto aos conectores ou à revisão, interrompa o teste. Retire o retorno
 antes de voltar à OnStepX para não misturar a UART com o barramento I²C.
 
-Com esse retorno, **STATUS RX** usa GPIO21 como entrada até reiniciar.
+Com esse retorno, **STATUS RX** primeiro verifica o eco local de TX15
+e só então usa GPIO21 como entrada. O esperado na primeira linha é
+`TX15 ECO LOCAL OK RX(4) 05 02 06 34`. Se o eco falhar, a consulta
+externa é interrompida. Repita STATUS RX após corrigir a causa.
 O código consulta IOIN, DRV_STATUS e IFCNT dos quatro drivers integrados.
 Os endereços são X=1, Y=3, Z=0 e E0=2. O esperado é quatro linhas OK e
 `UART OK / OFF`. Se aparecer `SEM UART` ou `BLOQUEADO`, salve a saída completa
@@ -57,7 +60,12 @@ e interrompa o teste. A ausência de resposta pode indicar problema de retorno
 na linha compartilhada, alimentação, endereço ou jumper. Não comprova falha
 no motor. Não há fallback para movimento sem comunicação confirmada.
 
-### Como interpretar o retorno da v3
+### Como interpretar o retorno da v4
+
+Na v3, configurar o sentido do GPIO15 após associá-lo à UART1 desfazia
+a associação no ESP-IDF 4.4.7. A v4 configura o sentido primeiro, verifica
+o roteamento da matriz GPIO e testa o eco antes de consultar os drivers.
+Uma falha com RX(0) na v3 não permite concluir que algum driver falhou.
 
 O monitor USB continua em 115200 baud. A UART dos drivers opera em 19200.
 Com o retorno opcional, o primeiro campo informa o repouso no GPIO21. Um zero
