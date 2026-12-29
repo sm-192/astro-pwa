@@ -47,7 +47,12 @@ static bool localRoute=true,rxRoute=true,echoOK=true,monitorTX=true;
 bool selectLocal(){monitorTX=true;return localRoute;}
 bool selectRX(){monitorTX=false;return rxRoute;}
 uint8_t frame[12];
+static unsigned lastReply;
+static bool replyPending=false;
 bool sendFrame(uint8_t *b,int n){
+  // A reply can still drive PDN for four bit times at 19200 baud.
+  if (replyPending) assert(nowUs-lastReply >= 209);
+  replyPending=false;
   b[n-1]=crc(b,n-1);
   auto id=b[1], reg=uint8_t(b[2]&127);
   assert(id<4);
@@ -70,6 +75,10 @@ int uart_read_bytes(int,uint8_t *b,int n,int){
   if(n==4) {assert(monitorTX);if(!echoOK)return 0;memcpy(b,frame,4);return 4;}
   assert(!monitorTX);
   assert(n==12);
+  if (rxSize==12 || rxSize==8) {
+    lastReply=nowUs;
+    replyPending=true;
+  }
   if(rxSize>0) memcpy(b,frame+(rxSize==8?4:0),rxSize);
   return rxSize;
 }
@@ -115,7 +124,7 @@ int main(){
   rxSize=8;
   command("STATUS");
   assert(successes==8);
-  for (int len:{-1,0,2,4,7,9,11}) {
+  for (int len:{-1,0,2,3,4,7,9,11}) {
     rxSize=len;
     command("STATUS");
     command("GO +1");

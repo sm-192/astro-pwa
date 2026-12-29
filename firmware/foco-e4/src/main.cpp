@@ -17,6 +17,9 @@ constexpr gpio_num_t TX_PIN=GPIO_NUM_15, RX_PIN=GPIO_NUM_21;
 constexpr uart_port_t BUS=UART_NUM_1;
 #endif
 constexpr uint8_t E0=2;
+constexpr unsigned DRIVER_BAUD=19200;
+// Allow 4 bit times for TX release plus margin for bus idle/recovery.
+constexpr unsigned RX_GAP_US=(24u*1000000u+DRIVER_BAUD-1)/DRIVER_BAUD;
 constexpr uint8_t GCONF=0, GSTAT=1, IFCNT=2, IOIN=6, CURRENT=0x10,
                   MSCNT=0x6A, CHOP=0x6C, DRV_STATUS=0x6F, PWM=0x70;
 constexpr uint32_t FAULT=0x3F; // OTPW, OT, short to GND or supply
@@ -43,7 +46,7 @@ bool selectLocal() {
 bool startBus() {
   // Monitor only our own TX pad at first. Do not touch SDA/SCL at boot.
   uart_config_t cfg={};
-  cfg.baud_rate=19200;
+  cfg.baud_rate=DRIVER_BAUD;
   cfg.data_bits=UART_DATA_8_BITS;
   cfg.parity=UART_PARITY_DISABLE;
   cfg.stop_bits=UART_STOP_BITS_1;
@@ -84,6 +87,8 @@ bool readReg(uint8_t id,uint8_t reg,uint32_t &v,bool trace=false) {
     return false;
   }
   int n=uart_read_bytes(BUS,rx,sizeof(rx),pdMS_TO_TICKS(30));
+  // A full buffer returns immediately, while the TMC may still drive PDN.
+  delayMicroseconds(RX_GAP_US);
   bool echo=n>=4 && !memcmp(rx,req,4);
   int skip=echo?4:0;
   bool valid=n==skip+8 && response(rx+skip,reg,v);
@@ -133,7 +138,8 @@ bool inspect(bool trace=false) {
 #ifndef NATIVE_TEST
   if (trace) {
     delay(5);
-    Serial.printf("E4 v4 | UART1 19200 | TX15 RX21 | RX repouso=%d | OFF\n",gpio_get_level(RX_PIN));
+    Serial.printf("E4 v5 | UART1 %u | TX15 RX21 | RX repouso=%d | pausa=%u us | OFF\n",
+                  DRIVER_BAUD,gpio_get_level(RX_PIN),RX_GAP_US);
   }
 #endif
   bool ok=true;
@@ -218,7 +224,7 @@ void setup() {
   for (int p : {27,33,14,STEP,DIR}) { pinMode(p,OUTPUT); digitalWrite(p,LOW); }
   Serial.begin(115200);
   busOK=startBus();
-  Serial.println("E4 E0 v4 | OFF | STATUS | STATUS RX | STOP");
+  Serial.println("E4 E0 v5 | OFF | STATUS | STATUS RX | STOP");
 }
 
 // Only harmless queries and STOP accept terminal formatting. Never trim,
