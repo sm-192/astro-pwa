@@ -153,32 +153,59 @@ void setup() {
   for (int p : {27,33,14,STEP,DIR}) { pinMode(p,OUTPUT); digitalWrite(p,LOW); }
   Serial.begin(115200);
   busOK=startBus();
-  Serial.println("E4 E0 | OFF | STATUS | GO +10 | GO -10 250 QUIET | STOP");
+  Serial.println("E4 E0 v2 | OFF | STATUS | GO +10 | GO -10 250 QUIET | STOP");
+}
+
+// Only harmless queries and STOP accept terminal formatting. Never trim,
+// case-fold or skip a malformed prefix on a movement command.
+bool isControl(const char *line, size_t n, const char *word) {
+  if (n>=3 && !memcmp(line,"\xEF\xBB\xBF",3)) { line+=3; n-=3; }
+  while (n && (*line==' ' || *line=='\t')) { ++line; --n; }
+  while (n && (line[n-1]==' ' || line[n-1]=='\t')) --n;
+  if (n!=strlen(word)) return false;
+  for (size_t i=0; i<n; ++i) {
+    char c=line[i];
+    if (c>='a' && c<='z') c-=32;
+    if (c!=word[i]) return false;
+  }
+  return true;
 }
 
 void loop() {
   static char line[40];
   static size_t n=0;
-  static bool reject=false;
+  static bool overflow=false, cr=false;
   if (!Serial.available()) { delay(1); return; }
   int ch=Serial.read();
-  if (ch=='\r') return;
-  if (ch!='\n') {
-    if (ch<32 || ch>126 || n>=sizeof(line)-1) reject=true;
-    else line[n++]=ch;
+  if (ch<0) return;
+  if (ch!='\n' && ch!='\r') {
+    if (cr || n>=sizeof(line)-1) overflow=true;
+    else line[n++]=char(ch);
+    return;
+  }
+  if (!n && !overflow) return;
+  bool status=!overflow && isControl(line,n,"STATUS");
+  bool stop=!overflow && isControl(line,n,"STOP");
+  if (ch=='\r' && !status && !stop) {
+    if (cr) overflow=true;
+    cr=true;
     return;
   }
   disableOutputs();
   line[n]=0;
   Burst b{};
-  if (!reject && !strcmp(line,"STATUS")) Serial.println(inspect()?"UART OK / OFF":"BLOQUEADO / OFF");
-  else if (!reject && !strcmp(line,"STOP")) Serial.println("OFF");
-  else if (!reject && parse(line,b)) {
+  if (status) Serial.println(inspect()?"UART OK / OFF":"BLOQUEADO / OFF");
+  else if (stop) Serial.println("OFF");
+  else if (!overflow && !memchr(line,0,n) && parse(line,b)) {
     moveOnce(b);
     disableOutputs();
     // Discard queued commands, including partial input following a stop.
     delay(30);
     while (Serial.available()) Serial.read();
-  } else Serial.println("Use STATUS ou GO +/-1..300 [250|1000|6250] [QUIET|SPREAD]");
-  n=0; reject=false;
+  } else {
+    Serial.printf("RX invalido%s | HEX",overflow?" (linha longa ou CR interno)":"");
+    for (size_t i=0;i<n;i++) Serial.printf(" %02X",unsigned(uint8_t(line[i])));
+    Serial.println(" | OFF. Envie STATUS");
+  }
+  n=0; overflow=false; cr=false;
 }

@@ -24,7 +24,13 @@ ou Bluetooth. O programa não faz homing nem conhece os batentes da lente.
 
 ## Primeiro teste sem movimento
 
-Digite `STATUS` e pressione Enter. A saída de habilitação fica desativada.
+Na versão que exibe **E4 E0 v2**, digite **STATUS** e pressione Enter.
+Use apenas a palavra, sem aspas ou sequências de escape. STATUS e STOP
+aceitam LF, CR ou CRLF, letras minúsculas, espaços externos e o marcador
+UTF-8 inicial. Linhas vazias são ignoradas. Se surgir **RX invalido**,
+guarde a linha HEX. O esperado para STATUS é **53 54 41 54 55 53**.
+GO continua exigindo maiúsculas e LF ou CRLF.
+A saída de habilitação fica desativada durante a consulta.
 O código consulta IOIN, DRV_STATUS e IFCNT dos quatro drivers integrados.
 Os endereços são X=1, Y=3, Z=0 e E0=2. O esperado é quatro linhas OK e
 `UART OK / OFF`. Se aparecer `SEM UART` ou `BLOQUEADO`, salve a saída completa

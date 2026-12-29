@@ -6,7 +6,7 @@
 #include "../src/diagnostic.h"
 
 using std::string;
-static unsigned nowUs, pulses, stopAt, writes;
+static unsigned nowUs, pulses, stopAt, writes, queries, successes, rejects;
 static int pins[40];
 static uint32_t regs[4][128];
 static bool corrupt, missingAck;
@@ -14,7 +14,10 @@ static string input;
 struct {
   bool available() {return !input.empty();}
   int read() {int c=input.front();input.erase(0,1);return c;}
-  void println(const char*) {}
+  void println(const char *s) {
+    if (!strcmp(s,"UART OK / OFF")) ++successes;
+    if (strstr(s,"Envie STATUS")) ++rejects;
+  }
   void begin(int) {}
   void printf(const char*,...) {}
 } Serial;
@@ -51,6 +54,7 @@ bool sendFrame(uint8_t *b,int n){
     if(!missingAck)regs[id][2]=(regs[id][2]+1)&255;
     v=reg==1 ? 0 : (uint32_t(b[3])<<24)|(b[4]<<16)|(b[5]<<8)|b[6];
   } else {
+    ++queries;
     memcpy(frame,b,4);
     frame[4]=5;frame[5]=255;frame[6]=reg;
     for(int i=0;i<4;i++) frame[7+i]=v>>(24-i*8);
@@ -77,7 +81,23 @@ int main(){
     regs[id][2]=255;
   }
   setup();
-  command("STATUS");
+  for (auto query:{"STATUS","STATUS\r","\xEF\xBB\xBF" "STATUS\r"," \tStatus  ","status"}) {
+    unsigned before=successes;
+    command(query);
+    assert(successes==before+1 && queries==successes*12 && !rejects);
+  }
+  input="STATUS\r";
+  while (Serial.available()) loop();
+  assert(successes==6 && !rejects);
+  command("\r");
+  command("");
+  assert(!rejects);
+  command("STATUS\\r\\n");
+  command("\xEF\xBB\xBF" "GO +1");
+  command(" GO +1");
+  command("GO +1\r0");
+  command(string("GO +1\0x",7));
+  assert(rejects==5 && !pulses && !writes);
   for(auto line:{"GO","GO +0","GO -301","GO +2 20000","GO +4 BAD","go +3","GO +10 250 QUIET more","GO +99999999999999999999999999999999999999999999999","STOP"})command(line);
   assert(!writes && !pulses);
   corrupt=true;command("GO +1");corrupt=false;
@@ -86,7 +106,7 @@ int main(){
   assert(!writes && !pulses);
   missingAck=true;command("GO +1");missingAck=false;
   assert(!pulses);
-  command("GO +10");assert(pulses==10 && regs[2][0x6a]==160);
+  command("GO +10\r");assert(pulses==10 && regs[2][0x6a]==160);
   command("GO -10 1000 SPREAD");assert(pulses==20 && regs[2][0x6a]==0 && (regs[2][0]&4));
   command("GO +300 6250 QUIET");assert(pulses==320 && !(regs[2][0]&4));
   stopAt=323;command("GO -300");assert(pulses==323);
