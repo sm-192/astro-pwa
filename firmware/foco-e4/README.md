@@ -12,11 +12,14 @@ ou Bluetooth. O programa não faz homing nem conhece os batentes da lente.
 2. Desconecte a montagem da PWA. Com a placa totalmente desenergizada,
    inclusive sem USB, deixe apenas o motor de foco em E0. X, Y, Z e E0
    compartilham a habilitação GPIO25. Nunca manuseie cabos de motor energizados.
-3. Confira a revisão da placa e o jumper já usado pelo projeto entre o
-   sinal Z-MIN (GPIO15) e PDN. Esse sinal deve estar livre de sensores.
-   O diagnóstico tenta ler e escrever pelo mesmo fio em coletor aberto
-   (open drain). Uma ligação que só permite escrita pode falhar no teste.
-   Não use 5 V nos GPIOs. Use a alimentação prevista para a E4.
+3. Use como referência a **primeira figura do [manual OnStepX para E4](https://onstep.groups.io/g/main/wiki/32747)**.
+   Na orientação da figura, o fio verde sai do pino superior do par preto
+   ZDIAG_EN (JP3, lado lógico Z_MIN, GPIO15) e chega ao TXD (M-TX).
+   O conector branco P12 passa pelo optoacoplador U10. Deixe os pinos
+   GPIO21 e GPIO22 livres para o uso previsto pela OnStepX. Não ligue
+   o GPIO15 diretamente ao RXD nem a um pino de alimentação. Confira a
+   revisão e o [esquema da V1.0](https://github.com/FYSETC/FYSETC-E4/blob/main/hardware/FYSETC%20E4_V1.0%20SCH.pdf)
+   antes de qualquer alteração. Use a alimentação prevista para a placa.
 4. No VS Code, abra a pasta que contém este `platformio.ini`. Use o ambiente
    **e4-foco**, confira a porta USB da E4 e use **PlatformIO → Upload**.
    Feche outros programas que ocupem a porta. O upload pode reiniciar a
@@ -24,19 +27,52 @@ ou Bluetooth. O programa não faz homing nem conhece os batentes da lente.
 
 ## Primeiro teste sem movimento
 
-Na versão que exibe **E4 E0 v2**, digite **STATUS** e pressione Enter.
+Na versão que exibe **E4 E0 v3**, digite **STATUS** e pressione Enter.
 Use apenas a palavra, sem aspas ou sequências de escape. STATUS e STOP
 aceitam LF, CR ou CRLF, letras minúsculas, espaços externos e o marcador
 UTF-8 inicial. Linhas vazias são ignoradas. Se surgir **RX invalido**,
 guarde a linha HEX. O esperado para STATUS é **53 54 41 54 55 53**.
 GO continua exigindo maiúsculas e LF ou CRLF.
-A saída de habilitação fica desativada durante a consulta.
+A saída de habilitação fica desativada durante a consulta. Com o único fio
+do manual, a resposta esperada é **TX15 ECO LOCAL OK** e **BLOQUEADO / OFF**.
+Isso confirma apenas o eco no próprio ESP32, mesmo se o jumper estiver ausente.
+O mapa OnStepX com Serial A ativa deixa a recepção dos drivers desligada.
+Não é possível confirmar os registradores pelo eco.
+
+### Retorno opcional exclusivo do diagnóstico
+
+Este passo adicional não faz parte do manual. Apenas na V1.0 com SDA livre,
+sem periféricos I²C e após identificar os sinais no esquema, pode-se usar
+um retorno temporário de **M-RX (RXD, P18.2)** para **SDA (GPIO21, P17.2)**.
+Mantenha o fio verde original. Faça qualquer mudança com a alimentação e o
+USB desligados. Não conecte os pinos de alimentação. Em caso de dúvida
+quanto aos conectores ou à revisão, interrompa o teste. Retire o retorno
+antes de voltar à OnStepX para não misturar a UART com o barramento I²C.
+
+Com esse retorno, **STATUS RX** usa GPIO21 como entrada até reiniciar.
 O código consulta IOIN, DRV_STATUS e IFCNT dos quatro drivers integrados.
 Os endereços são X=1, Y=3, Z=0 e E0=2. O esperado é quatro linhas OK e
 `UART OK / OFF`. Se aparecer `SEM UART` ou `BLOQUEADO`, salve a saída completa
 e interrompa o teste. A ausência de resposta pode indicar problema de retorno
 na linha compartilhada, alimentação, endereço ou jumper. Não comprova falha
 no motor. Não há fallback para movimento sem comunicação confirmada.
+
+### Como interpretar o retorno da v3
+
+O monitor USB continua em 115200 baud. A UART dos drivers opera em 19200.
+Com o retorno opcional, o primeiro campo informa o repouso no GPIO21. Um zero
+persistente sugere que a linha não retorna ao nível alto. A seguir, em caso
+de falha, aparecem endereço, registrador, pedido TX e bytes efetivamente
+recebidos. TX mostra os bytes solicitados ao periférico, sem comprovar
+que chegaram fisicamente ao driver.
+
+- **SEM RX** indica ausência de bytes, inclusive de eco local.
+- **SO ECO** indica que o ESP32 recebeu apenas os quatro bytes da consulta.
+- **CRC INVALIDO**, **CABECALHO INVALIDO** ou quadro incompleto exigem
+  conferir o caminho elétrico e a qualidade do sinal.
+- A resposta de oito bytes é aceita com ou sem eco exato do pedido.
+  Endereço de resposta, registrador e CRC são obrigatórios. Registros
+  sem leitura válida não são exibidos como se tivessem valor zero.
 
 ## Controle digital
 

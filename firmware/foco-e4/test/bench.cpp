@@ -43,6 +43,7 @@ void delayMicroseconds(unsigned n){nowUs+=n;}
 uint32_t millis(){return nowUs/1000;}
 void yield(){}
 bool startBus(){return true;}
+bool selectRX(){return true;}
 uint8_t frame[12];
 bool sendFrame(uint8_t *b,int n){
   b[n-1]=crc(b,n-1);
@@ -62,7 +63,13 @@ bool sendFrame(uint8_t *b,int n){
   }
   return true;
 }
-int uart_read_bytes(int,uint8_t *b,int n,int){memcpy(b,frame,n);return n;}
+static int rxSize=12;
+int uart_read_bytes(int,uint8_t *b,int n,int){
+  if(n==4) {memcpy(b,frame,4);return 4;}
+  assert(n==12);
+  if(rxSize>0) memcpy(b,frame+(rxSize==8?4:0),rxSize);
+  return rxSize;
+}
 constexpr int BUS=1;
 #define pdMS_TO_TICKS(x) (x)
 #define NATIVE_TEST
@@ -81,6 +88,12 @@ int main(){
     regs[id][2]=255;
   }
   setup();
+  command("STATUS");
+  command("GO +1");
+  assert(!externalRX && !successes && !pulses && !writes && queries==1);
+  queries=0;
+  command("STATUS RX");
+  assert(externalRX && successes==1 && !writes && !pulses);
   for (auto query:{"STATUS","STATUS\r","\xEF\xBB\xBF" "STATUS\r"," \tStatus  ","status"}) {
     unsigned before=successes;
     command(query);
@@ -88,7 +101,19 @@ int main(){
   }
   input="STATUS\r";
   while (Serial.available()) loop();
-  assert(successes==6 && !rejects);
+  assert(successes==7 && !rejects);
+  rxSize=8;
+  command("STATUS");
+  assert(successes==8);
+  for (int len:{-1,0,2,4,7,9,11}) {
+    rxSize=len;
+    command("STATUS");
+    command("GO +1");
+    assert(successes==8 && !pulses && !writes);
+  }
+  rxSize=12;
+  corrupt=true;command("STATUS");corrupt=false;
+  assert(successes==8 && !pulses && !writes);
   command("\r");
   command("");
   assert(!rejects);

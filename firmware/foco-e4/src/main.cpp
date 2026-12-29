@@ -1,4 +1,5 @@
-// Temporary bench firmware for FYSETC E4 with Z-MIN -> PDN jumper.
+// FYSETC E4 V1.0 bench. OnStep wiki 32747: JP3 (GPIO15 side) -> M-TX.
+// Optional bench return M-RX -> GPIO21 is NOT part of OnStep wiring.
 // No Bluetooth, WiFi, OnStep, EEPROM writes, automatic motion or homing.
 #ifndef NATIVE_TEST
 #include <Arduino.h>
@@ -11,7 +12,7 @@
 
 constexpr int EN=25, STEP=16, DIR=17;
 #ifndef NATIVE_TEST
-constexpr gpio_num_t PDN=GPIO_NUM_15;
+constexpr gpio_num_t TX_PIN=GPIO_NUM_15, RX_PIN=GPIO_NUM_21;
 constexpr uart_port_t BUS=UART_NUM_1;
 #endif
 constexpr uint8_t E0=2;
@@ -19,6 +20,7 @@ constexpr uint8_t GCONF=0, GSTAT=1, IFCNT=2, IOIN=6, CURRENT=0x10,
                   MSCNT=0x6A, CHOP=0x6C, DRV_STATUS=0x6F, PWM=0x70;
 constexpr uint32_t FAULT=0x3F; // OTPW, OT, short to GND or supply
 bool busOK=false;
+bool externalRX=false;
 
 void disableOutputs() {
   digitalWrite(EN,HIGH);
@@ -27,8 +29,7 @@ void disableOutputs() {
 
 #ifndef NATIVE_TEST
 bool startBus() {
-  // One-wire UART. RX sees our own bytes too. Never drive a high level
-  // against a response from the TMC. No use of UART1's default flash pins.
+  // Monitor only our own TX pad at first. Do not touch SDA/SCL at boot.
   uart_config_t cfg={};
   cfg.baud_rate=19200;
   cfg.data_bits=UART_DATA_8_BITS;
@@ -38,14 +39,15 @@ bool startBus() {
   cfg.source_clk=UART_SCLK_APB;
   if (uart_param_config(BUS,&cfg)!=ESP_OK ||
       uart_driver_install(BUS,512,0,0,nullptr,0)!=ESP_OK) return false;
-  gpio_config_t pin={};
-  pin.pin_bit_mask=1ULL<<PDN;
-  pin.mode=GPIO_MODE_INPUT_OUTPUT_OD;
-  pin.pull_up_en=GPIO_PULLUP_ENABLE;
-  if (gpio_set_level(PDN,1)!=ESP_OK || gpio_config(&pin)!=ESP_OK) return false;
-  gpio_matrix_out(PDN,U1TXD_OUT_IDX,false,false);
-  gpio_matrix_in(PDN,U1RXD_IN_IDX,false);
+  if (uart_set_pin(BUS,TX_PIN,UART_PIN_NO_CHANGE,UART_PIN_NO_CHANGE,UART_PIN_NO_CHANGE)!=ESP_OK ||
+      gpio_set_direction(TX_PIN,GPIO_MODE_INPUT_OUTPUT)!=ESP_OK) return false;
+  gpio_matrix_in(TX_PIN,U1RXD_IN_IDX,false);
   return true;
+}
+
+bool selectRX() {
+  return uart_set_pin(BUS,UART_PIN_NO_CHANGE,RX_PIN,UART_PIN_NO_CHANGE,UART_PIN_NO_CHANGE)==ESP_OK
+      && gpio_set_direction(RX_PIN,GPIO_MODE_INPUT)==ESP_OK;
 }
 
 bool sendFrame(uint8_t *buf, int n) {
@@ -58,12 +60,27 @@ bool sendFrame(uint8_t *buf, int n) {
 }
 
 #endif
-bool readReg(uint8_t id,uint8_t reg,uint32_t &v) {
-  uint8_t req[]={5,id,reg,0}, rx[12];
-  if (!sendFrame(req,4)) return false;
-  // Four echo bytes followed by eight reply bytes.
-  int n=uart_read_bytes(BUS,rx,sizeof(rx),pdMS_TO_TICKS(25));
-  return n==12 && !memcmp(rx,req,4) && response(rx+4,reg,v);
+bool readReg(uint8_t id,uint8_t reg,uint32_t &v,bool trace=false) {
+  uint8_t req[]={5,id,reg,0}, rx[12]={};
+  if (!sendFrame(req,4)) {
+    if (trace) Serial.printf("addr=%u reg=%02X FALHA TX\n",id,reg);
+    return false;
+  }
+  int n=uart_read_bytes(BUS,rx,sizeof(rx),pdMS_TO_TICKS(30));
+  bool echo=n>=4 && !memcmp(rx,req,4);
+  int skip=echo?4:0;
+  bool valid=n==skip+8 && response(rx+skip,reg,v);
+  if (trace && !valid) {
+    Serial.printf("addr=%u reg=%02X TX",id,reg);
+    for (auto b:req) Serial.printf(" %02X",unsigned(b));
+    Serial.printf(" RX(%d)",n);
+    for (int i=0;i<n;i++) Serial.printf(" %02X",unsigned(rx[i]));
+    const char *reason=n<0?"ERRO RX":n==0?"SEM RX":
+      echo && n==4?"SO ECO":n!=skip+8?"QUADRO INCOMPLETO OU RUIDO":
+      rx[skip]!=5 || rx[skip+1]!=255 || rx[skip+2]!=reg?"CABECALHO INVALIDO":"CRC INVALIDO";
+    Serial.printf(" | %s\n",reason);
+  }
+  return valid;
 }
 
 bool writeReg(uint8_t id,uint8_t reg,uint32_t v) {
@@ -73,16 +90,37 @@ bool writeReg(uint8_t id,uint8_t reg,uint32_t v) {
       && uint8_t(b-a)==1;
 }
 
-bool inspect() {
+bool inspect(bool trace=false) {
   disableOutputs();
-  if (!busOK) return false;
+  if (!busOK) { Serial.println("UART1 nao inicializada"); return false; }
+  if (!externalRX) {
+    if (trace) {
+      uint8_t req[]={5,E0,IOIN,0}, echo[4]={};
+      bool local=sendFrame(req,4) &&
+        uart_read_bytes(BUS,echo,4,pdMS_TO_TICKS(25))==4 && !memcmp(req,echo,4);
+      Serial.println(local?"TX15 ECO LOCAL OK":"TX15 FALHA ECO LOCAL");
+    }
+    Serial.println("OnStepX TX15 sem retorno RX. Drivers nao verificados.");
+    return false;
+  }
+#ifndef NATIVE_TEST
+  if (trace) {
+    delay(5);
+    Serial.printf("E4 v3 | UART1 19200 | TX15 RX21 | RX repouso=%d | OFF\n",gpio_get_level(RX_PIN));
+  }
+#endif
   bool ok=true;
   for (uint8_t id : {1,3,0,2}) {
     uint32_t io=0, status=0, counter=0;
-    bool found=readReg(id,IOIN,io) && readReg(id,DRV_STATUS,status) && readReg(id,IFCNT,counter);
-    bool safe=found && (io>>24)==0x21 && ((io>>2)&3)==id && (io&1) && !(status&FAULT);
+    const char *axis=id==2?"E0":id==1?"X":id==3?"Y":"Z";
+    if (!readReg(id,IOIN,io,trace) || !readReg(id,DRV_STATUS,status,trace) || !readReg(id,IFCNT,counter,trace)) {
+      Serial.printf("%s addr=%u SEM LEITURA VALIDA\n",axis,id);
+      ok=false;
+      continue;
+    }
+    bool safe=(io>>24)==0x21 && ((io>>2)&3)==id && (io&1) && !(status&FAULT);
     Serial.printf("%s addr=%u %s IOIN=%08lx DRV=%08lx IFCNT=%lu\n",
-      id==2?"E0":id==1?"X":id==3?"Y":"Z",id,!found?"SEM UART":safe?"OK":"BLOQUEADO",
+      axis,id,safe?"OK":"BLOQUEADO",
       (unsigned long)io,(unsigned long)status,(unsigned long)counter);
     ok &= safe;
   }
@@ -153,7 +191,7 @@ void setup() {
   for (int p : {27,33,14,STEP,DIR}) { pinMode(p,OUTPUT); digitalWrite(p,LOW); }
   Serial.begin(115200);
   busOK=startBus();
-  Serial.println("E4 E0 v2 | OFF | STATUS | GO +10 | GO -10 250 QUIET | STOP");
+  Serial.println("E4 E0 v3 | OFF | STATUS | GO +10 | GO -10 250 QUIET | STOP");
 }
 
 // Only harmless queries and STOP accept terminal formatting. Never trim,
@@ -184,7 +222,8 @@ void loop() {
     return;
   }
   if (!n && !overflow) return;
-  bool status=!overflow && isControl(line,n,"STATUS");
+  bool requestRX=!overflow && isControl(line,n,"STATUS RX");
+  bool status=requestRX || (!overflow && isControl(line,n,"STATUS"));
   bool stop=!overflow && isControl(line,n,"STOP");
   if (ch=='\r' && !status && !stop) {
     if (cr) overflow=true;
@@ -194,7 +233,10 @@ void loop() {
   disableOutputs();
   line[n]=0;
   Burst b{};
-  if (status) Serial.println(inspect()?"UART OK / OFF":"BLOQUEADO / OFF");
+  if (status) {
+    if (requestRX && busOK && !externalRX) externalRX=selectRX();
+    Serial.println(inspect(true)?"UART OK / OFF":"BLOQUEADO / OFF");
+  }
   else if (stop) Serial.println("OFF");
   else if (!overflow && !memchr(line,0,n) && parse(line,b)) {
     moveOnce(b);
