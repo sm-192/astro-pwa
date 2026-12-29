@@ -27,7 +27,7 @@ ou Bluetooth. O programa não faz homing nem conhece os batentes da lente.
 
 ## Primeiro teste sem movimento
 
-Na versão que exibe **E4 E0 v9**, digite **STATUS** e pressione Enter.
+Na versão que exibe **E4 E0 v10**, digite **STATUS** e pressione Enter.
 Use apenas a palavra, sem aspas ou sequências de escape. STATUS e STOP
 aceitam LF, CR ou CRLF, letras minúsculas, espaços externos e o marcador
 UTF-8 inicial. Linhas vazias são ignoradas. Se surgir **RX invalido**,
@@ -113,7 +113,7 @@ que chegaram fisicamente ao driver.
   Endereço de resposta, registrador e CRC são obrigatórios. Registros
   sem leitura válida não são exibidos como se tivessem valor zero.
 
-## Controle temporário com KY-040 na v9
+## Controle temporário com KY-040 na v10
 
 O encoder é um comando manual e não mede o eixo da lente. Para E4 V1.0,
 confira o esquema e as marcações antes de conectar. Com toda a alimentação
@@ -128,15 +128,23 @@ Não use o 5 V do conector de expansão. Se houver dúvida, pare antes de ligar.
    O monitor deve mostrar **ENC +** e **ENC -** por ciclos completos.
    As saídas ficam desligadas. Envie **STOP** e aguarde **ENC OFF**.
 2. Com apenas E0 conectado e a lente livre nos dois sentidos, confira
-   **STATUS E0**. Somente após confirmar a direção, **ENC E0** permite
-   até quatro ciclos de 10 micropassos a 250 Hz em QUIET, por até 30 s.
-   Não há movimento até completar um ciclo. A quantidade é cumulativa
-   nos dois sentidos. O limite não representa um batente da lente.
-3. Aguarde o resultado de cada movimento antes de girar novamente.
-   Giros durante a configuração UART ou a série são descartados.
-   Qualquer entrada serial encerra a sessão e descarta comandos pendentes.
-   Falha do E0, divergência de fase ou interrupção também encerram o teste.
-   O primeiro comando após **ENC OFF** precisa ser enviado separadamente.
+   **STATUS E0**. Envie **ENC E0** e espere **ENC E0 LIVRE**.
+   O programa configura o driver uma vez, em QUIET. O primeiro ciclo
+   completo e cada inversão comandam 10 micropassos. Abaixo de 50 ms
+   entre ciclos no mesmo sentido, a quantidade sobe para 20 e depois 40.
+   Com 50 ms ou mais entre ciclos, volta a 10. Cada pulso usa 80 µs em
+   nível alto e 80 µs em nível baixo, como no Nano.
+3. Não há limite de ciclos nem detecção de batentes. Comece devagar e
+   acompanhe a lente. Ao parar o giro, termina apenas a série em curso.
+   Não há fila. Giros muito rápidos podem se perder durante os pulsos
+   ou as verificações de UART. O motor perde a retenção após 500 ms
+   sem giro. Após 30 s de inatividade o modo encerra. Para sair antes,
+   envie **STOP**. Qualquer entrada serial encerra a sessão e descarta
+   comandos pendentes. Espere **ENC OFF** antes de outro comando.
+4. A cada 250 ms enquanto habilitado, o firmware verifica falhas e
+   compara MSCNT com o saldo de pulsos desde a última conferência.
+   Falha do E0 ou divergência desarma a sessão. O encoder é manual,
+   portanto a conferência não detecta travamento mecânico da lente.
 
 ## Controle digital
 

@@ -205,9 +205,9 @@ int main(){
   assert(!phaseMatches(8,24,1) && !phaseMatches(8,8,1));
   assert(phaseMatches(8,8,64) && phaseMatches(8,872,10));
   auto turn=[](std::initializer_list<int> states){
-    delay(45);loop();
+    if (!settled) {delay(45);loop();}
     for(int ab:states){ pins[34]=ab>>1; pins[35]=ab&1; loop(); }
-    assert(pins[25] && !pins[16]);
+    assert(bool(pins[25])==!holding && !pins[16]);
   };
   w=writes;
   command("ENC TEST\r");turn({1,3,2,0});
@@ -215,17 +215,34 @@ int main(){
   command("STOP");
   externalRX=false;command("ENC E0");assert(dial==Dial::Off);
   command("STATUS E0");command("ENC E0\r");
+  w=writes;
   turn({1,0,1,0,3,0});assert(pulses==325);
   turn({1,3,2,0});assert(pulses==335 && pins[17]);
   turn({2,3,1,0});assert(pulses==345 && !pins[17]);
   turn({1,3,2,0});turn({1,3,2,0});turn({1,3,2,0});
-  assert(dial==Dial::Off && pulses==365);
+  assert(dial==Dial::Focus && pulses==415 && writes==w && holding);
+  delay(60);turn({1,3,2,0});assert(pulses==425);
+  delay(260);loop();assert(holding && phaseDelta==0);
+  delay(250);loop();assert(!holding && pins[25] && dial==Dial::Focus);
+  turn({1,3,2,0});assert(pulses==435 && writes==w && holding);
+  command("STOP");assert(!holding && dial==Dial::Off);
   command("ENC E0");delay(30000);turn({1,3,2,0});
-  assert(dial==Dial::Off && pulses==365);
+  assert(dial==Dial::Off && pulses==435);
   command("ENC E0");corrupt=true;turn({1,3,2,0});corrupt=false;
-  assert(dial==Dial::Off && pulses==365);
-  command("ENC E0");stopAt=367;turn({1,3,2,0});
+  assert(dial==Dial::Off && pulses==435);
+  command("ENC E0");turn({1,3,2,0});regs[2][0x6a]^=16;
+  delay(260);loop();assert(!holding && dial==Dial::Off && pins[25]);
+  command("ENC E0");stopAt=447;turn({1,3,2,0});
   while (Serial.available()) loop();
-  assert(dial==Dial::Off && pulses==367);
+  assert(dial==Dial::Off && pulses==447);
+  command("ENC E0");w=writes;
+  unsigned start=millis();
+  for (int i=0;i<150;i++) {
+    delay(210);
+    turn({1,3,2,0});
+  }
+  assert(millis()-start>30000 && pulses==1947 && holding && writes==w);
+  regs[2][0x6f]=1;delay(260);loop();
+  assert(dial==Dial::Off && pins[25] && !holding && pulses==1947);
   puts("PASS boot, no auto motion, CRC, status, faults, IFCNT, interlock, modes, direction, stop, no queue");
 }
