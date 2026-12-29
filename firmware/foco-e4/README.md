@@ -27,7 +27,7 @@ ou Bluetooth. O programa não faz homing nem conhece os batentes da lente.
 
 ## Primeiro teste sem movimento
 
-Na versão que exibe **E4 E0 v8**, digite **STATUS** e pressione Enter.
+Na versão que exibe **E4 E0 v9**, digite **STATUS** e pressione Enter.
 Use apenas a palavra, sem aspas ou sequências de escape. STATUS e STOP
 aceitam LF, CR ou CRLF, letras minúsculas, espaços externos e o marcador
 UTF-8 inicial. Linhas vazias são ignoradas. Se surgir **RX invalido**,
@@ -112,6 +112,31 @@ que chegaram fisicamente ao driver.
 - A resposta de oito bytes é aceita com ou sem eco exato do pedido.
   Endereço de resposta, registrador e CRC são obrigatórios. Registros
   sem leitura válida não são exibidos como se tivessem valor zero.
+
+## Controle temporário com KY-040 na v9
+
+O encoder é um comando manual e não mede o eixo da lente. Para E4 V1.0,
+confira o esquema e as marcações antes de conectar. Com toda a alimentação
+removida, inclusive USB, verifique se X-MIN e Y-MIN estão livres, sem Hall
+e sem pontes de DIAG em JP1 e JP2. Preserve a UART em GPIO15 e GPIO21.
+Use CLK no sinal X-MIN (P5.1, GPIO34), DT no sinal Y-MIN (P6.1, GPIO35)
+e GND no terra de um desses conectores (pino 2). Deixe SW isolado.
+Use somente um ponto confirmado de 3,3 V para o + do módulo com pull-ups.
+Não use o 5 V do conector de expansão. Se houver dúvida, pare antes de ligar.
+
+1. Envie **ENC TEST** com LF ou CRLF e gire devagar nos dois sentidos.
+   O monitor deve mostrar **ENC +** e **ENC -** por ciclos completos.
+   As saídas ficam desligadas. Envie **STOP** e aguarde **ENC OFF**.
+2. Com apenas E0 conectado e a lente livre nos dois sentidos, confira
+   **STATUS E0**. Somente após confirmar a direção, **ENC E0** permite
+   até quatro ciclos de 10 micropassos a 250 Hz em QUIET, por até 30 s.
+   Não há movimento até completar um ciclo. A quantidade é cumulativa
+   nos dois sentidos. O limite não representa um batente da lente.
+3. Aguarde o resultado de cada movimento antes de girar novamente.
+   Giros durante a configuração UART ou a série são descartados.
+   Qualquer entrada serial encerra a sessão e descarta comandos pendentes.
+   Falha do E0, divergência de fase ou interrupção também encerram o teste.
+   O primeiro comando após **ENC OFF** precisa ser enviado separadamente.
 
 ## Controle digital
 

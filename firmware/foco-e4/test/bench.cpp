@@ -24,7 +24,8 @@ struct {
   void begin(int) {}
   void printf(const char*,...) {}
 } Serial;
-enum { HIGH=1, LOW=0, OUTPUT=3 };
+enum { HIGH=1, LOW=0, INPUT=1, OUTPUT=3 };
+int digitalRead(int p){return pins[p];}
 void pinMode(int,int) {}
 int gpio_set_level(int p,int v) {pins[p]=v;return 0;}
 constexpr int GPIO_NUM_25=25;
@@ -203,5 +204,28 @@ int main(){
   assert(phaseMatches(8,1016,1) && phaseMatches(1016,8,-1));
   assert(!phaseMatches(8,24,1) && !phaseMatches(8,8,1));
   assert(phaseMatches(8,8,64) && phaseMatches(8,872,10));
+  auto turn=[](std::initializer_list<int> states){
+    delay(45);loop();
+    for(int ab:states){ pins[34]=ab>>1; pins[35]=ab&1; loop(); }
+    assert(pins[25] && !pins[16]);
+  };
+  w=writes;
+  command("ENC TEST\r");turn({1,3,2,0});
+  assert(dial==Dial::Test && pulses==325 && writes==w);
+  command("STOP");
+  externalRX=false;command("ENC E0");assert(dial==Dial::Off);
+  command("STATUS E0");command("ENC E0\r");
+  turn({1,0,1,0,3,0});assert(pulses==325);
+  turn({1,3,2,0});assert(pulses==335 && pins[17]);
+  turn({2,3,1,0});assert(pulses==345 && !pins[17]);
+  turn({1,3,2,0});turn({1,3,2,0});turn({1,3,2,0});
+  assert(dial==Dial::Off && pulses==365);
+  command("ENC E0");delay(30000);turn({1,3,2,0});
+  assert(dial==Dial::Off && pulses==365);
+  command("ENC E0");corrupt=true;turn({1,3,2,0});corrupt=false;
+  assert(dial==Dial::Off && pulses==365);
+  command("ENC E0");stopAt=367;turn({1,3,2,0});
+  while (Serial.available()) loop();
+  assert(dial==Dial::Off && pulses==367);
   puts("PASS boot, no auto motion, CRC, status, faults, IFCNT, interlock, modes, direction, stop, no queue");
 }

@@ -199,13 +199,13 @@ bool configure(bool spread,bool e0Only) {
       && readReg(E0,GSTAT,v) && !(v&7) && readReg(E0,DRV_STATUS,v) && !(v&FAULT);
 }
 
-void moveOnce(const Burst &b) {
+bool moveOnce(const Burst &b) {
   if (!inspect(false,b.e0Only) || !configure(b.spread,b.e0Only)) {
-    Serial.println("BLOQUEADO: confira UART, alimentacao, jumper e drivers."); return;
+    Serial.println("BLOQUEADO: confira UART, alimentacao, jumper e drivers."); return false;
   }
   uint32_t before,after,drv;
   if (!readReg(E0,MSCNT,before) || Serial.available()) {
-    Serial.println("Cancelado antes de habilitar."); return;
+    Serial.println("Cancelado antes de habilitar."); return false;
   }
   digitalWrite(DIR,b.count>0?HIGH:LOW);
   int sent=0;
@@ -225,13 +225,68 @@ void moveOnce(const Burst &b) {
   Serial.printf("E0 %s %d/%d pulsos, %u Hz alvo, %lu ms. Saidas OFF.\n",
     sent==abs(b.count)?"FIM":"INTERROMPIDO",sent,abs(b.count),b.hz,(unsigned long)(millis()-start));
   if (!readReg(E0,MSCNT,after) || !readReg(E0,DRV_STATUS,drv)) {
-    Serial.println("Sem leitura final. Nao repetir automaticamente."); return;
+    Serial.println("Sem leitura final. Nao repetir automaticamente."); return false;
   }
   bool match=phaseMatches(before,after,b.count>0?sent:-sent);
   Serial.printf("MSCNT %lu -> %lu %s DRV=%08lx %s\n",(unsigned long)before,
     (unsigned long)after,match?"compativel":"divergente",(unsigned long)drv,
     (drv&FAULT)?"FALHA":"");
   Serial.println("MSCNT indica sequenciador, nao giro fisico.");
+  return match && !(drv&FAULT) && sent==abs(b.count);
+}
+
+constexpr int ENC_CLK=34, ENC_DT=35;
+enum class Dial { Off, Test, Focus };
+Dial dial=Dial::Off;
+unsigned dialBudget=0;
+uint32_t dialStart, stableSince;
+int previousAB, quarters;
+bool settled;
+
+int readAB() { return 2*digitalRead(ENC_CLK)+digitalRead(ENC_DT); }
+
+void resetDial() {
+  previousAB=readAB();
+  quarters=0;
+  stableSince=millis();
+  settled=false;
+}
+
+void stopDial() {
+  dial=Dial::Off;
+  disableOutputs();
+  delay(30);
+  while (Serial.available()) Serial.read();
+  Serial.println("ENC OFF");
+}
+
+void pollDial() {
+  if (dial==Dial::Off) return;
+  uint32_t now=millis();
+  if (now-dialStart>=30000) { stopDial(); return; }
+  int ab=readAB();
+  if (!settled) {
+    if (ab!=previousAB) resetDial();
+    else if (now-stableSince>=40) settled=true;
+    return;
+  }
+  if (ab==previousAB) return;
+  // Count full Gray-code cycles. Contact bounce reverses the partial count.
+  static constexpr int8_t delta[]={0,1,-1,0, -1,0,0,1, 1,0,0,-1, 0,-1,1,0};
+  int step=delta[4*previousAB+ab];
+  if (!step) { resetDial(); return; }
+  previousAB=ab;
+  quarters+=step;
+  if (abs(quarters)<4) return;
+  int sign=quarters>0?1:-1;
+  quarters=0;
+  Serial.println(sign>0?"ENC +":"ENC -");
+  if (dial==Dial::Test) return;
+  if (!moveOnce({sign*10,250,false,true}) || --dialBudget==0) {
+    stopDial();
+    return;
+  }
+  resetDial(); // Discard transitions during UART checks and STEP. No queue.
 }
 
 void setup() {
@@ -241,7 +296,7 @@ void setup() {
   for (int p : {27,33,14,STEP,DIR}) { pinMode(p,OUTPUT); digitalWrite(p,LOW); }
   Serial.begin(115200);
   busOK=startBus();
-  Serial.println("E4 E0 v8 | OFF | STATUS | STATUS RX | STATUS E0 | STOP");
+  Serial.println("E4 E0 v9 | OFF | STATUS | STATUS RX | STATUS E0 | ENC TEST | STOP");
   Serial.println("GO E0 somente com X/Y/Z fisicamente desconectados.");
 }
 
@@ -264,7 +319,11 @@ void loop() {
   static char line[40];
   static size_t n=0;
   static bool overflow=false, cr=false;
-  if (!Serial.available()) { delay(1); return; }
+  if (!Serial.available()) { pollDial(); delay(1); return; }
+  if (dial!=Dial::Off) {
+    stopDial();
+    return;
+  }
   int ch=Serial.read();
   if (ch<0) return;
   if (ch!='\n' && ch!='\r') {
@@ -277,6 +336,8 @@ void loop() {
   bool requestRX=focusStatus || (!overflow && isControl(line,n,"STATUS RX"));
   bool status=requestRX || (!overflow && isControl(line,n,"STATUS"));
   bool stop=!overflow && isControl(line,n,"STOP");
+  bool testDial=!overflow && isControl(line,n,"ENC TEST");
+  bool armDial=!overflow && n==6 && !memcmp(line,"ENC E0",6);
   if (ch=='\r' && !status && !stop) {
     if (cr) overflow=true;
     cr=true;
@@ -299,6 +360,19 @@ void loop() {
     else Serial.println("BLOQUEADO / OFF");
   }
   else if (stop) Serial.println("OFF");
+  else if (testDial || armDial) {
+    if (armDial && (!externalRX || !inspect(false,true))) {
+      Serial.println("ENC BLOQUEADO | STATUS E0");
+    } else {
+      pinMode(ENC_CLK,INPUT);
+      pinMode(ENC_DT,INPUT);
+      dial=testDial?Dial::Test:Dial::Focus;
+      dialBudget=4;
+      dialStart=millis();
+      resetDial();
+      Serial.println(testDial?"ENC TEST | OFF | 30 s":"ENC E0 | 4 x 10 | 30 s | STOP");
+    }
+  }
   else if (!overflow && !memchr(line,0,n) && parse(line,b)) {
     moveOnce(b);
     disableOutputs();
