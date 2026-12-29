@@ -27,7 +27,7 @@ ou Bluetooth. O programa não faz homing nem conhece os batentes da lente.
 
 ## Primeiro teste sem movimento
 
-Na versão que exibe **E4 E0 v7**, digite **STATUS** e pressione Enter.
+Na versão que exibe **E4 E0 v8**, digite **STATUS** e pressione Enter.
 Use apenas a palavra, sem aspas ou sequências de escape. STATUS e STOP
 aceitam LF, CR ou CRLF, letras minúsculas, espaços externos e o marcador
 UTF-8 inicial. Linhas vazias são ignoradas. Se surgir **RX invalido**,
@@ -60,7 +60,7 @@ e interrompa o teste. A ausência de resposta pode indicar problema de retorno
 na linha compartilhada, alimentação, endereço ou jumper. Não comprova falha
 no motor. Não há fallback para movimento sem comunicação confirmada.
 
-### Teste exclusivo do E0 na v7
+### Teste exclusivo do E0
 
 Use **GO E0** somente com X, Y e Z fisicamente desconectados. A placa
 compartilha a habilitação e o firmware não detecta motores conectados.
@@ -154,8 +154,10 @@ iguais quando houver curso disponível. Não aumente o curso às cegas.
   IHOLD 0 é o código mínimo. A corrente real não é medida. Não há ajuste de
   corrente pelo terminal. Não se copia o IHOLD 50 do Nano.
 - MSCNT é a fase elétrica módulo 1024. Com 1/16, cada pulso equivale a 16
-  contagens. O programa compara o sinal esperado com DIR. Um sentido invertido
-  pode inverter a diferença. Múltiplos de 64 pulsos podem voltar à mesma fase.
+  contagens. Com GCONF.shaft=0, o comando positivo coloca DIR em nível alto
+  e diminui MSCNT. A v8 reconhece 8 → 1016 como um pulso positivo e
+  1016 → 8 como um negativo. A correção preserva o sentido dos comandos.
+  Múltiplos de 64 pulsos podem voltar à mesma fase.
   Uma mudança comprova atividade do sequenciador, sem confirmar torque ou giro.
 - Para retornar à PWA, regrave a OnStepX com a configuração correta e confira
   posição, rastreio automático, perfil e pareamento antes de reconectar motores.

@@ -50,6 +50,6 @@ inline bool parse(const char *p, Burst &out) {
   return true;
 }
 inline bool phaseMatches(unsigned before, unsigned after, int count) {
-  // One sixteenth step spans 16 sequencer counts, modulo 1024.
-  return ((after-before)&1023u)==((count*16)&1023u);
+  // GCONF.shaft=0. Positive commands set DIR high, decreasing MSCNT.
+  return ((after-before)&1023u)==((-16*count)&1023u);
 }

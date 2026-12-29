@@ -151,7 +151,7 @@ bool inspect(bool trace,bool e0Only) {
   if (trace) {
 #ifndef NATIVE_TEST
     delay(5);
-    Serial.printf("E4 v7 | UART1 %u | TX15 RX21 | RX repouso=%d | pausa=%u us | OFF\n",
+    Serial.printf("E4 v8 | UART1 %u | TX15 RX21 | RX repouso=%d | pausa=%u us | OFF\n",
                   DRIVER_BAUD,gpio_get_level(RX_PIN),RX_GAP_US);
 #endif
   }
@@ -241,7 +241,7 @@ void setup() {
   for (int p : {27,33,14,STEP,DIR}) { pinMode(p,OUTPUT); digitalWrite(p,LOW); }
   Serial.begin(115200);
   busOK=startBus();
-  Serial.println("E4 E0 v7 | OFF | STATUS | STATUS RX | STATUS E0 | STOP");
+  Serial.println("E4 E0 v8 | OFF | STATUS | STATUS RX | STATUS E0 | STOP");
   Serial.println("GO E0 somente com X/Y/Z fisicamente desconectados.");
 }
 

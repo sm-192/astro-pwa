@@ -36,7 +36,7 @@ void digitalWrite(int p,int v) {
   }
   if (p==16 && v) {
     assert(pins[25]==0);
-    regs[2][0x6a]=(regs[2][0x6a]+(pins[17]?16:-16))&1023;
+    regs[2][0x6a]=(regs[2][0x6a]+(pins[17]?-16:16))&1023;
     if (++pulses==stopAt) input="STOP\nGO +10\n";
   }
   if (p==14||p==27||p==33) assert(v==0);
@@ -178,7 +178,7 @@ int main(){
   assert(!writes && !pulses);
   missingAck=true;command("GO +1");missingAck=false;
   assert(!pulses);
-  command("GO +10\r");assert(pulses==10 && regs[2][0x6a]==160);
+  command("GO +10\r");assert(pulses==10 && regs[2][0x6a]==864);
   command("GO -10 1000 SPREAD");assert(pulses==20 && regs[2][0x6a]==0 && (regs[2][0]&4));
   command("GO +300 6250 QUIET");assert(pulses==320 && !(regs[2][0]&4));
   stopAt=323;command("GO -300");assert(pulses==323);
@@ -195,10 +195,13 @@ int main(){
   assert(writes==w && pulses==323);
   missingAck=true;command("GO E0 +1");missingAck=false;
   assert(pulses==323);
-  command("GO E0 +1\r");assert(pulses==324);
+  regs[2][0x6a]=8;
+  command("GO E0 +1\r");assert(pulses==324 && regs[2][0x6a]==1016);
   command("GO +1");assert(pulses==324);
   emptyAxesOffline=false;
-  command("GO E0 -1");assert(pulses==325);
-  assert(phaseMatches(0,1008,-1) && phaseMatches(1008,0,1));
+  command("GO E0 -1");assert(pulses==325 && regs[2][0x6a]==8);
+  assert(phaseMatches(8,1016,1) && phaseMatches(1016,8,-1));
+  assert(!phaseMatches(8,24,1) && !phaseMatches(8,8,1));
+  assert(phaseMatches(8,8,64) && phaseMatches(8,872,10));
   puts("PASS boot, no auto motion, CRC, status, faults, IFCNT, interlock, modes, direction, stop, no queue");
 }
