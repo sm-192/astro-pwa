@@ -71,10 +71,21 @@ bool sendFrame(uint8_t *b,int n){
   return true;
 }
 static int rxSize=12;
+static unsigned dropY=0;
+static bool dropAck=false;
 int uart_read_bytes(int,uint8_t *b,int n,int){
   if(n==4) {assert(monitorTX);if(!echoOK)return 0;memcpy(b,frame,4);return 4;}
   assert(!monitorTX);
   assert(n==12);
+  if (dropAck && writes && frame[1]==2 && frame[2]==2) {
+    dropAck=false;
+    return 0;
+  }
+  if (dropY && frame[1]==3 && frame[2]==0x6f) {
+    --dropY;
+    memcpy(b,frame,3);
+    return 3;
+  }
   if (rxSize==12 || rxSize==8) {
     lastReply=nowUs;
     replyPending=true;
@@ -133,6 +144,18 @@ int main(){
   rxSize=12;
   corrupt=true;command("STATUS");corrupt=false;
   assert(successes==8 && !pulses && !writes);
+  unsigned before=queries;
+  dropY=1;
+  command("STATUS RX");
+  assert(!dropY && successes==9 && queries==before+13 && !pulses && !writes);
+  dropY=2;
+  command("GO +1");
+  assert(!dropY && !pulses && !writes);
+  // An invalid read after a write must not cause another write.
+  unsigned saved=regs[2][2];
+  dropAck=true;
+  assert(writeReg(2,0x10,0) && !dropAck && writes==1 && regs[2][2]==((saved+1)&255));
+  writes=0;
   command("\r");
   command("");
   assert(!rejects);

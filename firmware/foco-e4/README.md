@@ -27,7 +27,7 @@ ou Bluetooth. O programa não faz homing nem conhece os batentes da lente.
 
 ## Primeiro teste sem movimento
 
-Na versão que exibe **E4 E0 v5**, digite **STATUS** e pressione Enter.
+Na versão que exibe **E4 E0 v6**, digite **STATUS** e pressione Enter.
 Use apenas a palavra, sem aspas ou sequências de escape. STATUS e STOP
 aceitam LF, CR ou CRLF, letras minúsculas, espaços externos e o marcador
 UTF-8 inicial. Linhas vazias são ignoradas. Se surgir **RX invalido**,
@@ -60,7 +60,15 @@ e interrompa o teste. A ausência de resposta pode indicar problema de retorno
 na linha compartilhada, alimentação, endereço ou jumper. Não comprova falha
 no motor. Não há fallback para movimento sem comunicação confirmada.
 
-### Como interpretar o retorno da v5
+### Como interpretar o retorno da v6
+
+Na v6, o diagnóstico detalhado também aparece durante o comando **GO**.
+Se a resposta estiver ausente ou inválida, o programa espera 15 ms e
+consulta o mesmo registrador mais uma vez. **RELEITURA OK** indica
+recuperação. **RELEITURA FALHOU** antes dos pulsos bloqueia o movimento.
+Uma falha na verificação final ocorre com as saídas já desligadas.
+Escritas e movimentos nunca são reenviados. Uma resposta válida que
+indique falha do driver continua bloqueando o teste.
 
 Na v4, uma leitura válida de IOIN seguida de RX(3) em DRV_STATUS (6F)
 pode indicar que a nova consulta começou antes da liberação da linha.
@@ -68,7 +76,7 @@ O [TMC2209, seção 4.1.2](https://www.analog.com/media/en/technical-documentati
 mantém a saída ativa por quatro tempos de bit após a resposta.
 A v5 aguarda 1250 µs (24 tempos de bit a 19200 baud) após cada leitura.
 Use **STATUS RX** para conferir os quatro endereços com as saídas desligadas.
-Uma leitura incompleta continua bloqueando o movimento.
+Uma leitura incompleta persistente continua bloqueando o movimento.
 
 Na v3, configurar o sentido do GPIO15 após associá-lo à UART1 desfazia
 a associação no ESP-IDF 4.4.7. A v4 configura o sentido primeiro, verifica

@@ -80,10 +80,11 @@ bool sendFrame(uint8_t *buf, int n) {
 }
 
 #endif
-bool readReg(uint8_t id,uint8_t reg,uint32_t &v,bool trace=false) {
+bool readAttempt(uint8_t id,uint8_t reg,uint32_t &v,bool &retryable) {
+  retryable=false;
   uint8_t req[]={5,id,reg,0}, rx[12]={};
   if (!sendFrame(req,4)) {
-    if (trace) Serial.printf("addr=%u reg=%02X FALHA TX\n",id,reg);
+    Serial.printf("addr=%u reg=%02X FALHA TX\n",id,reg);
     return false;
   }
   int n=uart_read_bytes(BUS,rx,sizeof(rx),pdMS_TO_TICKS(30));
@@ -92,7 +93,8 @@ bool readReg(uint8_t id,uint8_t reg,uint32_t &v,bool trace=false) {
   bool echo=n>=4 && !memcmp(rx,req,4);
   int skip=echo?4:0;
   bool valid=n==skip+8 && response(rx+skip,reg,v);
-  if (trace && !valid) {
+  if (!valid) {
+    retryable=n>=0;
     Serial.printf("addr=%u reg=%02X TX",id,reg);
     for (auto b:req) Serial.printf(" %02X",unsigned(b));
     Serial.printf(" RX(%d)",n);
@@ -103,6 +105,17 @@ bool readReg(uint8_t id,uint8_t reg,uint32_t &v,bool trace=false) {
     Serial.printf(" | %s\n",reason);
   }
   return valid;
+}
+
+bool readReg(uint8_t id,uint8_t reg,uint32_t &v) {
+  bool retryable;
+  if (readAttempt(id,reg,v,retryable)) return true;
+  if (!retryable) return false;
+  // Retry only an unanswered or malformed read. Never resend writes or pulses.
+  delay(15);
+  bool ok=readAttempt(id,reg,v,retryable);
+  Serial.printf("addr=%u reg=%02X RELEITURA %s\n",id,reg,ok?"OK":"FALHOU");
+  return ok;
 }
 
 bool writeReg(uint8_t id,uint8_t reg,uint32_t v) {
@@ -135,18 +148,18 @@ bool inspect(bool trace=false) {
     Serial.println("OnStepX TX15 sem retorno RX. Drivers nao verificados.");
     return false;
   }
-#ifndef NATIVE_TEST
   if (trace) {
+#ifndef NATIVE_TEST
     delay(5);
-    Serial.printf("E4 v5 | UART1 %u | TX15 RX21 | RX repouso=%d | pausa=%u us | OFF\n",
+    Serial.printf("E4 v6 | UART1 %u | TX15 RX21 | RX repouso=%d | pausa=%u us | OFF\n",
                   DRIVER_BAUD,gpio_get_level(RX_PIN),RX_GAP_US);
-  }
 #endif
+  }
   bool ok=true;
   for (uint8_t id : {1,3,0,2}) {
     uint32_t io=0, status=0, counter=0;
     const char *axis=id==2?"E0":id==1?"X":id==3?"Y":"Z";
-    if (!readReg(id,IOIN,io,trace) || !readReg(id,DRV_STATUS,status,trace) || !readReg(id,IFCNT,counter,trace)) {
+    if (!readReg(id,IOIN,io) || !readReg(id,DRV_STATUS,status) || !readReg(id,IFCNT,counter)) {
       Serial.printf("%s addr=%u SEM LEITURA VALIDA\n",axis,id);
       ok=false;
       continue;
@@ -224,7 +237,7 @@ void setup() {
   for (int p : {27,33,14,STEP,DIR}) { pinMode(p,OUTPUT); digitalWrite(p,LOW); }
   Serial.begin(115200);
   busOK=startBus();
-  Serial.println("E4 E0 v5 | OFF | STATUS | STATUS RX | STOP");
+  Serial.println("E4 E0 v6 | OFF | STATUS | STATUS RX | STOP");
 }
 
 // Only harmless queries and STOP accept terminal formatting. Never trim,
