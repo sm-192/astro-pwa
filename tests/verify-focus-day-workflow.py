@@ -48,7 +48,7 @@ class Analysis:
     def analyze(self, path, roi, stars=False):
         if self.mode == 'blank': return dict(quality='inconclusive', reason='no-texture', score=None)
         value = 1000/(1+((hardware['position']-500)/10)**2) if self.mode == 'peak' else 100
-        return dict(quality='measured', score=value, brightness=.3, hfr=1/value if stars else None)
+        return dict(quality='measured', score=value, brightness=.3, stars=5 if stars else None, hfr=1/value if stars else None)
 
 
 class Lease:
@@ -72,6 +72,8 @@ with tempfile.TemporaryDirectory() as temporary, patch('operation_gate.shutting_
             assert 460<=values['TARGET']<=540
             hardware.update(position=values['TARGET'],token=values['TOKEN'],acknowledgement='Ok')
     c.send = send
+    saved = c.command('star-analyze',dict(requestId='file-only-fixture',path='star.fits',roi=.5))
+    assert saved['result']['hfr'] and c.mode=='stars' and not sent and c.result['savedImage']
     config = dict(train='8', focuser='OnStep', camera='Camera', minimum=100, maximum=1000,
                   step=10, travel=40, fine=2, tolerance=5, session=42, micronsPerStep=2, expected=500)
     body = dict(requestId='daylight-workflow-fixture', roi=.5, settings=dict(camera='Camera', exposure=.01,
@@ -100,6 +102,10 @@ with tempfile.TemporaryDirectory() as temporary, patch('operation_gate.shutting_
     c.samples=[]
     c.run('measure', body, dict(config))
     assert c.result['quality']=='measured' and len(c.samples)==1
+    with patch.object(c,'capture_day',return_value=dict(quality='measured',stars=1,hfr=2,score=.5)):
+        c.samples=[]
+        c.run('start',body,dict(config))
+        assert c.result['reason']=='few-stars' and hardware['position']==500 and len(c.samples)==1
     for fault in ('session','cancel','position'):
         hardware.update(position=500,session=42)
         c.samples=[];c.cancel.clear();sent.clear()

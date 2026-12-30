@@ -35,6 +35,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
       if(url.pathname.endsWith('/rotator-rotate'))link.native.rotator.angle=input.angle;
       if(url.pathname.endsWith('/goto'))mount.state='complete';
       if(url.pathname.endsWith('/focus/configure'))focus.settings=input.settings;
+      if(url.pathname.endsWith('/focus/star-analyze')){focus.mode='stars';focus.result={quality:'measured',stars:1,hfr:2.1,fwhm:4.2,savedImage:true};focus.samples=[];}
       if(url.pathname.endsWith('/focus/recenter')){focus.hardware.position=5000;focus.hardware.relative=0;}
       if(url.pathname.endsWith('/focus/start')){focus.state='complete';focus.result={quality:'converged'};focus.samples=[{position:480,hfr:4},{position:500,hfr:2},{position:520,hfr:4}];}
       if(url.pathname.endsWith('/focus/day-analyze')){focus.mode='daylight';focus.result={quality:'measured',score:123,metric:'smoothed-gradient-energy'};focus.samples=[];}
@@ -203,6 +204,10 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),root=path.resolve(__dirname,'../
   assert.equal(posts.filter(p=>p.path.endsWith('/focus/start')).length,1);
   assert(await value("document.querySelector('#focus-curve').querySelectorAll('circle').length===3"));
   assert(!posts.some(p=>/\/(arm|enable)$/.test(p.path)));
+  await value("document.querySelector('#focus-path').value='test/light/star.fits';document.querySelector('#focus-path').dispatchEvent(new Event('input'));document.querySelector('#focus-analyze').click()");
+  await until("document.querySelector('#focus-status').textContent.includes('1 estrela · FWHM 4,2 px')&&!document.querySelector('#focus-mode').disabled");
+  assert.equal(posts.at(-1).path,'/pwa/bridge/focus/star-analyze');
+  assert(!('session' in posts.at(-1).input));
   await value("document.querySelector('#focus-mode').value='daylight';document.querySelector('#focus-mode').dispatchEvent(new Event('change'));document.querySelector('#focus-path').value='test/light/day.fits';document.querySelector('#focus-path').dispatchEvent(new Event('input'));document.querySelector('#focus-analyze').click()");
   await until("document.querySelector('#focus-hfr').textContent==='123'&&!document.querySelector('#focus-mode').disabled");
   assert.equal(posts.filter(p=>p.path.endsWith('/focus/day-analyze')).length,1);

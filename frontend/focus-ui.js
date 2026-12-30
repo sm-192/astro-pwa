@@ -5,6 +5,8 @@
  let data=null,pending=false,reading=null,note='',generation=0,mode='stars';
  const daylight=()=>mode==='daylight';
  const reasons={'no-stars':'Poucas estrelas isoladas. Confira a exposição e o foco grosso.','scene-changed':'As fotos não são comparáveis.','invalid-image':'Imagem inválida para medição.','unknown-range':'A imagem não informa uma faixa de intensidade confiável. Use RAW ou FITS inteiro.',
+  'few-stars':'O autofoco requer pelo menos três estrelas. Use Medir foco para uma só.',
+  'star-saturated':'Pico saturado. Reduza a exposição ou o ISO.',
   'no-texture':'Poucos detalhes na região. Aponte para um alvo com textura.',exposure:'Ajuste a exposição: imagem escura ou saturada.',
   'insufficient-samples':'Amostras insuficientes.','duplicate-position':'Posições repetidas na série.',
   'exposure-changed':'A iluminação variou entre as fotos. Repita com exposição e cena estáveis.',
@@ -82,10 +84,9 @@
   const readOnly=Boolean(hw&&data?.trainError&&!hw.directManual);
   const ready=Boolean(hw?.session&&hw.micronsPerStep>0&&!readOnly);
   $f('#focus-position').textContent=Number.isFinite(hw?.relative)?hw.relative.toLocaleString('pt-BR',{signDisplay:'exceptZero'}):'—';
-  const last=data?.samples?.at(-1)||data?.result,value=daylight()?last?.score:last?.hfr;
+  const last=data?.mode===mode?(data?.samples?.at(-1)||data?.result):null,value=daylight()?last?.score:last?.hfr;
   $f('#focus-hfr').parentElement.firstChild.textContent=daylight()?'Nitidez ':'HFR ';
   $f('#focus-hfr').textContent=Number.isFinite(value)?value.toLocaleString('pt-BR',{maximumFractionDigits:2})+(daylight()?'':' px'):'—';
-  $f('#focus-day-controls details').hidden=!daylight();
   $f('#focus-mode').disabled=busy;
   $f('#focus-analyze').disabled=pending||data?.active||!$f('#focus-path').value;
   $f('#focus-samples').textContent=String(data?.samples?.length||0);
@@ -123,12 +124,17 @@
   const states={preparing:'Ajustando foco…',recentering:'Verificando a referência…',moving:'Ajustando foco…',measuring:'Medindo foco…',autofocus:'Ajustando foco…',cancelled:'Foco interrompido.'};
   const quality=(data?.mode||'stars')===mode?data?.result?.quality:null;
   $f('#focus-status').textContent=data?.error==='focus-stop-unconfirmed'?errors[data.error]:note||(data?.error?errors[data.error]||'Não foi possível concluir o foco.':
-   data?.active?states[data.state]||'Focando…':quality==='converged'?'Autofoco concluído.':quality==='measured'?'HFR medido; execute o autofoco para buscar o melhor ponto.':
+   data?.active?states[data.state]||'Focando…':quality==='converged'?'Autofoco concluído.':quality==='measured'?'Medição concluída.':
    !data?'Consultando foco…':readOnly?'Foco conectado · só leitura. Confira o perfil no Ekos.':foreign?'Aguardando vídeo da câmera neste perfil.':blocked?'Aguarde o fim da operação.':
    !autoCenter&&hw?.position===lower?'No limite inferior. Use +.':!autoCenter&&hw?.position===upper?'No limite superior. Use −.':hw?.directManual?'Foco manual · OnStep':'');
-  if(ready&&!note&&!data?.error&&!data?.active&&data?.mode===mode){
+  if((ready||data?.result?.savedImage)&&!note&&!data?.error&&!data?.active&&data?.mode===mode){
    if(quality==='inconclusive')$f('#focus-status').textContent=reasons[data.result.reason]||'Medição inconclusiva.';
    else if(quality==='measured'&&daylight())$f('#focus-status').textContent='Nitidez medida. Valores maiores indicam mais detalhe na mesma cena e região.';
+   else if(quality==='measured'&&last?.stars){
+    const width=Number.isFinite(last.fwhm)?' · FWHM '+last.fwhm.toLocaleString('pt-BR',{maximumFractionDigits:2})+' px':'';
+    $f('#focus-status').textContent=last.stars+(last.stars===1?' estrela':' estrelas')+width+
+     (last.stars<3?' · Ajuste manual. Autofoco requer 3 estrelas.':' · Menor HFR indica melhor foco.');
+   }
    else if(quality==='converged')$f('#focus-status').textContent='Melhor posição da série '+(data.result.position-hw.position+hw.relative)+' · confirmada com nova foto.';
   }
   if(!note&&!busy&&!data?.error&&ready){
@@ -161,7 +167,7 @@
   if(!data?.csrf){note='Aguarde a leitura do foco.';render();return;}
   pending=true;note=action==='stop'?'Solicitando parada…':['nudge','jog'].includes(action)?'Ajustando foco…':'Enviando…';render();
   try{
-   const response=await fetch(url(action),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Astroberry-CSRF':data.csrf},body:JSON.stringify({...extra,...(['stop','day-analyze'].includes(action)?{}:{session:data.hardware?.session}),requestId:id()}),signal:AbortSignal.timeout(12000)});
+   const response=await fetch(url(action),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Astroberry-CSRF':data.csrf},body:JSON.stringify({...extra,...(['stop','day-analyze','star-analyze'].includes(action)?{}:{session:data.hardware?.session}),requestId:id()}),signal:AbortSignal.timeout(12000)});
    const value=await response.json();if(!response.ok)throw Error(errors[value.error]||'Comando de foco não confirmado.');
    note=action==='configure'?'Configuração salva.':'';
    if(reading)await reading;await refresh();
@@ -337,7 +343,7 @@
   $f('#focus-mode').onchange=event=>{mode=event.target.value;$f('#focus-day-exposure').value=daylight()?0.01:1;note='';render();};
   $f('#focus-path').value=globalThis.imagePreviewUI?.current||(typeof camera!=='undefined'?camera.data?.run?.latestImage:'')||'';
   $f('#focus-path').oninput=render;
-  $f('#focus-analyze').onclick=()=>command('day-analyze',{path:$f('#focus-path').value,roi:Number($f('#focus-roi').value)});
+  $f('#focus-analyze').onclick=()=>command(daylight()?'day-analyze':'star-analyze',{path:$f('#focus-path').value,roi:Number($f('#focus-roi').value)});
   for(const button of document.querySelectorAll('[data-focus-jog]'))bindJog(button);
   const evaluate=action=>{
 

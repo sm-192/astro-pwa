@@ -1,4 +1,4 @@
-"""Relative daylight sharpness on un-stretched pixels; no equipment commands."""
+"""Stellar and daylight measurements on image files, without equipment commands."""
 import math
 import os
 from pathlib import Path
@@ -71,12 +71,16 @@ def stellar_hfr(pixels, white):
     if not len(xs) or len(xs)>10000:
         return reject('no-stars')
     stars = []
+    saturated = False
     y,x = np.mgrid[-10:11,-10:11]
     ring = x*x+y*y>=81
     for i in np.argsort(smooth[ys,xs])[-100:][::-1]:
         cy,cx = int(ys[i]),int(xs[i])
         p = a[cy-10:cy+11,cx-10:cx+11]
-        if p.shape!=(21,21) or p.max()>=.985*white:
+        if p.shape!=(21,21):
+            continue
+        if p.max()>=.985*white:
+            saturated = True
             continue
         sky = np.median(p[ring])
         flux = np.where(~ring & (p>sky+2*noise),p-sky,0)
@@ -91,13 +95,28 @@ def stellar_hfr(pixels, white):
         cumulative = np.cumsum(flux.ravel()[order])
         radius = float(np.interp(total/2,cumulative,r[order]))
         if .65<radius<5 and flux.ravel()[r>7].sum()<.12*total:
-            stars.append((cx,cy,radius,total))
+            # Interpolate both half-height crossings along each axis at the peak.
+            iy,ix = np.unravel_index(p.argmax(), p.shape)
+            if abs(ix-10)>2 or abs(iy-10)>2:
+                continue
+            half = (float(p[iy,ix])+float(sky))/2
+            def crossing(ray):
+                for j in range(1,len(ray)):
+                    if ray[j] <= half:
+                        return j-1+(ray[j-1]-half)/(ray[j-1]-ray[j])
+                return math.nan
+            wx = crossing(p[iy,ix:])+crossing(p[iy,ix::-1])
+            wy = crossing(p[iy:,ix])+crossing(p[iy::-1,ix])
+            if not (1.2<wx<12 and 1.2<wy<12 and max(wx,wy)<1.8*min(wx,wy)):
+                continue
+            stars.append((cx,cy,radius,total,math.sqrt(wx*wy)))
         if len(stars)>=24:
             break
-    if len(stars)<3:
-        return reject('no-stars')
+    if not stars:
+        return reject('star-saturated' if saturated else 'no-stars')
     hfr = float(np.median([v[2] for v in stars]))
     return dict(quality='measured', score=1/hfr, hfr=hfr, stars=len(stars),
+                fwhm=float(np.median([v[4] for v in stars])),
                 centers=[[v[0],v[1]] for v in stars],
                 brightness=float(np.median([v[3] for v in stars]))/white)
 
@@ -181,6 +200,14 @@ class DaylightAnalysis:
             block = max(1, math.ceil(max(a.shape)/1024))
             h, w = a.shape[0]//block*block, a.shape[1]//block*block
             return a[:h, :w].reshape(h//block, block, w//block, block).mean(axis=(1, 3))
+        def cfa(a, white):
+            h, w = a.shape[0]//2*2, a.shape[1]//2*2
+            cells = a[:h, :w].reshape(h//2, 2, w//2, 2)
+            result = cells.mean(axis=(1, 3))
+            # Averaging can otherwise hide a clipped channel in a stellar core.
+            if stars and white is not None:
+                result[cells.max(axis=(1, 3))>=.985*white] = white
+            return result
         if extension in ['.fit', '.fits', '.fts']:
             from astropy.io import fits
             with fits.open(source, memmap=True, do_not_scale_image_data=True) as hdus:
@@ -196,8 +223,7 @@ class DaylightAnalysis:
                     white = 255 if bitpix == 8 else (2**(bitpix-1)-1)*scale+zero if bitpix in [16, 32] else None
                 # Average CFA cells; do not reward Bayer pattern contrast as scene detail.
                 if hdu.header.get('BAYERPAT') in ['RGGB', 'BGGR', 'GRBG', 'GBRG']:
-                    h, w = a.shape[0]//2*2, a.shape[1]//2*2
-                    a = a[:h, :w].reshape(h//2, 2, w//2, 2).mean(axis=(1, 3))
+                    a = cfa(a, white)
                 # Stellar HFR is in analysis pixels (one per 2x2 cell for CFA).
                 return (a if stars else reduce(a)), float(white) if white is not None else None, dimensions
         if extension in ['.cr2', '.cr3', '.nef', '.arw', '.dng', '.raf', '.orf', '.rw2', '.pef', '.raw']:
@@ -206,9 +232,8 @@ class DaylightAnalysis:
                 a, dimensions = crop(raw.raw_image_visible)
                 black = float(np.mean(raw.black_level_per_channel))
                 a = np.maximum(0, a-black)
-                h, w = a.shape[0]//2*2, a.shape[1]//2*2
-                a = a[:h, :w].reshape(h//2, 2, w//2, 2).mean(axis=(1, 3))
-                return reduce(a), float(raw.white_level)-black, dimensions
+                a = cfa(a, float(raw.white_level)-black)
+                return (a if stars else reduce(a)), float(raw.white_level)-black, dimensions
         if extension in ['.jpg', '.jpeg', '.png']:
             from PIL import Image
             with Image.open(source) as image:

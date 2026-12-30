@@ -330,7 +330,7 @@ class FocusController:
         with self.lock:
             return dict(schemaVersion=2, source='ekos-focus', simulated=False,
                         state=self.state, active=self.active,
-                        error=self.error or (None if self.result and self.mode == 'daylight' and not self.active else error),
+                        error=self.error or (None if self.result and (self.mode == 'daylight' or self.result.get('savedImage')) and not self.active else error),
                         connectionError=error, trainError=train_error,
                         hardware=hardware, trains=trains, settings=copy.deepcopy(self.config),
                         samples=copy.deepcopy(self.samples), result=copy.deepcopy(self.result), job=self.job, mode=self.mode)
@@ -395,10 +395,11 @@ class FocusController:
             if set(body) != ({'requestId','job','sequence'} if action == 'renew' else {'requestId','job'}):
                 raise CameraError('invalid-request',400)
             return self.gesture(action, body)
-        if action not in ['hold', 'configure', 'zero', 'recenter', 'jog', 'nudge', 'measure', 'start', 'stop', 'day-analyze', 'day-measure', 'day-start']:
+        analyze = action in ('day-analyze','star-analyze')
+        if not analyze and action not in ['hold', 'configure', 'zero', 'recenter', 'jog', 'nudge', 'measure', 'start', 'stop', 'day-measure', 'day-start']:
             raise CameraError('action-denied', 404)
-        expected = {'requestId'} | ({'settings'} if action == 'configure' else {'direction', 'steps'} if action in ['jog','nudge'] else {'path', 'roi'} if action == 'day-analyze' else {'settings', 'roi'} if action in ('start','measure','day-start','day-measure') else set())
-        if action not in ('stop','day-analyze'):
+        expected = {'requestId'} | ({'settings'} if action == 'configure' else {'direction', 'steps'} if action in ['jog','nudge'] else {'path', 'roi'} if analyze else {'settings', 'roi'} if action in ('start','measure','day-start','day-measure') else set())
+        if action != 'stop' and not analyze:
             expected |= {'session'}
         if action == 'hold':
             expected |= {'direction'}
@@ -446,13 +447,13 @@ class FocusController:
                     self.marker.unlink(missing_ok=True)
                     self.error = None
                 return dict(accepted=True, job=self.job)
-            if action == 'day-analyze':
+            if analyze:
                 if self.active or not self.analysis:
                     raise CameraError('focus-operation-active')
                 # Read-only pixels; no train, camera connection or motor calibration needed.
-                result = self.analysis.analyze(body['path'], body['roi'])
-                self.result = result
-                self.mode = 'daylight'
+                result = self.analysis.analyze(body['path'], body['roi'], stars=action=='star-analyze')
+                self.result = dict(result, savedImage=True)
+                self.mode = 'stars' if action=='star-analyze' else 'daylight'
                 self.samples = []
                 if self.error != 'focus-stop-unconfirmed':
                     self.error = None
@@ -1001,6 +1002,8 @@ class FocusController:
                 point = sample(at)
                 if point.get('quality') != 'measured':
                     return dict(quality='inconclusive', reason=point.get('reason','invalid-image'))
+                if self.mode=='stars' and point.get('stars',0)<3:
+                    return dict(quality='inconclusive', reason='few-stars')
                 if not comparable(self.samples[0],point):
                     return dict(quality='inconclusive', reason='scene-changed')
                 points.append(point)

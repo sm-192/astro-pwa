@@ -36,6 +36,31 @@ with tempfile.TemporaryDirectory() as temporary:
     Image.fromarray(scene).save(root/'scene.png')
     files = CaptureFiles(root)
     analysis = DaylightAnalysis(files)
+    def star_field(sigma=2, peak=25000, sy=None):
+        return 900+peak*np.exp(-.5*(((x-256)/sigma)**2+((y-256)/(sy or sigma))**2))
+
+    def measure(frame):
+        fits.writeto(root/'star.fits', frame.astype('uint16'), overwrite=True)
+        return analysis.analyze('star.fits', stars=True)
+
+    star = measure(star_field())
+    assert star['quality']=='measured' and star['stars']==1, star
+    assert abs(star['fwhm']-4.71)<.15 and 2<star['hfr']<2.7, star
+    blurred = measure(star_field(3))
+    assert blurred['hfr']>star['hfr'] and blurred['fwhm']>star['fwhm']
+    assert measure(star_field(2,64635))['reason']=='star-saturated'
+    assert measure(star_field(1,sy=4))['quality']=='inconclusive'
+    hot = np.full_like(x,1000)
+    hot[256,256]=42000
+    assert measure(hot)['quality']=='inconclusive'
+    assert measure(star_field()+np.roll(star_field(),60,axis=0))['stars']==2
+    bayer = (star_field(4)+np.random.default_rng(42).normal(0,8,x.shape)).astype('uint16')
+    header = fits.Header({'BAYERPAT':'RGGB','SATURATE':32000})
+    fits.writeto(root/'bayer.fits',bayer,header)
+    assert analysis.analyze('bayer.fits',stars=True)['stars']==1
+    bayer[256,256]=32000
+    fits.writeto(root/'bayer.fits',bayer,header,overwrite=True)
+    assert analysis.analyze('bayer.fits',stars=True)['reason']=='star-saturated'
     for name in ['scene.fits', 'scene.png']:
         value = analysis.analyze(name)
         assert value['quality'] == 'measured' and value['dimensions'] == [512, 512]

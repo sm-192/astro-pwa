@@ -1745,3 +1745,19 @@ Validação de remoção física pelo painel pendente. Nenhum movimento enviado.
 Foco com ACK Ok e posição relativa +150 antes da recarga. A escala de
 2 µm por micropasso continua divergente do trecho do Config.h. Corrente
 e subdivisão efetivas não disponíveis. A leitura não confirma giro da lente.
+
+## 29/12/2026 — Preparação para o primeiro teste estelar
+
+Usuário corrigiu a ordem dos fios do motor de foco e regravou a OnStepX.
+Diagnóstico KY-040 separado da PWA. No Pi, Power Control com leitura real,
+ONSTEPX pareada e SPP canal 1 anunciado, sem abrir conexão de controle.
+O firmware pode iniciar rastreio ao conectar. Validar presencialmente.
+Canon ausente do USB na preparação. Perfil OnstepX, conjunto 55 mm,
+Canon EOS 500D e LX200 OnStep no foco e na montagem, sem autoconexão.
+Unidade legada astro-pwa-backend sem uvicorn, separada da API atual.
+
+Medição de HFR e FWHM com uma estrela, inclusive em arquivo salvo sem
+acionar equipamento. Busca automática exige pelo menos três estrelas.
+Testes isolados no Pi e Edge sem hardware. Ver docs/FOCO.md.
+Pendentes conexão da sessão, escala de foco lida da E4, foto real e teste
+manual supervisionado. Não mover motores sem confirmação individual.

@@ -1,5 +1,22 @@
 # Foco pela PWA · AXIS4
 
+## Primeira foto de uma estrela
+
+No conjunto de 55 mm, enquadre a estrela no centro. Como ponto de partida,
+use uma foto Light em FITS, modo M, 1 s, ISO 3200 e destino no Pi.
+Em Foco → Ajustes e autofoco → Estrelas, abra **Analisar foto salva**
+e confira o caminho relativo à pasta de capturas. Essa análise não usa
+o motor nem requer a câmera conectada. **Medir foco** solicita uma
+nova foto e exige configuração de foco válida e câmera pronta.
+
+Com uma ou duas fontes isoladas, ajuste o foco manualmente e compare
+fotos com a mesma exposição, enquadramento e região central. Prefira
+HFR menor. A FWHM é estimada pela média geométrica das larguras
+horizontal e vertical à meia altura acima do fundo. Os dois valores
+usam pixels de análise, equivalentes a células 2×2 no Bayer.
+Se o pico saturar, diminua a exposição. Um único valor não comprova
+o melhor foco. A busca automática ainda requer três estrelas comparáveis.
+
 ## Operação manual
 
 1. Conecte a OnStep pelo Bluetooth do Pi. Na FYSETC E4, o focador 1
@@ -99,7 +116,7 @@ não é reutilizada. Se a resolução mudar, revise e salve novamente.
   final parte de um incremento fino abaixo do candidato, ainda na janela.
   A nova foto deve confirmar o escore dentro da tolerância configurada.
 - No modo diurno, maior energia de gradientes suavizados indica mais detalhe.
-  No estelar, o Pi mede o raio de meia luz (HFR) em pelo menos três fontes
+  Na busca automática estelar, o Pi mede o raio de meia luz (HFR) em pelo menos três fontes
   isoladas e não saturadas. Usa a mediana em pixels de análise e maximiza
   1/HFR. Para Bayer, cada célula 2×2 gera um pixel de análise. A população,
   a posição das estrelas, o brilho e as dimensões devem ser comparáveis.
